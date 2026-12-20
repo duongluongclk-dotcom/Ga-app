@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-20.2';
+const APP_VERSION = '2026-12-20.3';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -245,7 +245,7 @@ function cuaTxt(c, P) {
   if (c.canh_bao === 'khong_co_cua') return 'Chuồng không có cửa vách — gió vào qua khe rò / giàn';
   const mx = +prof().inl_max || 7.5, gd = c.gia_dinh_so_cua ? ' · số cửa giả định theo thiết kế' : '';
   if (c.canh_bao === 'thieu_cua') return `Mở hết ${c.tong_cua}/${c.tong_cua} cửa · kéo tời tối đa ${vn(mx)} cm · ⚠ chưa đủ diện tích cửa (cần khe ~${vn(c.khe_cm)} cm) → mở thêm gió qua giàn (bơm tắt)${gd}`;
-  return `Chốt đóng ${c.chot_dong}/${c.tong_cua} cửa · mở ${c.so_cua_mo} cửa · kéo tời khe ${vn(c.khe_cm)} cm (${c.pct_qua_cua}% gió qua cửa, ~${vn(c.ap_pa, 0)} Pa)${gd}`;
+  return `Chốt đóng ${c.chot_dong}/${c.tong_cua} cửa · mở ${c.so_cua_mo} cửa · kéo tời khe ${vn(c.khe_cm)} cm${c.pct_mo!=null?` (~${c.pct_mo}% hành trình)`:''} · ${c.pct_qua_cua}% gió qua cửa, ~${vn(c.ap_pa, 0)} Pa${gd}`;
 }
 function rows(S, N, rec) {
   const k = rec || {};

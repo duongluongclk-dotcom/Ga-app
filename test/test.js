@@ -64,8 +64,8 @@ lock.forEach((a, i) => {
 ok(diff.length === 0, `${cells - diff.length}/${cells} ô khối cũ giống bản khoá`, diff.slice(0, 8).join(', '));
 
 // 4. Bảng kịch bản vàng v4
-console.log('4. Bảng kịch bản vàng v4 (22 ca)');
-const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4.json'), 'utf8'));
+console.log('4. Bảng kịch bản vàng v4.1 (24 ca)');
+const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_1.json'), 'utf8'));
 gold.forEach((g, i) => {
   const c = g.case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
   const errs = [];
@@ -76,6 +76,17 @@ gold.forEach((g, i) => {
   if (o.muc.muc !== g.muc.muc || o.muc.phia !== g.muc.phia || o.muc.cham_tran !== g.muc.cham_tran) errs.push(`mức ${JSON.stringify(o.muc)} ≠ ${JSON.stringify(g.muc)}`);
   ok(errs.length === 0, `Ca #${i + 1}: ${c.d} ngày, ${c.T}°C/${c.R}% ${c.l}`, errs.join('; '));
 });
+
+// 4b. Cửa vách 1 ô theo chuẩn thiết bị (anh chốt 20/12): lưu lượng 1 cửa = công suất loại cửa, không suy từ dài × độ mở.
+// Đỏ trên lõi 2026-12-20.2: chuồng 54 cửa loại 3000 m³/h, gà 42 ngày 16°C/93% → báo thiếu cửa (khe 8,6 cm > 7,5 cm) dù 54 × 3000 = 162.000 m³/h > 108.000.
+{
+  const h4 = C.house({ fans: { vfd: true }, fog: { co: true }, heater: { kw: 40 }, inlets: { n: 54 } });
+  const o4 = C.recommend(h4, 42, 16, 93), c4 = o4.cua;
+  ok(Math.abs(h4.inletCapQ - (54 * 3000 + h4.leak * 13717 * Math.sqrt(h4.Pthrow / 24.9))) < 1, 'Cửa: sức chứa = số cửa × công suất loại cửa + khe hở');
+  ok(c4.canh_bao !== 'thieu_cua' && c4.pct_mo > 0 && c4.pct_mo <= 100 && c4.khe_cm <= 7.5, `Cửa: 42 ngày 16°C/93% không còn báo thiếu cửa (mở ${c4.so_cua_mo}/54, ~${c4.pct_mo}% hành trình, khe ${c4.khe_cm} cm)`);
+  const o5 = C.inlets(h4, 54 * 3000 * 1.3 + h4.leak * 13717 * Math.sqrt(h4.Pthrow / 24.9));
+  ok(o5.canh_bao === 'thieu_cua' && o5.so_cua_mo === 54, 'Cửa: vượt 54 × 3000 m³/h thì vẫn báo thiếu cửa');
+}
 
 // 5. Đối chiếu mô hình Python tham chiếu (320 ca, chuồng 200 cửa)
 console.log('5. Đối chiếu Python (320 ca)');

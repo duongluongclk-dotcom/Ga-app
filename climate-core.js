@@ -4,7 +4,7 @@
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-20.2';
+const VERSION = '2026-12-20.3';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -81,8 +81,11 @@ function house(p){ p=p||{}; const miss=[];
   h.vmax=h.fans.n*h.fans.Qtun/(h.A*3600);
   // Cửa vách: thiết kế De Heus (khối gà xuất × 4 m³/h/kg ÷ công suất 1 cửa) và sức chứa thực
   h.inletDesignQ=h.N*h.inlets.swSlaughter*4; h.inletDesignN=Math.ceil(h.inletDesignQ/(INLET_TYPES[h.inlets.type]||3000));
-  const qPerInlet=h.inlets.len*h.inlets.maxOpen*13717*Math.sqrt(h.Pthrow/24.9);
-  h.inletCapQ = h.inlets.n!=null ? h.inlets.n*qPerInlet + h.leak*13717*Math.sqrt(h.Pthrow/24.9) : h.inletDesignQ;   // chưa có số cửa → giả định đúng thiết kế
+  // 1 cửa theo chuẩn thiết bị (anh chốt 20/12): lưu lượng 1 cửa mở hết = công suất loại cửa (Combi De Heus "in practice"),
+  // không suy từ dài × độ mở; độ mở tối đa (cm) chỉ để quy đổi % mở ra khe tời. Chưa có số cửa → giả định đúng số cửa thiết kế.
+  h.inletDoorQ=INLET_TYPES[h.inlets.type]||3000;
+  h.inletDoorA=h.inletDoorQ/(13717*Math.sqrt(h.Pthrow/24.9));
+  h.inletCapQ=(h.inlets.n??h.inletDesignN)*h.inletDoorQ + h.leak*13717*Math.sqrt(h.Pthrow/24.9);
   return h; }
 
 /* ---------- Khuyến cáo theo ngày tuổi + thời tiết (mô hình) ---------- */
@@ -202,11 +205,11 @@ function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vac
   const hz=50*nf/N; return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
 function inlets(h,Q){ const At=Q/(13717*Math.sqrt(h.Pthrow/24.9)), Ain=At-h.leak;
   if(Ain<=0) return { canh_bao:'chuong_qua_ho' };
-  const ntot=h.inlets.n??h.inletDesignN, L=h.inlets.len;
+  const ntot=h.inlets.n??h.inletDesignN, Ad=h.inletDoorA, mo=h.inlets.maxOpen, fMin=Math.min(1,0.04/mo);   // khe tối thiểu 4 cm (Cobb) quy theo % hành trình tời
   if(ntot===0) return { so_cua_mo:0, tong_cua:0, chot_dong:0, khe_cm:null, pct_qua_cua:0, ap_pa:Math.round(h.Pthrow*10)/10, canh_bao:'khong_co_cua', gia_dinh_so_cua:false };
-  let n=Math.min(ntot,Math.max(1,Math.floor(Ain/(L*0.04)))); const gap=Ain/(n*L);
-  return { so_cua_mo:n, tong_cua:ntot, chot_dong:ntot-n, khe_cm:Math.round(gap*1000)/10, pct_qua_cua:Math.round(100*Ain/At), ap_pa:Math.round(h.Pthrow*10)/10,
-    canh_bao: gap>h.inlets.maxOpen+1e-9?'thieu_cua':(Ain/At<0.5?'duoi_50pct_qua_cua':null), gia_dinh_so_cua:h.inlets.n==null }; }
+  let n=Math.min(ntot,Math.max(1,Math.floor(Ain/(Ad*fMin)))); const frac=Ain/(n*Ad);
+  return { so_cua_mo:n, tong_cua:ntot, chot_dong:ntot-n, khe_cm:Math.round(frac*mo*1000)/10, pct_mo:Math.round(100*Math.min(frac,9.99)), pct_qua_cua:Math.round(100*Ain/At), ap_pa:Math.round(h.Pthrow*10)/10,
+    canh_bao: frac>1+1e-9?'thieu_cua':(Ain/At<0.5?'duoi_50pct_qua_cua':null), gia_dinh_so_cua:h.inlets.n==null }; }
 
 
 /* ---------- Mô phỏng đúng trạng thái đang chạy (để so số đo – dự báo) ---------- */

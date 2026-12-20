@@ -1185,7 +1185,7 @@ document.querySelectorAll('nav.tabbar button').forEach(function(btn){
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-11-22.2';
+const VERSION = '2026-12-20.1';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -1242,14 +1242,19 @@ function level(lech,d,chamTran){
 }
 
 /* ---------- Hồ sơ chuồng mặc định an toàn ---------- */
-function house(p){ p=p||{};
-  const h={ W:p.W??14, L:p.L??90, H:p.H??2.0, N:p.N??12600,
-    fans:{ n:p.fans?.n??9, Qmin:p.fans?.Qmin??40700, Qtun:p.fans?.Qtun??38000, vfd:!!p.fans?.vfd },
-    pad:{ area:p.pad?.area??60 },
+function house(p){ p=p||{}; const miss=[];
+  // số dương hữu hạn mới dùng; còn lại (trống, 0, âm, chữ) → mặc định an toàn + ghi "chưa có thông số"
+  const pos=(x,def,key)=>{ const v=+x; if(x!=null&&x!==''&&isFinite(v)&&v>0) return v; miss.push(key); return def; };
+  const h={ W:pos(p.W,14,'chuong.rong'), L:pos(p.L,90,'chuong.dai'), H:pos(p.H,2.0,'chuong.cao'), N:pos(p.N,12600,'chuong.so_ga'),
+    fans:{ n:Math.round(pos(p.fans?.n,9,'quat.so_luong')), Qmin:pos(p.fans?.Qmin,40700,'quat.luu_luong_cua_vach'), Qtun:pos(p.fans?.Qtun,38000,'quat.luu_luong_tunnel'), vfd:!!p.fans?.vfd },
+    pad:{ area:pos(p.pad?.area,60,'gian.dien_tich') },
     fog:{ co:!!p.fog?.co, phiMax:p.fog?.phiMax??0.6 },                 // quy ước φ 0,6
     heater:{ kw:p.heater?.kw??null },                                  // null = chưa có thông số → giữ sàn (luật 4)
     inlets:{ n:p.inlets?.n??null, len:p.inlets?.len??1.2, maxOpen:p.inlets?.maxOpen??0.075, type:p.inlets?.type??3000, swSlaughter:p.inlets?.sw??3.2 },
-    tight:p.tight??10, U:p.U??0.5, missing:[] };
+    tight:p.tight??10, U:p.U??0.5, missing:miss };
+  if(!(h.heater.kw>=0)) h.heater.kw=null;
+  if(!(h.inlets.n>0)) h.inlets.n=null;
+  if(!(h.inlets.len>0)) h.inlets.len=1.2; if(!(h.inlets.maxOpen>0)) h.inlets.maxOpen=0.075;
   if(h.heater.kw==null) h.missing.push('may_suoi.kw'); if(h.inlets.n==null) h.missing.push('cua_vach.so_luong');
   h.A=h.W*h.H; h.floor=h.W*h.L; h.Aenv=2*(h.W+h.L)*h.H+h.W*h.L; h.leak=h.tight*1e-4*h.floor;
   h.Pthrow=Math.min(0.5*1.2*Math.pow((h.W/2)/0.95,2),37);               // luật 11 (14.10)
@@ -1296,7 +1301,7 @@ function recommend(hp,d,To,RHo,opt){
   }
   // ---- chuyển tiếp qua cửa vách (≤ 50% quạt; giới hạn sức chứa cửa; thêm gió qua giàn khi hết cửa — 14.75)
   function trans(force){
-    const Qcap=Math.min(0.5*NF*QF, h.inletCapQ);
+    const Qcap=Math.min(0.5*NF*QF, h.inletCapQ), notes=[];
     for(let i=0;i<=60;i++){
       const Q=Qmin*Math.pow(Math.max(Qcap,Qmin)/Qmin,i/60); const [Ti,Ri]=mixed(Q); const gp=feel(Ti,0,d)-target(d,Ri);
       if(gp<=UP || (force&&i===60)){
@@ -1304,19 +1309,21 @@ function recommend(hp,d,To,RHo,opt){
         if(gp>UP && h.inletCapQ<0.5*NF*QF){                         // cửa vách hết sức chứa → gió qua giàn (bơm tắt) tới khi đầu giàn chạm MT−2
           for(let k=1;k<=120;k++){ const Qt=Qcap+k*0.05*QF; if(Qt>NF*QF) break; const vp=(Qt-Qcap)/(h.A*3600);
             if(feel(To,vp,d)-target(d,RHo)<-2) break; const [Tk,Rk]=mixed(Qt); Qp=Qt-Qcap; T=Tk; R=Rk; g=feel(Tk,0,d)-target(d,Rk); if(g<=UP) break; }
-          out.ghi_chu.push(Qp>0?'mo_them_gio_qua_gian':'thieu_cua_vach');
-          if(g>UP) out.ghi_chu.push('thieu_cua_vach_so_thiet_ke');
+          notes.push(Qp>0?'mo_them_gio_qua_gian':'thieu_cua_vach');
+          if(g>UP) notes.push('thieu_cua_vach_so_thiet_ke');
         }
         const Qv=Q+Qp, fr=Qv/QF;
-        Object.assign(out,{ che_do:'chuyen_tiep', Q:Qv, Q_qua_gian:Qp,
+        const r={ che_do:'chuyen_tiep', Q:Qv, Q_qua_gian:Qp,
           quat: fr<1 ? { kieu:'hen_gio', chu_ky_s:300, T1_s:Math.round(Math.max(60,fr*300)), T2_s:Math.round(300-Math.max(60,fr*300)), so_quat:1, nhu_cau:fr } : fansCont(h,Qv,true),
-          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, Math.max(QF,Q)) });
-        if(R>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
-        out.muc=level(g,d,g>UP); return out;
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, Math.max(QF,Q)),
+          cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
+        if(R>75 && d>7) notes.push('am_cao_do_thoi_tiet');
+        return r;
       }
     }
     return null;
   }
+  const useTrans=r=>{ const notes=r._notes; delete r._notes; Object.assign(out,r); out.ghi_chu.push(...notes); return out; };
   // ---- tunnel + làm mát bay hơi (luật 5, 6, 7)
   const Tw=wetbulb(To,RHo), pot=potential(To,RHo), FOG=d<10 && h.fog.co;
   const tun=(v,phi)=>{ const Q=v*h.A*3600; let Tp=To, ahp=ahO;
@@ -1339,10 +1346,13 @@ function recommend(hp,d,To,RHo,opt){
   if(r1&&r1.gfan<=UP) best=r1; else {
     padok=padok&&(d>=25||tun(vn,0).Ti-target(d,60)>=2.8);
     const cands=[r1,search(0.05,cap,[0])]; if(padok){ cands.push(search(0.05,vn,PADS)); cands.push(search(0.05,cap,PADS)); }
-    const cs=cands.filter(Boolean); if(!cs.length) return trans(true);
+    const cs=cands.filter(Boolean); if(!cs.length) return useTrans(trans(true));
     best=cs.reduce((a,x)=>better(x,a)?x:a,null);
-    if(best.gfan>UP){ const o=trans(false); if(o) return o; }
+    if(best.gfan>UP){ const o=trans(false); if(o) return useTrans(o); }
     if(d>=29&&best.gfan>UP){ const r=search(h.vmax,h.vmax,padok?[0,...PADS]:[0]); if(r) best=r; }
+    // Tunnel vẫn vượt vùng trên vì thêm gió sẽ làm đầu giàn lạnh hơn MT−2 (ngoài lạnh) → so với chuyển tiếp
+    // ở sức chứa cửa vách (+ gió qua giàn, 14.75), chọn cách mát hơn tại chỗ tính mức (luật 5, 6, 8; đệm 0,5°C)
+    if(best.gfan>UP && tun(cap,0).gin<-2){ const o=trans(true); if(o && o.lech<best.gfan-0.5) return useTrans(o); }
   }
   const v=best.v, Q=v*h.A*3600; let gian=null;
   if(best.phi>0&&FOG) gian={ kieu:'phun_suong', phi:best.phi };

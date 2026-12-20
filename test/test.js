@@ -76,14 +76,38 @@ gold.forEach((g, i) => {
 console.log('5. Đối chiếu Python (320 ca)');
 const ref = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/py_ref.json'), 'utf8'));
 const h = C.house({ fans: { vfd: true }, fog: { co: true }, heater: { kw: 40 }, inlets: { n: 200 } });
-let st = { mode: 0, lech: 0, Q: 0 };
-for (const r of ref) {
+// Lệch có chủ đích từ lõi 2026-12-20.1: 3 ca ngày đông ấm (21–22°C) mà tunnel chỉ chạy được ít quạt (đầu giàn chạm MT−2)
+// nên đầu quạt nóng; lõi mới chọn chuyển tiếp vì mát hơn tại chỗ tính mức (luật 5, 6, 8). Mô hình Python chưa có nhánh này.
+const LECH_CO_CHU_DICH = [73, 156, 212];
+let st = { mode: 0, lech: 0, Q: 0 }, khac = [];
+ref.forEach((r, i) => {
   const o = C.recommend(h, r.d, r.T, r.R);
   const mode = o.che_do.startsWith('tunnel') ? 'tunnel' : (o.che_do === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
-  if (mode !== r.mode) st.mode++;
-  else { if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++; }
+  if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i)) st.mode++; return; }
+  if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
+});
+ok(st.mode + st.lech + st.Q === 0 && khac.join() === LECH_CO_CHU_DICH.join(),
+  `${ref.length} ca: lệch chế độ ngoài danh sách ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q} · lệch có chủ đích [${khac}]`);
+
+// 6. Ca lỗi đã biết (reviewer 22/11) — mỗi ca đỏ trên mã cũ, xanh sau khi sửa
+console.log('6. Lõi: ca lỗi đã biết');
+{
+  // B — gà 35 ngày, ngoài 19°C/80%: tunnel bị giới hạn đầu giàn (MT−2) nên chỉ ~1 quạt, nóng +6,6;
+  // chuyển tiếp ở sức chứa cửa mát hơn nhiều → phải chọn chuyển tiếp (luật 5 mát hơn, luật 8)
+  const o = C.recommend(C.house({}), 35, 19, 80);
+  ok(o.che_do === 'chuyen_tiep' && o.lech < 2, `35 ngày 19°C/80%: chọn chuyển tiếp (đang ${o.che_do}, lệch ${(o.lech_dau_quat ?? o.lech).toFixed(1)})`);
+  // Đối chứng: trưa hè gà lớn vẫn tunnel + giàn
+  const hot = C.recommend(C.house({}), 35, 34, 55);
+  ok(hot.che_do.startsWith('tunnel'), `Đối chứng 35 ngày 34°C/55%: vẫn tunnel (đang ${hot.che_do})`);
+  // Chuyển tiếp chạm trần phải đặt cham_tran ở kết quả (để app nâng mức, hiện "đã hết khả năng thiết bị")
+  const t = C.recommend(C.house({ inlets: { n: 40 } }), 35, 18.5, 70);
+  ok(t.che_do !== 'chuyen_tiep' || t.cham_tran === (t.lech > C.upperBand(35)), `Chuyển tiếp chạm trần: cham_tran = ${t.cham_tran}`);
+  // Hồ sơ có ô 0 / trống / không phải số → dùng mặc định an toàn + ghi thiếu thông số, không treo
+  const bad = C.house({ W: 0, H: null, N: NaN, fans: { Qmin: 0, Qtun: -5, n: 0 }, pad: { area: 0 } });
+  ok(bad.W === 14 && bad.H === 2 && bad.N === 12600 && bad.fans.Qmin === 40700 && bad.fans.Qtun === 38000 && bad.fans.n === 9 && bad.pad.area === 60,
+    `Ô hồ sơ 0/trống → mặc định an toàn (W ${bad.W}, H ${bad.H}, N ${bad.N}, Qmin ${bad.fans.Qmin}, n ${bad.fans.n})`);
+  ok(['chuong.rong', 'chuong.cao', 'chuong.so_ga', 'quat.luu_luong_cua_vach', 'quat.so_luong'].every(k => bad.missing.includes(k)), `Ghi thiếu thông số: ${bad.missing.join(', ')}`);
 }
-ok(st.mode + st.lech + st.Q === 0, `${ref.length} ca: lệch chế độ ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q}`);
 
 console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

@@ -1179,8 +1179,7 @@ document.querySelectorAll('nav.tabbar button').forEach(function(btn){
   });
 });
 </script>
-<script>
-/* climate-core.js — lõi tính tiểu khí hậu chuồng gà thịt (dùng chung App Tiểu khí hậu + SmartPoultry)
+<script id="climate-core">/* climate-core.js — lõi tính tiểu khí hậu chuồng gà thịt (dùng chung App Tiểu khí hậu + SmartPoultry)
    Bộ luật 22/11/2026 (hồ sơ kỹ thuật 14.53–14.78). Không phụ thuộc DOM. Đơn vị SI.
    Nguồn: Cobb 2021 (mục tiêu, gió), Ross 308 PO 2022 (cân/cám), Ross Handbook 2025 T6.2 (sàn), Feed Academy (thải ẩm/CO₂, c gió, dốc ẩm),
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
@@ -1415,7 +1414,6 @@ function levelFromMeasure(d,meas){ const v=meas.gio_tai_ga!=null&&meas.gio_tai_g
 const API={ VERSION, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);
-
 </script>
 <script>
 (function(){

@@ -1,0 +1,15 @@
+# App Tiểu khí hậu (Ga-app) — luật cho phiên sửa mã
+- Kho CÔNG KHAI: không số liệu trại thật, tọa độ, tên trại/khu, email, thông số nhà thật. Ca kiểm dùng chuồng giả định (S2 14×90×2 m).
+- Lõi `climate-core.js` thuần (số vào → số ra), có VERSION + mã kiểm; dùng chung với SmartPoultry, không sửa lệch. Sửa lõi ở file này rồi chạy `node tools/build.js` để nhúng vào index.html — không sửa lõi trong index.html.
+- Màn hình không tự tính lại; thiếu số → "chưa có thông số / chưa đủ số", không dùng số mặc định như số thật.
+- Gọi mạng có hạn thời gian; mất mạng ≠ navigator.onLine → gọi thử máy chủ trước khi tải lại.
+- Sau await: dùng giá trị chụp lúc bấm + vé, không đọc lại chuồng/hồ sơ đang mở.
+- Chữ từ dữ liệu luôn qua esc() trước khi vào innerHTML. Hộp hỏi / câu báo lớp trên cùng.
+- Chú thích // chỉ trên dòng riêng hoặc sau câu lệnh đã đóng (tools/kiem-chu-thich.js chặn).
+- localStorage cho cấu hình, kèm số phiên bản cấu trúc; KHÔNG lưu thời tiết (luôn lấy GPS thời gian thực qua Open-Meteo).
+- Bộ giữ app (sw.js) đổi tên CACHE mỗi lần phát hành; hiện số phiên bản trong app.
+- Khoá kết quả trước khi đổi công thức; đổi công thức mà ca kịch bản vàng đổi thì giải thích từng ca, anh Dương duyệt mốc mới.
+Thứ tự kiểm: `node test/test.js` (kiểm nhanh → lõi một nguồn → khoá đợt 1 → bảng kịch bản vàng v4 → đối chiếu Python) → CI → soát độc lập.
+Nhánh: làm ở `dev`; nhánh `main` chỉ nhận bản CI xanh + anh đã kiểm trên điện thoại (GitHub Pages lên web ngay).
+Soát: Chặn/Nên sửa cần kịch bản ở trại + hậu quả + bài kiểm đỏ; tối đa 3 vòng; gợi ý không đánh số.
+Nguồn luật: hồ sơ kỹ thuật mục 14.53–14.80 (ở Project, không ở kho). Bảng kịch bản vàng hiện hành: v4 (`test/fixtures/golden_v4.json`).

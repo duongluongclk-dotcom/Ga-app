@@ -233,16 +233,23 @@
       <div class="field"><label class="lbl">Giá chất đốt <span class="u">đ/kg</span></label><input id="in-price" type="number" inputmode="numeric" value="0" step="1000"></div>
     </div></details>
 
-    <details class="acc"><summary>Phân phối gió & inlet</summary><div class="body">
+    <details class="acc"><summary>Phân phối gió & inlet (không cần đồng hồ áp)</summary><div class="body">
       <div class="row2">
-        <div class="field"><label class="lbl">Áp đang vận hành <span class="u">Pa</span></label><input id="in-press" type="number" inputmode="numeric" value="25" step="1"></div>
-        <div class="field"><label class="lbl">Khe inlet <span class="u">cm</span></label><input id="in-gap" type="number" inputmode="decimal" value="4" step="0.5"></div>
+        <div class="field"><label class="lbl">Quạt min-vent đang bật <span class="u">cái</span></label><input id="in-fanson" type="number" inputmode="numeric" value="1" step="1" min="0"></div>
+        <div class="field"><label class="lbl">Số inlet đang mở <span class="u">cái</span></label><input id="in-ninlet" type="number" inputmode="numeric" value="20" step="1" min="0"></div>
       </div>
       <div class="row2">
-        <div class="field"><label class="lbl">Test kín: áp giữ <span class="u">Pa</span></label><input id="in-p0" type="number" inputmode="numeric" value="15" step="1"></div>
+        <div class="field"><label class="lbl">Dài 1 inlet <span class="u">m</span></label><input id="in-inletlen" type="number" inputmode="decimal" value="1.2" step="0.1" min="0"></div>
+        <div class="field"><label class="lbl">Độ mở khe <span class="u">cm</span></label><input id="in-gap" type="number" inputmode="decimal" value="4" step="0.5" min="0"></div>
+      </div>
+      <div class="row2">
+        <div class="field"><label class="lbl">Mức kín chuồng</label>
+          <select id="in-tight"><option value="6">Kín tốt</option><option value="10" selected>Trung bình</option><option value="15">Hở (rèm, khe)</option></select>
+        </div>
         <div class="field"><label class="lbl">Ngưỡng áp an toàn <span class="u">Pa</span></label><input id="in-pmax" type="number" inputmode="numeric" value="37" step="1"></div>
       </div>
-      <div class="field"><label class="lbl">LL quạt test <span class="u">m³/h</span></label><input id="in-qtest" type="number" inputmode="numeric" value="36000" step="1000"></div>
+      <div class="field"><label class="lbl">Áp đo bằng ống chữ U (tùy chọn) <span class="u">Pa</span></label><input id="in-pmeas" type="number" inputmode="decimal" step="1" min="0" placeholder="để trống nếu không đo"></div>
+      <div class="hint">App tự ước lượng áp từ số quạt, số inlet và độ kín chuồng. Ống chữ U đổ nước: chênh 1 mm ≈ 10 Pa.</div>
     </div></details>
 
     <details class="acc"><summary>Thiết kế tunnel & Combi</summary><div class="body">
@@ -543,10 +550,14 @@ function compute(){
   const extra10 = (0.10*Qmax)*0.335*dT/1000;              // kW phạt mỗi 10% quạt vượt
   buildHeat({dT,tin,tout,birdHeat,ventLoss,shellLoss,Qheat,Qmc:Qmin,U,Aenv,fuelRate,price,extra10,cal,eff,driver});
 
-  /* ----- PHÂN PHỐI GIÓ ĐỀU & ÁP SUẤT ÂM (min-vent) ----- */
-  const Ppa=+$('in-press').value, gapcm=+$('in-gap').value;
-  const p0=+$('in-p0').value, qtest=+$('in-qtest').value, pmax=+$('in-pmax').value;
-  buildAirDist({Ppa,gapcm,p0,qtest,pmax,fanCap,Qmin,W,L,H,N,floor,driver,tout,tmeas});
+  /* ----- PHÂN PHỐI GIÓ ĐỀU & ÁP SUẤT ÂM (min-vent) — ước lượng không cần đồng hồ (hồ sơ 11.9) ----- */
+  const fansOn=Math.max(0,+$('in-fanson').value||0), nInlet=Math.max(0,+$('in-ninlet').value||0);
+  const inletLen=Math.max(0,+$('in-inletlen').value||0), gapcm=Math.max(0,+$('in-gap').value||0);
+  const tight=+$('in-tight').value||10, pmax=+$('in-pmax').value;
+  const pmeasRaw=String($('in-pmeas').value||'').trim();
+  const pmeas=(pmeasRaw===''||!isFinite(+pmeasRaw)||+pmeasRaw<=0)?null:+pmeasRaw;
+  const est=estPressure({Qon:fansOn*fanCap,nInlet,inletLen,gapcm,tight,floor});
+  const ad=buildAirDist({est,fansOn,nInlet,inletLen,gapcm,pmax,pmeas,Qmin,W,L,H,floor,driver});
 
   /* ----- THIẾT KẾ & VẬN HÀNH TUNNEL ----- */
   const designV=+$('in-designv').value, padV=+$('in-padv').value;
@@ -554,7 +565,7 @@ function compute(){
 
   /* ----- THIẾT KẾ COMBI-TUNNEL (sizing thiết bị) ----- */
   const sw=+$('in-sw').value, fanUnit=+$('in-fanunit').value, inletType=+$('in-inlettype').value;
-  const pipeDia=+$('in-pipedia').value, pipePa=+$('in-press').value;
+  const pipeDia=+$('in-pipedia').value, pipePa=ad.Ptarget;   // ống là hạng mục thiết kế → tính ở áp vận hành khuyến cáo, không theo trạng thái inlet tức thời
   buildCombi({W,L,H,area:areaCross,N,sw,designV,fanUnit,inletType,padV,pipeDia,pipePa,fanCap,nFans});
 }
 
@@ -791,68 +802,127 @@ function buildWarns(o){
 }
 
 /* ---- init ---- */
+/* ---- Ước lượng áp suất âm KHÔNG cần đồng hồ (hồ sơ kỹ thuật 11.9) ----
+   Hệ số UGA: ~1 ft² khe mở cho mỗi 750 cfm ở 0,10 inch nước → 13.717 m³/h qua 1 m² ở 24,9 Pa.
+   Rò rỉ ước theo mức kín (cm²/m² sàn): kín 6 · trung bình 10 · hở 15 — suy từ ca UGA (chuồng kiểu Mỹ),
+   cần hiệu chỉnh bằng số đo thực (ống chữ U) cho chuồng VN. */
+const P_REF=24.9, C_REF=13717;
+function estPressure(o){
+  const Ainlet=o.nInlet*o.inletLen*(o.gapcm/100);          // m² khe inlet đang mở
+  const Aleak=(o.tight/1e4)*o.floor;                       // m² rò rỉ ước theo mức kín
+  const Atot=Ainlet+Aleak;
+  const P=(o.Qon>0 && Atot>0) ? P_REF*Math.pow(o.Qon/(C_REF*Atot),2) : 0;
+  return {Ainlet,Aleak,Atot,P,Qon:o.Qon};
+}
+function areaForPressure(Q,P){ return (Q>0&&P>0) ? Q/(C_REF*Math.sqrt(P/P_REF)) : 0; }   // m² tổng khe hở cần để giữ áp P
+
 function buildAirDist(o){
   const b=$('airdistbody');
-  const rho=1.2, CdI=0.82, CdL=0.65;
-  const Qon=o.fanCap, halfW=o.W/2, throwFactor=Math.min(1,o.H/2.5);
+  // CdI 0,95: hệ số tốc độ tia tại khe, hiệu chỉnh theo số đo UGA (~1.200 ft/min ở 0,10 inch ≈ 6,1 m/s ở 24,9 Pa).
+  // Bỏ hệ số phạt trần thấp H/2,5 (không có nguồn ngành — anh chốt 16/11, hồ sơ 14.10): vNeed = Rộng/2 (UGA ~1 m/s mỗi mét tầm ném).
+  const rho=1.2, CdI=0.95, P_FAN_LIMIT=60;                 // trên ~60 Pa quạt hút thông dụng tụt lưu lượng rất mạnh
+  const e=o.est, halfW=o.W/2, throwFactor=1;
   const warn=(c,i,t)=>`<div class="warn ${c}" style="margin-top:10px"><span class="ic">${i}</span><span>${t}</span></div>`;
   const cell=(l,n,u)=>`<div class="hzcell"><div class="l">${l}</div><div class="n">${n}${u?` <small>${u}</small>`:''}</div></div>`;
 
-  // Độ kín → áp tối đa giữ được (1 quạt, inlet đóng)
-  const Aleak=o.qtest/(CdL*Math.sqrt(2*o.p0/rho)*3600);
-  const Preach=0.5*rho*Math.pow(Qon/(Aleak*CdL*3600),2);
-  // NÚM 1 — ÁP SUẤT lo TẦM NÉM: áp cần để tia ném tới giữa chuồng
-  const vNeed=halfW/Math.max(0.3,throwFactor);          // m/s tia cần (bù trần thấp)
-  const Pthrow=0.5*rho*Math.pow(vNeed/CdI,2);           // Pa cần cho tầm ném
-  const Pmax=o.pmax||37;                                // ngưỡng an toàn thiết bị
-  const Pop=Math.max(1,Math.min(Pthrow,Pmax,Preach));   // áp nên vận hành
-  const v=CdI*Math.sqrt(2*Pop/rho), throwL=throwFactor*v, reachCenter=throwL>=halfW-0.3;
-  // NÚM 2 — DIỆN TÍCH INLET lo LƯU LƯỢNG (ở áp vận hành)
-  const EAtot=Qon/(Math.sqrt(2*Pop/rho)*3600), EAleak=Aleak*CdL;
-  const Ainlet=Math.max(0,(EAtot-EAleak))/CdI;
-  const gap=o.gapcm/100, Lopen=Ainlet/gap, Lavail=2*o.L, frac=Lopen/Lavail;
-  const everyN=frac>0?Math.max(1,Math.round(1/frac)):0;
-  const spacing=Math.max(2,Math.min(6,2*throwL));
+  // NÚM 1 — ÁP SUẤT lo TẦM NÉM: áp cần để tia ném tới giữa chuồng (giữ công thức cũ)
+  const vNeed=halfW/Math.max(0.3,throwFactor);             // m/s tia cần (bù trần thấp)
+  const Pthrow=0.5*rho*Math.pow(vNeed/CdI,2);              // Pa cần cho tầm ném
+  const Pmax=o.pmax||37;                                   // ngưỡng an toàn thiết bị (cài đặt, không cần đo)
+  const Ptarget=Math.max(1,Math.min(Pthrow,Pmax));         // áp nên đạt — không vượt ngưỡng
 
+  // Đối chứng số đo ống chữ U TRƯỚC: số đo vô lý thì bỏ, quay về áp ước lượng
+  const hasMeas=o.pmeas!=null;
+  let measOK=hasMeas, AleakM=null;
+  if(hasMeas && e.Qon>0){ AleakM=areaForPressure(e.Qon,o.pmeas)-e.Ainlet; if(AleakM<0) measOK=false; }
+  const calibrated=measOK && AleakM!=null;                 // số đo hợp lệ → hiệu chỉnh rò rỉ thực
+  const Aleak=calibrated?AleakM:e.Aleak;
+  const Puse=measOK?o.pmeas:e.P;
+  const pctNow=(e.Ainlet+Aleak)>0?e.Ainlet/(e.Ainlet+Aleak):0;
+  const v=Puse>0?CdI*Math.sqrt(2*Puse/rho):0, throwL=throwFactor*v, reachCenter=throwL>=halfW-0.3;
+
+  // NÚM 2 — DIỆN TÍCH INLET lo LƯU LƯỢNG: cần mở bao nhiêu để đạt Ptarget với số quạt đang bật
+  const Areq=areaForPressure(e.Qon,Ptarget);
+  const AinNeed=Math.max(0,Areq-Aleak);
+  const pctTarget=Areq>0?AinNeed/Areq:0;                   // % gió qua inlet KHI mở đúng mức → thước đo độ kín thật
+  const gap=o.gapcm/100, lenNeed=gap>0?AinNeed/gap:0;
+  const nNeed=o.inletLen>0?Math.ceil(lenNeed/o.inletLen):0;
+  const spacingNeed=nNeed>0?(2*o.L)/nNeed:0;               // chia đều 2 vách hông
+  const fanPerM2=o.floor>0?e.Qon/o.floor:0;                // m³/h quạt đang bật trên mỗi m² sàn
+
+  const pShow=(e.Qon>0||measOK)?(Puse>P_FAN_LIMIT?'>'+P_FAN_LIMIT:fmt(Puse,0)):'–';
   let html=`<div class="hzrow">`;
   html+=cell('Áp cần ném tới giữa',fmt(Pthrow,0),'Pa');
   html+=cell('Ngưỡng an toàn',fmt(Pmax,0),'Pa');
-  html+=cell('Áp giữ được (độ kín)',fmt(Preach,0),'Pa');
-  html+=cell('→ Áp nên vận hành',fmt(Pop,0),'Pa');
+  html+=cell(measOK?'Áp đo (ống chữ U)':'Áp ước lượng',pShow,'Pa');
+  html+=cell('Gió qua inlet',e.Qon>0?fmt(pctNow*100,0):'–','%');
   html+=`</div><div class="hzrow">`;
   html+=cell('Tốc độ tia gió',fmt(v,1),'m/s');
   html+=cell('Tầm với',fmt(throwL,1)+' / '+fmt(halfW,1),'m');
-  html+=cell('Rò rỉ tương đương',fmt(Aleak,2),'m²');
-  html+=cell('Mở inlet',frac>1?'quá tải':(everyN>0?('mỗi cái '+everyN):'rò rỉ đủ'),'');
+  html+=cell(calibrated?'Rò rỉ (theo số đo)':'Rò rỉ ước tính',fmt(Aleak,2),'m²');
+  html+=cell('Khe inlet đang mở',fmt(e.Ainlet,2),'m²');
   html+=`</div>`;
+  if(measOK && e.Qon>0) html+=`<div class="hint" style="margin-top:6px">Áp ước lượng từ số đếm: ${e.P>P_FAN_LIMIT?'>'+P_FAN_LIMIT:fmt(e.P,0)} Pa.</div>`;
 
   html+=warn('w-ok','i',`<b>Hai núm vặn tách biệt:</b> <b>áp suất (ΔP)</b> lo TẦM NÉM — đặt vừa đủ ném tới giữa, không vượt ngưỡng an toàn; <b>diện tích inlet + số quạt</b> lo LƯU LƯỢNG. Muốn ít gió thì <b>đóng bớt inlet / chạy ít quạt</b>, đừng hạ áp (hạ áp = tia yếu = rơi sớm).`);
 
-  if(Preach < Math.min(15,Pthrow)){
-    html+=warn('w-red','!',`<b>Chuồng quá hở.</b> Chỉ giữ được ~<b>${fmt(Preach,0)} Pa</b> (rò rỉ ${fmt(Aleak,2)} m²) — dưới mức cần để ném gió → khí lọt khe hở khắp nơi, rơi sớm, điểm chết. <b>Bịt kín trước</b>; chỉnh áp/inlet chưa tác dụng.`);
-  } else if(Pthrow > Pmax){
-    html+=warn('w-amber','~',`Muốn tia ném tới giữa (${fmt(halfW,1)} m) cần ~<b>${fmt(Pthrow,0)} Pa</b>, <b>vượt ngưỡng an toàn ${fmt(Pmax,0)} Pa</b>. <b>KHÔNG ép áp lên</b> (hút võng vách, hại quạt & cơ cấu inlet). Giải pháp: chạy ở ${fmt(Pmax,0)} Pa + <b>quạt tuần hoàn treo giữa chuồng</b> và/hoặc <b>tấm hướng gió (deflector)</b> để phân phối đều ở áp thấp.${o.H<2.5?' Trần thấp càng nên dựa vào quạt tuần hoàn thay vì ném xa.':''}`);
-  } else if(!reachCenter){
-    html+=warn('w-amber','~',`Độ kín chỉ cho tới ${fmt(Preach,0)} Pa nên tia chưa ném tới giữa (cần ${fmt(Pthrow,0)} Pa, vẫn dưới ngưỡng an toàn ${fmt(Pmax,0)} Pa). <b>Bịt kín thêm</b> để nâng áp, hoặc thêm quạt tuần hoàn.`);
+  if(e.Qon<=0){
+    html+=warn('w-amber','~',`Nhập <b>số quạt min-vent đang bật</b> để app ước lượng áp suất âm và số inlet cần mở.`);
   } else {
-    html+=warn('w-ok','✓',`Áp nên vận hành <b>${fmt(Pop,0)} Pa</b> → tia <b>${fmt(v,1)} m/s</b>, ném ~${fmt(throwL,1)} m ≥ nửa rộng ${fmt(halfW,1)} m: <b>phân phối đều và thiết bị an toàn</b> (dưới ngưỡng ${fmt(Pmax,0)} Pa).`);
+    // 0) Số đo ống chữ U vô lý → báo và bỏ qua
+    if(hasMeas && !measOK){
+      html+=warn('w-amber','~',`Áp đo ${fmt(o.pmeas,0)} Pa cao hơn mức có thể với số khe đang mở — <b>app bỏ qua số đo này</b>, dùng áp ước lượng. Kiểm tra lại số inlet, độ mở khe hoặc cách đặt ống chữ U (một đầu phải ra ngoài trời, tránh gió thổi thẳng).`);
+    }
+    // 1) Độ kín — đánh giá tại điểm vận hành đúng (inlet mở vừa đủ giữ áp mục tiêu)
+    if(AinNeed<=0){
+      const Pclosed=Aleak>0?P_REF*Math.pow(e.Qon/(C_REF*Aleak),2):0;   // áp khi đóng hết inlet
+      html+=warn('w-red','!',`<b>Chuồng quá hở so với ${o.fansOn} quạt đang bật:</b> kể cả đóng hết inlet, áp cũng chỉ ~${fmt(Pclosed,0)} Pa (cần ~${fmt(Ptarget,0)} Pa) → gần như toàn bộ gió lọt qua khe hở, không điều khiển được hướng gió. <b>Bịt kín chuồng</b>, hoặc <b>bật thêm quạt min-vent và rút ngắn thời gian bật timer</b> (UGA: quạt min-vent ~18–37 m³/h cho mỗi m² sàn; đang ${fmt(fanPerM2,0)}).`);
+    } else if(pctTarget<0.5){
+      html+=warn('w-red','!',`<b>Chuồng hở so với ${o.fansOn} quạt đang bật:</b> kể cả khi mở inlet vừa đủ giữ ~${fmt(Ptarget,0)} Pa, chỉ ~${fmt(pctTarget*100,0)}% gió đi qua inlet, phần còn lại lọt qua khe hở → gió vào lung tung, rơi sớm, có điểm chết. <b>Bịt kín trước</b> (rèm, cửa, khe quạt tắt), hoặc <b>bật thêm quạt min-vent và rút ngắn thời gian bật timer</b> (UGA: quạt min-vent ~18–37 m³/h cho mỗi m² sàn; đang ${fmt(fanPerM2,0)}).`);
+    } else if(pctTarget<0.65){
+      html+=warn('w-amber','~',`Độ kín ở mức <b>tạm</b>: mở inlet đúng mức thì ~${fmt(pctTarget*100,0)}% gió đi qua inlet. Bịt kín thêm sẽ phân phối gió đều hơn.`);
+    }
+    // 2) Mức áp
+    if(Puse>Pmax+1){
+      html+=warn('w-amber','~',`Áp ~<b>${pShow} Pa</b> vượt ngưỡng an toàn ${fmt(Pmax,0)} Pa — hút võng vách, hại quạt & cơ cấu inlet${Puse>P_FAN_LIMIT?'; ở mức này quạt hút thường tụt lưu lượng rất mạnh → thực tế gà thiếu gió':''}. <b>Mở thêm inlet</b> (cần ~${nNeed} cái) hoặc <b>bớt quạt</b>.${Pthrow>Pmax?' Phần ném gió còn thiếu bù bằng <b>quạt tuần hoàn + deflector</b>.':''}`);
+    } else if(Puse<12){
+      html+=warn('w-amber','~',`Áp chỉ ~<b>${fmt(Puse,0)} Pa</b> (dưới ~12 Pa): tia gió yếu, rơi ngay xuống gà. <b>Đóng bớt inlet</b> (còn ~${nNeed} cái) hoặc thu khe — <b>KHÔNG mở thêm</b>.`);
+    } else if(Pthrow>Pmax){
+      html+=warn('w-amber','~',`Muốn tia ném tới giữa (${fmt(halfW,1)} m) cần ~<b>${fmt(Pthrow,0)} Pa</b>, <b>vượt ngưỡng an toàn ${fmt(Pmax,0)} Pa</b>. <b>KHÔNG ép áp lên</b>. Giữ áp quanh ${fmt(Pmax,0)} Pa + <b>quạt tuần hoàn treo giữa chuồng</b> và/hoặc <b>tấm hướng gió (deflector)</b>.${o.H<2.5?' Trần thấp càng nên dựa vào quạt tuần hoàn thay vì ném xa.':''}`);
+    } else if(!reachCenter){
+      html+=warn('w-amber','~',`Áp ~${fmt(Puse,0)} Pa → tia ném ~${fmt(throwL,1)} m, <b>chưa tới giữa</b> (${fmt(halfW,1)} m). Nâng áp lên ~${fmt(Ptarget,0)} Pa bằng cách <b>đóng bớt inlet</b> (còn ~${nNeed} cái) — không hạ áp, không mở rộng thêm.`);
+    } else {
+      html+=warn('w-ok','✓',`Áp ~<b>${fmt(Puse,0)} Pa</b> → tia <b>${fmt(v,1)} m/s</b>, ném ~${fmt(throwL,1)} m ≥ nửa rộng ${fmt(halfW,1)} m: <b>phân phối đều, thiết bị an toàn</b>.`);
+    }
+    // 3) Hướng dẫn mở inlet để đạt áp mục tiêu với số quạt đang bật
+    if(AinNeed>0 && gap>0 && o.inletLen>0){
+      html+=warn('w-ok','i',`<b>Để giữ ~${fmt(Ptarget,0)} Pa</b> với ${o.fansOn} quạt đang bật: mở tổng ~${fmt(lenNeed,0)} m khe ${fmt(o.gapcm,1)} cm ≈ <b>${nNeed} inlet</b> dài ${fmt(o.inletLen,1)} m, chia đều 2 bên (~${fmt(spacingNeed,1)} m/cái). Đang mở ${o.nInlet} cái.${calibrated?' (Đã hiệu chỉnh theo áp đo.)':''}`);
+      if(spacingNeed>9){
+        html+=warn('w-amber','~',`Inlet sẽ <b>thưa (~${fmt(spacingNeed,1)} m/cái)</b> — quá ~9 m thì nhiệt và khí không đều dọc chuồng. Muốn mở nhiều inlet hơn mà vẫn giữ áp: <b>bật thêm quạt min-vent và rút ngắn thời gian bật timer</b>.`);
+      }
+    }
+    // 4) Khe quá hẹp: tia thiếu khối lượng dù áp đủ
+    if(o.nInlet>0 && o.gapcm>0 && o.gapcm<2.5){
+      html+=warn('w-amber','~',`Khe mở ${fmt(o.gapcm,1)} cm <b>quá hẹp</b>: tia mỏng, thiếu khối lượng, rơi sớm dù áp đủ. Nên mở khe ~4–6 cm và <b>giảm số inlet mở</b> để vẫn giữ áp.`);
+    }
+    // 5) Số đo hợp lệ → gợi ý hiệu chỉnh mức kín
+    if(calibrated){
+      const k=AleakM/o.floor*1e4;                          // cm²/m² sàn
+      const cls=k<8?'Kín tốt':k<12.5?'Trung bình':'Hở (rèm, khe)';
+      const diff=Math.abs(o.pmeas-e.P)/Math.max(e.P,1);
+      html+= diff>0.3
+        ? warn('w-amber','i',`Áp đo ${fmt(o.pmeas,0)} Pa khác ước lượng ${e.P>P_FAN_LIMIT?'>'+P_FAN_LIMIT:fmt(e.P,0)} Pa → rò rỉ thực ~${fmt(k,0)} cm²/m² sàn, tương ứng mức <b>"${cls}"</b>. Chọn lại "Mức kín chuồng" cho khớp; app đã dùng số đo để tính số inlet cần mở.`)
+        : warn('w-ok','✓',`Áp đo ${fmt(o.pmeas,0)} Pa khớp ước lượng ${fmt(e.P,0)} Pa — mức kín đang chọn hợp với chuồng.`);
+    }
   }
 
-  if(o.Ppa){
-    if(o.Ppa>Pmax+1) html+=warn('w-amber','~',`Bạn đang đặt <b>${fmt(o.Ppa,0)} Pa</b> — cao hơn ngưỡng an toàn ${fmt(Pmax,0)} Pa. Hạ về ${fmt(Pop,0)} Pa và bù phân phối bằng quạt tuần hoàn/deflector.`);
-    else if(o.Ppa<Pop-1) html+=warn('w-amber','~',`Bạn đang đặt <b>${fmt(o.Ppa,0)} Pa</b> — thấp hơn mức cần ${fmt(Pop,0)} Pa → tia yếu, rơi sớm. Nâng áp bằng cách <b>thu nhỏ/đóng bớt khe inlet</b>, đừng mở inlet rộng.`);
-  }
-
-  if(Preach>=15){
-    if(frac>1) html+=warn('w-amber','~',`Lưu lượng cần mở inlet dài hơn tổng hiện có — tăng áp (khe nhỏ hơn) hoặc bịt kín để giảm rò rỉ.`);
-    else if(everyN>0) html+=warn('w-ok','i',`<b>Lưu lượng:</b> mở khe ${fmt(o.gapcm,1)} cm, tổng ~${fmt(Lopen)} m, <b>mỗi inlet thứ ${everyN}</b>, cách ≤ ${fmt(spacing,1)} m/cái. Ít gió hơn → giảm số inlet mở, KHÔNG hạ áp.`);
-    else html+=warn('w-ok','i',`Rò rỉ đã đủ cấp gió ở áp này — chủ yếu <b>bịt bớt + quạt tuần hoàn</b> để phân phối đều, không mở thêm inlet.`);
-  }
+  html+=warn('w-ok','i',`<b>Kiểm tra tại chỗ, không cần đồng hồ:</b> (1) treo dải băng/nilon dài ~30 cm sát trần, từ inlet vào tới giữa chuồng, cách nhau 1–1,5 m — dải ở khoảng giữa chuồng phải <b>phất nhẹ</b> khi quạt chạy, còn ở tầm lưng gà <b>không được có gió lùa</b>; (2) nhiệt chuồng <b>không được tụt</b> trong ~30 giây đầu khi quạt min-vent chạy; (3) ống nhựa chữ U đổ nước, một đầu ra ngoài: 1 mm ≈ 10 Pa (25 Pa ≈ 2,5 mm). Áp ước lượng dựa trên hệ số chuồng kiểu Mỹ — nên đối chứng bằng ống chữ U.`);
 
   if(o.H<2.5) html+=warn('w-amber','i',`<b>Trần thấp ${fmt(o.H,1)} m:</b> quãng ném men trần ngắn, khí ít được hâm ấm trước khi rơi. Ưu tiên <b>nhiều inlet nhỏ phân bố đều + quạt tuần hoàn</b> thay vì ép áp để ném xa.`);
 
   if(o.driver==='cool') html = warn('w-ok','i','Đang ở chế độ làm mát/tunnel — phần phân phối gió này quan trọng nhất khi chạy <b>min-vent mùa lạnh</b>.') + html;
   b.innerHTML=html;
+  return {Puse,Ptarget};
 }
 
 function buildTunnel(o){
@@ -952,8 +1022,8 @@ function buildCombi(o){
 
 /* ---- Ghi nhớ cấu hình người dùng (localStorage) — TRỪ thời tiết (luôn lấy thời gian thực) ---- */
 const CFG_KEY='gaTrangCfg_v1';
-const CFG_IDS=['in-w','in-l','in-h','in-n','in-age','in-tinm','in-hinm','in-ratio','in-hzmin','in-fans','in-fancap','in-u','in-heatkg','in-cal','in-eff','in-price','in-press','in-gap','in-p0','in-qtest','in-pmax','in-designv','in-padv','in-sw','in-fanunit','in-inlettype','in-pipedia'];
-const LISTEN_IDS=CFG_IDS.concat(['in-tout','in-hout']);   // thời tiết vẫn kích hoạt tính lại nhưng KHÔNG lưu
+const CFG_IDS=['in-w','in-l','in-h','in-n','in-age','in-tinm','in-hinm','in-ratio','in-hzmin','in-fans','in-fancap','in-u','in-heatkg','in-cal','in-eff','in-price','in-fanson','in-ninlet','in-inletlen','in-gap','in-tight','in-pmax','in-designv','in-padv','in-sw','in-fanunit','in-inlettype','in-pipedia'];
+const LISTEN_IDS=CFG_IDS.concat(['in-tout','in-hout','in-pmeas']);   // thời tiết & áp đo vẫn kích hoạt tính lại nhưng KHÔNG lưu (số đo tức thời)
 function saveCfg(){ try{ const o={}; CFG_IDS.forEach(id=>{const e=$(id); if(e) o[id]=e.value;}); localStorage.setItem(CFG_KEY, JSON.stringify(o)); }catch(e){} }
 function loadCfg(){ try{ const s=localStorage.getItem(CFG_KEY); if(!s) return; const o=JSON.parse(s); CFG_IDS.forEach(id=>{const e=$(id); if(e && o[id]!=null) e.value=o[id];}); }catch(e){} }
 loadCfg();

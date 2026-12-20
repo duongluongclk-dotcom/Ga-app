@@ -1,0 +1,235 @@
+/* climate-core.js — lõi tính tiểu khí hậu chuồng gà thịt (dùng chung App Tiểu khí hậu + SmartPoultry)
+   Bộ luật 22/11/2026 (hồ sơ kỹ thuật 14.53–14.78). Không phụ thuộc DOM. Đơn vị SI.
+   Nguồn: Cobb 2021 (mục tiêu, gió), Ross 308 PO 2022 (cân/cám), Ross Handbook 2025 T6.2 (sàn), Feed Academy (thải ẩm/CO₂, c gió, dốc ẩm),
+   UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
+(function (root) {
+'use strict';
+const VERSION = '2026-11-22.2';
+
+/* ---------- Bảng chuẩn ---------- */
+// Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
+const ROSS_PO = [[44,0],[62,12],[81,16],[102,20],[125,24],[151,27],[181,31],[213,35],[249,39],[288,44],[330,48],[376,52],[425,57],[477,62],[533,67],[592,72],[655,77],[720,83],[789,88],[860,94],[935,100],[1012,105],[1092,111],[1174,117],[1258,122],[1345,128],[1434,134],[1524,139],[1616,145],[1710,150],[1805,156],[1901,161],[1999,166],[2097,171],[2196,176],[2296,180],[2396,185],[2496,189],[2597,193],[2697,197],[2798,201],[2898,204],[2998,207],[3097,211],[3197,213],[3295,216],[3393,219],[3490,221],[3586,223],[3681,225],[3776,227],[3869,229],[3961,230],[4052,231],[4142,233],[4230,233],[4318,234]];
+// Feed Academy: hệ số gió c (°C/(m/s)) theo tuổi (sheet Chill-effect cột C), ≥35 ngày = 3
+const CHILL = [8,8,7.55,7.1,6.65,6.2,5.75,5.3,5.2286,5.1571,5.0857,5.0143,4.9429,4.8714,4.8,4.6714,4.5429,4.4143,4.2857,4.1571,4.0286,3.9,3.8429,3.7857,3.7286,3.6714,3.6143,3.5571,3.5,3.4286,3.3571,3.2857,3.2143,3.1429,3.0714,3];
+// Feed Academy: ẩm mục tiêu cho thải ẩm (dốc 60 → 75%), ≥ 21 ngày = 75
+const RH_MOIST = [60,60,61,62,63,64,64,65,65,66,66,67,68,69,70,71,72,73,74,75,75];
+// Cobb 2021: nhiệt mục tiêu theo tuổi × ẩm chuồng 30/40/50/60/70% (hàng 28 áp từ ngày 28 — quy ước)
+const COBB21 = [[0,34,33,32,31,30],[7,32,31,30,29,28],[14,29,28,27,26,25],[28,25,24,23,22,21]];
+// Ross Handbook 2025 Table 6.2: m³/giờ/con theo cân (kg)
+const ROSS_MV = [[0.05,0.09],[0.10,0.15],[0.20,0.26],[0.30,0.35],[0.40,0.43],[0.50,0.51],[0.60,0.59],[0.70,0.66],[0.80,0.73],[0.90,0.80],[1.00,0.86],[1.20,0.99],[1.40,1.11],[1.60,1.23],[1.80,1.34],[2.00,1.45],[2.20,1.56],[2.40,1.67],[2.60,1.77],[2.80,1.87],[3.00,1.97],[3.20,2.07],[3.40,2.16],[3.60,2.26],[3.80,2.35],[4.00,2.44],[4.20,2.53],[4.40,2.62],[4.60,2.71],[4.80,2.80],[5.00,2.89]];
+// Bảng khả năng làm mát (T − T ướt bão hòa) — cột °C, hàng theo T ngoài (bảng anh gửi 16/11)
+const POT_COLS = [1.7,2.8,3.9,5.0,6.1,7.2,8.3,9.4,10.6,11.7,12.8,13.9];
+const POT_TAB = {21:[86,77,68,59,51,44,36,29,22,15],22:[86,77,69,61,53,45,38,31,24,18],23:[86,78,69,61,54,47,39,33,26,20],24:[87,78,70,63,54,48,41,34,28,22],26:[87,79,71,64,56,49,43,36,30,24],27:[87,79,72,64,57,50,44,38,32,26,20,16],28:[88,80,72,65,58,51,45,39,33,28,22,18],29:[88,80,73,66,59,52,46,40,35,29,24,19],30:[88,81,73,66,60,53,47,42,36,31,26,21],31:[88,81,74,67,61,54,48,43,37,32,27,22],32:[89,81,74,68,61,55,49,44,39,34,29,24],33:[89,82,75,68,62,56,50,45,40,35,30,25],34:[89,82,75,69,63,57,51,46,41,36,31,27],36:[89,82,76,69,63,58,52,47,42,37,32,28],37:[89,83,76,70,64,58,53,48,43,38,34,29],38:[89,83,77,70,65,59,54,49,44,39,35,30],39:[90,85,78,72,67,62,56,51,46,42,36,32],40:[90,85,78,72,67,62,56,52,47,43,38,33],41:[90,85,78,73,67,62,57,52,47,43,39,34],42:[90,85,78,73,67,62,57,53,48,44,40,35],43:[91,85,79,73,68,63,57,53,49,45,41,37]};
+const INLET_TYPES = {1350:1350,1450:1450,2500:2500,3000:3000};   // Combi De Heus "in practice" m³/h/cửa
+const CP = 0.335;   // W/(m³/h·K)
+
+/* ---------- Tiện ích & tâm trắc ---------- */
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function interp(t,x){ if(x<=t[0][0]) return t[0][1]; for(let i=1;i<t.length;i++){ if(x<=t[i][0]){const [a,b]=t[i-1],[c,d]=t[i]; return b+(d-b)*(x-a)/(c-a);} } return t[t.length-1][1]; }
+const AH=(T,RH)=>13.24*RH/(T+273.15)*Math.exp(17.42*T/(T+239.7));          // g/m³ (Feed Academy)
+const RHof=(T,ah)=>ah/AH(T,100)*100;
+function wetbulb(T,RH){ return T*Math.atan(0.151977*Math.sqrt(RH+8.313659))+Math.atan(T+RH)-Math.atan(RH-1.676331)+0.00391838*Math.pow(RH,1.5)*Math.atan(0.023101*RH)-4.686035; } // Stull 2011
+function potRow(row,rh){ const p=row.map((r,i)=>[r,POT_COLS[i]]); if(rh>=p[0][0]) return Math.max(0,POT_COLS[0]*(100-rh)/(100-p[0][0]));
+  for(let i=1;i<p.length;i++){ const [r1,c1]=p[i-1],[r2,c2]=p[i]; if(r2<=rh&&rh<=r1) return c1+(c2-c1)*(r1-rh)/(r1-r2);} return p[p.length-1][1]; }
+function potential(T,rh){ const ks=Object.keys(POT_TAB).map(Number).sort((a,b)=>a-b); T=clamp(T,ks[0],ks[ks.length-1]);
+  for(let i=1;i<ks.length;i++){ const a=ks[i-1],b=ks[i]; if(a<=T&&T<=b){ const f=b>a?(T-a)/(b-a):0; return potRow(POT_TAB[a],rh)*(1-f)+potRow(POT_TAB[b],rh)*f; } } return potRow(POT_TAB[ks[ks.length-1]],rh); }
+const eta15=v=>{ const V=v*196.85; return -5e-7*V*V+4e-5*V+0.7918; };      // UGA hiệu suất giàn 15 cm
+function rhOfCooled(To,RHo,Tp){ const Tw=wetbulb(To,RHo); let lo=1,hi=100; for(let k=0;k<30;k++){ const m=(lo+hi)/2; if(wetbulb(Tp,m)<Tw) lo=m; else hi=m; } return (lo+hi)/2; }
+
+/* ---------- Gà theo tuổi ---------- */
+function bird(d){ d=clamp(Math.round(d),1,56); const [W,F]=ROSS_PO[d]; return { d, W, F, c: CHILL[Math.min(d,35)], RHm: RH_MOIST[Math.min(d,20)] ?? 75, m: W/1000 }; }
+function cobbT(d,rh){ rh=clamp(rh,30,70); const i=Math.min(3,Math.floor((rh-30)/10)), f=(rh-30-10*i)/10;
+  const col=c=>{ if(d>=28) return COBB21[3][c]; for(let k=1;k<COBB21.length;k++){ const a=COBB21[k-1],b=COBB21[k]; if(d<=b[0]) return a[c]+(b[c]-a[c])*(d-a[0])/(b[0]-a[0]); } };
+  return i<4 ? col(1+i)+(col(2+i)-col(1+i))*f : col(5); }
+function target(d,rh){ return rh<=70 ? cobbT(d,rh) : cobbT(d,70)-1.2*(rh-70)/10; }        // luật 1 (F10 trên 70%)
+function rT(T){ if(T>=37.8) return 0; const f=t=>t<=31?1-(t-24)/14:0.5-0.0735*(t-31); return clamp(f(Math.max(T,24))/f(29.4),0,1); }
+function windCurve(c,v){ const e=v<=1?c*v:c*Math.pow(v,0.681); return Math.min(e,6); }   // 14.10, trần 6°C
+function feel(T,v,d,k=1){ return T-windCurve(bird(d).c,k*v)*rT(T); }
+function fsCIGR(T){ return interp([[15.6,0.72],[21.1,0.63],[26.7,0.47]],T); }
+const qsBird=(m,T)=>10.62*Math.pow(m,0.75)*fsCIGR(T);                                 // W/con nhiệt hiện (CIGR 2002)
+const upperBand=d=>d<10?2.8:1.0;                                                         // luật 1
+const cobbWind=d=>d<=14?0.3:d<=21?0.5:d<=28?0.875:3.0;
+const ugaWind=d=>d<=14?1.5:d<=28?2.5:3.4;
+function vsat(d){ const x=6/bird(d).c; return x<=1?x:Math.pow(x,1/0.681); }
+
+/* ---------- Thang mức (luật 13, quy ước) ---------- */
+function level(lech,d,chamTran){
+  const up=upperBand(d); let lv='trong_muc_tieu', phia=null;
+  if(lech>up){ phia='nong'; const x=lech-up; lv=x<=1?'theo_doi':x<=3?'can_chu_y':'khan'; if(chamTran&&lv==='can_chu_y') lv='khan'; }
+  else if(lech<-1){ phia='lanh'; const chick=d<10; lv=lech>=-3?(chick?'can_chu_y':'theo_doi'):(chick?'khan':'can_chu_y'); }
+  return { muc:lv, phia, lech:Math.round(lech*10)/10, cham_tran:!!chamTran };
+}
+
+/* ---------- Hồ sơ chuồng mặc định an toàn ---------- */
+function house(p){ p=p||{};
+  const h={ W:p.W??14, L:p.L??90, H:p.H??2.0, N:p.N??12600,
+    fans:{ n:p.fans?.n??9, Qmin:p.fans?.Qmin??40700, Qtun:p.fans?.Qtun??38000, vfd:!!p.fans?.vfd },
+    pad:{ area:p.pad?.area??60 },
+    fog:{ co:!!p.fog?.co, phiMax:p.fog?.phiMax??0.6 },                 // quy ước φ 0,6
+    heater:{ kw:p.heater?.kw??null },                                  // null = chưa có thông số → giữ sàn (luật 4)
+    inlets:{ n:p.inlets?.n??null, len:p.inlets?.len??1.2, maxOpen:p.inlets?.maxOpen??0.075, type:p.inlets?.type??3000, swSlaughter:p.inlets?.sw??3.2 },
+    tight:p.tight??10, U:p.U??0.5, missing:[] };
+  if(h.heater.kw==null) h.missing.push('may_suoi.kw'); if(h.inlets.n==null) h.missing.push('cua_vach.so_luong');
+  h.A=h.W*h.H; h.floor=h.W*h.L; h.Aenv=2*(h.W+h.L)*h.H+h.W*h.L; h.leak=h.tight*1e-4*h.floor;
+  h.Pthrow=Math.min(0.5*1.2*Math.pow((h.W/2)/0.95,2),37);               // luật 11 (14.10)
+  h.fmin=50*Math.sqrt(h.Pthrow/50);                                        // luật 9
+  h.vmax=h.fans.n*h.fans.Qtun/(h.A*3600);
+  // Cửa vách: thiết kế De Heus (khối gà xuất × 4 m³/h/kg ÷ công suất 1 cửa) và sức chứa thực
+  h.inletDesignQ=h.N*h.inlets.swSlaughter*4; h.inletDesignN=Math.ceil(h.inletDesignQ/(INLET_TYPES[h.inlets.type]||3000));
+  const qPerInlet=h.inlets.len*h.inlets.maxOpen*13717*Math.sqrt(h.Pthrow/24.9);
+  h.inletCapQ = h.inlets.n!=null ? h.inlets.n*qPerInlet + h.leak*13717*Math.sqrt(h.Pthrow/24.9) : h.inletDesignQ;   // chưa có số cửa → giả định đúng thiết kế
+  return h; }
+
+/* ---------- Khuyến cáo theo ngày tuổi + thời tiết (mô hình) ---------- */
+function recommend(hp,d,To,RHo,opt){
+  opt=opt||{}; const h=hp.A?hp:house(hp); const b=bird(d), UP=upperBand(d), NB=h.N, m=b.m, F=b.F;
+  const H=(F*1.8-0.3*F+1+0.12*F)/24, Tt60=cobbT(d,60), Qb=NB*qsBird(m,Tt60)+(opt.extraW||0), ahO=AH(To,RHo);
+  const ross=interp(ROSS_MV,m)/m, vc=(3*2800*F/1e6/b.W*1000)*(100-(15-To))/100, base=Math.max(vc,ross);
+  const K=AH(Tt60,b.RHm)-ahO, vh=K>0?H/K/b.W*1000:null;
+  const QF=h.fans.Qmin, QT=h.fans.Qtun, NF=h.fans.n;
+  let Qmin=Math.max(base, vh?Math.min(vh,2*base):0)*NB*m;
+  const out={ tuoi:d, ngoai:{t:To,rh:RHo}, san:{ m3kgh:base, am:vh, Q:Qmin }, ghi_chu:[], thieu_thong_so:h.missing.slice() };
+  const mixed=(Q,heat=0)=>{ const Ti=To+(Qb+heat)/(CP*Q+h.U*h.Aenv); return [Ti, Math.min(100,RHof(Ti,ahO+H*NB/Q))]; };
+  let [T0,R0]=mixed(Qmin), g0=feel(T0,0,d)-target(d,R0);
+  if(g0<=UP){                                   // ---- tối thiểu / sưởi (luật 3, 4, 8)
+    let dry=false; const Rt=Math.min(100,RHof(Math.max(T0,target(d,R0)-0.5),ahO+H*NB/Qmin));
+    if(g0<=0 && Rt>b.RHm && 2*base*NB*m>Qmin*1.001){ Qmin=2*base*NB*m; dry=true; }
+    [T0,R0]=mixed(Qmin); g0=feel(T0,0,d)-target(d,R0); let heat=0, heatNeed=0, thieuSuoi=false;
+    const solveHeat=Q=>{ let lo=0,hi=400000; for(let k=0;k<50;k++){ const x=(lo+hi)/2; const [Ti,Ri]=mixed(Q,x); if(feel(Ti,0,d)-target(d,Ri)<-0.5) lo=x; else hi=x; } return hi; };
+    if(g0<-1 || (dry&&g0<-0.5)){
+      let need=solveHeat(Qmin); const HC=h.heater.kw==null?Infinity:h.heater.kw*1000;
+      if(dry && (need>HC || h.heater.kw==null)){ Qmin=base*NB*m; dry=false; need=solveHeat(Qmin);
+        out.ghi_chu.push(h.heater.kw==null?'chua_co_thong_so_suoi':'thieu_suoi_khong_tang_gio_am'); }
+      heatNeed=need; heat=Math.min(need,HC); thieuSuoi=need>HC+1; if(thieuSuoi) out.ghi_chu.push('thieu_suoi');
+      [T0,R0]=mixed(Qmin,heat);
+    }
+    const fr=Qmin/QF, C=d<=5?10:5, onS=Math.max(60,fr*C*60);
+    const lech=feel(T0,0,d)-target(d,R0);
+    Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin,
+      quat: fr<1 ? { kieu:'hen_gio', chu_ky_s:C*60, T1_s:Math.round(onS), T2_s:Math.round(C*60-onS), so_quat:1, nhu_cau:fr } : fansCont(h,Qmin,true),
+      gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
+      lech, vi_tri:'giua_chuong', cua:inlets(h, fr<1?QF:Qmin), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/Qmin*1e6 });
+    if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
+    if(R0>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
+    out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
+  }
+  // ---- chuyển tiếp qua cửa vách (≤ 50% quạt; giới hạn sức chứa cửa; thêm gió qua giàn khi hết cửa — 14.75)
+  function trans(force){
+    const Qcap=Math.min(0.5*NF*QF, h.inletCapQ);
+    for(let i=0;i<=60;i++){
+      const Q=Qmin*Math.pow(Math.max(Qcap,Qmin)/Qmin,i/60); const [Ti,Ri]=mixed(Q); const gp=feel(Ti,0,d)-target(d,Ri);
+      if(gp<=UP || (force&&i===60)){
+        let Qp=0, T=Ti, R=Ri, g=gp;
+        if(gp>UP && h.inletCapQ<0.5*NF*QF){                         // cửa vách hết sức chứa → gió qua giàn (bơm tắt) tới khi đầu giàn chạm MT−2
+          for(let k=1;k<=120;k++){ const Qt=Qcap+k*0.05*QF; if(Qt>NF*QF) break; const vp=(Qt-Qcap)/(h.A*3600);
+            if(feel(To,vp,d)-target(d,RHo)<-2) break; const [Tk,Rk]=mixed(Qt); Qp=Qt-Qcap; T=Tk; R=Rk; g=feel(Tk,0,d)-target(d,Rk); if(g<=UP) break; }
+          out.ghi_chu.push(Qp>0?'mo_them_gio_qua_gian':'thieu_cua_vach');
+          if(g>UP) out.ghi_chu.push('thieu_cua_vach_so_thiet_ke');
+        }
+        const Qv=Q+Qp, fr=Qv/QF;
+        Object.assign(out,{ che_do:'chuyen_tiep', Q:Qv, Q_qua_gian:Qp,
+          quat: fr<1 ? { kieu:'hen_gio', chu_ky_s:300, T1_s:Math.round(Math.max(60,fr*300)), T2_s:Math.round(300-Math.max(60,fr*300)), so_quat:1, nhu_cau:fr } : fansCont(h,Qv,true),
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, Math.max(QF,Q)) });
+        if(R>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
+        out.muc=level(g,d,g>UP); return out;
+      }
+    }
+    return null;
+  }
+  // ---- tunnel + làm mát bay hơi (luật 5, 6, 7)
+  const Tw=wetbulb(To,RHo), pot=potential(To,RHo), FOG=d<10 && h.fog.co;
+  const tun=(v,phi)=>{ const Q=v*h.A*3600; let Tp=To, ahp=ahO;
+    if(phi>0){ Tp=To-phi*(FOG?1:eta15(Q/3600/h.pad.area))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
+    const Rp=Math.min(100,RHof(Tp,ahp)), Tf=Tp+Qb/(CP*Q), Rf=Math.min(100,RHof(Tf,ahp+H*NB/Q)), Ti=Tp+0.5*Qb/(CP*Q), Ri=Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q));
+    return { v, phi, Tp, Tf, Ti, Ri, Rf, gin:feel(Tp,v,d)-target(d,Rp), gfan:feel(Tf,v,d)-target(d,Rf), gap:feel(Ti,v,d)-target(d,Ri) }; };
+  const VMIN=(h.fans.vfd?0.6:1)*QT/(h.A*3600);                       // 1 quạt × 30 Hz (có biến tần) hoặc 1 quạt chạy hết
+  const cap=Math.min(d>=29?h.vmax:Math.min(ugaWind(d),vsat(d)),h.vmax), vn=Math.max(Math.min(cobbWind(d),cap),VMIN);
+  const key=x=>[Math.max(x.gfan,UP),x.v]; const better=(x,y)=>!y||key(x)[0]<key(y)[0]||(key(x)[0]===key(y)[0]&&key(x)[1]<key(y)[1]);
+  const pmin=v=>{ const vpad=v*h.A/h.pad.area; const [tp,td]=drying(vpad,pot); return phiAvg(1,td,tp,td); };
+  function search(vlo,vhi,pads){ let bb=null;
+    for(let j=Math.round(vlo*100);j<=Math.round(vhi*100);j++){ const v=Math.max(j/100,VMIN); if(v>vhi+1e-9&&v>VMIN) break;
+      let plist;
+      if(FOG) plist=pads.length===1&&pads[0]===0?[0]:[0,...Array.from({length:20},(_,k)=>+(h.fog.phiMax*(k+1)/20).toFixed(3))];
+      else { const pm=pmin(v); plist=[...new Set([...pads.filter(p=>p===0||p>=pm), ...(pads.length>1||pads[0]!==0?[+pm.toFixed(3)]:[])])].sort((a,b)=>a-b); }
+      for(const phi of plist){ const r=tun(v,phi); if(r.gin<-2) continue; if(phi>0&&Math.max(r.Ri,r.Rf)>85) continue; if(r.gfan<=UP) return r; if(better(r,bb)) bb=r; } }
+    return bb; }
+  const PADS=[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0];
+  let padok=To>=28, best=null; const r1=search(0.05,vn,[0]);
+  if(r1&&r1.gfan<=UP) best=r1; else {
+    padok=padok&&(d>=25||tun(vn,0).Ti-target(d,60)>=2.8);
+    const cands=[r1,search(0.05,cap,[0])]; if(padok){ cands.push(search(0.05,vn,PADS)); cands.push(search(0.05,cap,PADS)); }
+    const cs=cands.filter(Boolean); if(!cs.length) return trans(true);
+    best=cs.reduce((a,x)=>better(x,a)?x:a,null);
+    if(best.gfan>UP){ const o=trans(false); if(o) return o; }
+    if(d>=29&&best.gfan>UP){ const r=search(h.vmax,h.vmax,padok?[0,...PADS]:[0]); if(r) best=r; }
+  }
+  const v=best.v, Q=v*h.A*3600; let gian=null;
+  if(best.phi>0&&FOG) gian={ kieu:'phun_suong', phi:best.phi };
+  else if(best.phi>0){ const vpad=v*h.A/h.pad.area, [tp,td]=drying(vpad,pot);
+    if(best.phi>=0.999) gian={ kieu:'gian_lien_tuc', phi:1, nghi_toi_da_phut:Math.round(tp) };
+    else { let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>best.phi) lo=x; else hi=x; }
+      const sw=(1-phiEnd(lo,tp,td))*eta15(vpad)*pot; gian={ kieu:'gian_hen_gio', phi:best.phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round(sw*10)/10 };
+      if(sw>2) out.ghi_chu.push(d<10?'dao_dong_gian_ga_con_lap_phun_suong':'dao_dong_khi_vao'); } }
+  const cham=best.gfan>UP;
+  Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), gio:v, gian, suoi_kw:0,
+    khi:{ dau_gian:best.Tp, giua:best.Ti, rh_giua:best.Ri, dau_quat:best.Tf, rh_dau_quat:best.Rf },
+    dau_cuoi:{ dau:best.gin, cuoi:best.gfan }, muc_tieu:target(d,best.Ri), cam_nhan:feel(best.Ti,v,d), lech:best.gap, lech_dau_quat:best.gfan, vi_tri:'dau_quat', cua:null, cham_tran:cham });
+  if(best.Ri>75&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':'am_cao_do_thoi_tiet');
+  if(d<=7) out.ghi_chu.push('ga_con_chay_tunnel_quay_um');
+  if(cham && d>=14) out.ghi_chu.push('quan_ly_dan_khi_nong');
+  out.muc=level(best.gfan,d,cham); return out;
+}
+
+/* ---------- Giàn: mô hình khô (UGA, quy ước co giãn) ---------- */
+const POT_REF=potential(35,50);
+function drying(vpad,pot){ const k=clamp((1.6*POT_REF)/Math.max(0.05,vpad*Math.max(pot,0.5)),0.5,4); return [10*k,30*k]; }
+function phiAvg(ton,toff,tp,td){ let I; if(toff<=tp) I=toff; else if(toff<=td){ const x=toff-tp; I=tp+x-x*x/(2*(td-tp)); } else I=tp+(td-tp)/2; return (ton+I)/(ton+toff); }
+const phiEnd=(toff,tp,td)=>toff<=tp?1:Math.max(0,1-(toff-tp)/(td-tp));
+
+/* ---------- Quạt & cửa vách ---------- */
+function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?h.fmin:30, NF=h.fans.n;
+  let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); while(N>1&&50*nf/N<fmin) N--;
+  const hz=50*nf/N; return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
+function inlets(h,Q){ const At=Q/(13717*Math.sqrt(h.Pthrow/24.9)), Ain=At-h.leak;
+  if(Ain<=0) return { canh_bao:'chuong_qua_ho' };
+  const ntot=h.inlets.n??h.inletDesignN, L=h.inlets.len; let n=Math.min(ntot,Math.max(1,Math.floor(Ain/(L*0.04)))); const gap=Ain/(n*L);
+  return { so_cua_mo:n, tong_cua:ntot, chot_dong:ntot-n, khe_cm:Math.round(gap*1000)/10, pct_qua_cua:Math.round(100*Ain/At), ap_pa:Math.round(h.Pthrow*10)/10,
+    canh_bao: gap>h.inlets.maxOpen+1e-9?'thieu_cua':(Ain/At<0.5?'duoi_50pct_qua_cua':null), gia_dinh_so_cua:h.inlets.n==null }; }
+
+
+/* ---------- Mô phỏng đúng trạng thái đang chạy (để so số đo – dự báo) ---------- */
+function simulate(hp,d,To,RHo,st){ const h=hp.A?hp:house(hp), b=bird(d), NB=h.N, m=b.m, F=b.F;
+  const H=(F*1.8-0.3*F+1+0.12*F)/24, Qb=NB*qsBird(m,cobbT(d,60)), ahO=AH(To,RHo);
+  const hz=st.hz||50, n=st.so_quat||0, frac=st.mode==='tunnel'?1:((st.T1&&st.T2)?st.T1/(st.T1+st.T2):1);
+  if(st.mode==='tunnel'){ const Q=n*h.fans.Qtun*hz/50*(hz<50?0.94:1), v=Q/(h.A*3600); let Tp=To, ahp=ahO;
+    if(st.gian||st.phun){ const pot=potential(To,RHo); Tp=To-(st.phun?h.fog.phiMax:eta15(Q/3600/h.pad.area))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
+    const Ti=Tp+0.5*Qb/(CP*Q), Tf=Tp+Qb/(CP*Q);
+    return { mode:'tunnel', Q, gio:v, dau_gian:Tp, t:Ti, rh:Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q)), dau_quat:Tf, rh_dau_quat:Math.min(100,RHof(Tf,ahp+H*NB/Q)) }; }
+  const Q=Math.max(1,n*h.fans.Qmin*hz/50*(hz<50?0.94:1)*frac);
+  if(st.suoi) return { mode:st.mode, Q, gio:0, t:null, rh:null, suoi:true };   // đang sưởi: nhiệt do máy giữ → chỉ so ẩm theo nhiệt đo
+  const Ti=To+Qb/(CP*Q+h.U*h.Aenv); return { mode:st.mode, Q, gio:0, t:Ti, rh:Math.min(100,RHof(Ti,ahO+H*NB/Q)) }; }
+function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
+
+/* ---------- Ghép số đo – mô hình (14.66–14.70) ---------- */
+function diagnose(pred, meas, ctx){ ctx=ctx||{}; const tol = ctx.nguonNgoai==='kestrel'?{t:1,rh:6}:{t:2,rh:10};
+  const pT = pred.che_do.startsWith('tunnel') ? pred.khi.giua : pred.khi.t, pR = pred.che_do.startsWith('tunnel') ? pred.khi.rh_giua : pred.khi.rh;
+  const dT=meas.t-pT, dR=meas.rh-pR, out={ chenh:{t:dT,rh:dR}, khop:Math.abs(dT)<=tol.t&&Math.abs(dR)<=tol.rh, goi_y:[] };
+  if(Math.abs(dT)>4||Math.abs(dR)>20){ out.goi_y.push('kiem_lai_trang_thai_hoac_so_do'); return out; }
+  if(pred.che_do.startsWith('tunnel')){
+    if(meas.gio_mat_cat!=null && meas.gio_mat_cat<0.85*pred.gio) out.goi_y.push('quat_yeu_ap_cao_gian_ban');
+    if(meas.dau_gian!=null && pred.gian){ const Tw=wetbulb(pred.ngoai.t,pred.ngoai.rh), dep=pred.ngoai.t-Tw;
+      if(dep>=6){ const eta=(pred.ngoai.t-meas.dau_gian)/dep; out.eta_gian=eta; if(eta<0.65) out.goi_y.push('gian_kem'); else if(eta<0.7) out.goi_y.push('nghi_gian_kem_do_lai_ngay_kho'); } }
+    if(meas.dau_quat!=null && meas.dau_quat-pred.khi.dau_quat>1.5 && !out.goi_y.length) out.goi_y.push('nhiet_them_mai_khoi_ga');
+  } else {
+    if(dT<-1.5 && pred.suoi_kw>0) out.goi_y.push('suoi_thieu_gio_lua_chuong_ho');
+    if(dR>10) out.goi_y.push('nen_uot_ro_nuoc_hoac_thong_gio_thuc_thap');
+    if(dR<-10) out.goi_y.push('thong_gio_thuc_cao_ro_khi');
+  }
+  out.bu_nhiet_w = dT*CP*(pred.Q||0);          // bù theo nhiệt thừa (W), áp cho Q mới trong 0,5–2× Q đang chạy
+  return out; }
+function levelFromMeasure(d,meas){ const v=meas.gio_tai_ga!=null&&meas.gio_tai_ga>=0.6?meas.gio_tai_ga:(meas.gio_tinh||0);
+  const lech=feel(meas.t,v,d)-target(d,meas.rh); return level(lech,d,false); }
+
+const API={ VERSION, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
+if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
+})(typeof self!=='undefined'?self:this);

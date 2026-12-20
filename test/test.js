@@ -30,11 +30,11 @@ for (const f of ['sw.js', 'climate-core.js']) {
   ok(r.status === 0, `Cú pháp ${f}`, r.stderr);
 }
 const { check } = require(R('tools/kiem-chu-thich.js'));
-const cmt = ['index.html', 'sw.js', 'climate-core.js'].flatMap(f => check(R(f)));
+const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js'].flatMap(f => check(R(f)));
 ok(cmt.length === 0, 'Chú thích // không nuốt mã', cmt.slice(0, 5).join(' | '));
 const kb = Buffer.byteLength(html) / 1024;
 ok(kb <= 900, `Kích thước index.html ${kb.toFixed(0)} KB ≤ 900 KB`);
-const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+const ids = [...html.replace(/<script[^>]*>[\s\S]*?<\/script>/g, '').matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
 const dup = ids.filter((x, i) => ids.indexOf(x) !== i);
 ok(dup.length === 0, 'Không trùng id', dup.join(', '));
 
@@ -42,6 +42,11 @@ ok(dup.length === 0, 'Không trùng id', dup.join(', '));
 console.log('2. Lõi một nguồn');
 const emb = (html.match(/<script id="climate-core">([\s\S]*?)<\/script>/) || [])[1];
 ok(emb !== undefined && emb === coreSrc.replace(/<\/script/gi, '<\\/script'), `Lõi nhúng = climate-core.js (sha ${sha(coreSrc)})`, emb === undefined ? 'không thấy <script id="climate-core">' : `nhúng ${sha(emb)} — chạy node tools/build.js`);
+const lkSrc = fs.readFileSync(R('src/luot-kiem.js'), 'utf8');
+const lkEmb = (html.match(/<script id="luot-kiem">([\s\S]*?)<\/script>/) || [])[1];
+ok(lkEmb !== undefined && lkEmb === lkSrc.replace(/<\/script/gi, '<\\/script'), `Lượt kiểm nhúng = src/luot-kiem.js (sha ${sha(lkSrc)})`, 'chạy node tools/build.js');
+const appVer = (lkSrc.match(/APP_VERSION = '([^']+)'/) || [])[1];
+ok(fs.readFileSync(R('sw.js'), 'utf8').includes(`const CACHE = 'ga-app-${appVer}';`), `sw.js CACHE theo phiên bản app ${appVer}`);
 const C = require(R('climate-core.js'));
 const verInFile = (coreSrc.match(/VERSION\s*=\s*'([^']+)'/) || [])[1];
 ok(C.VERSION === verInFile, `Phiên bản lõi ${C.VERSION}`);
@@ -108,6 +113,10 @@ console.log('6. Lõi: ca lỗi đã biết');
     `Ô hồ sơ 0/trống → mặc định an toàn (W ${bad.W}, H ${bad.H}, N ${bad.N}, Qmin ${bad.fans.Qmin}, n ${bad.fans.n})`);
   ok(['chuong.rong', 'chuong.cao', 'chuong.so_ga', 'quat.luu_luong_cua_vach', 'quat.so_luong'].every(k => bad.missing.includes(k)), `Ghi thiếu thông số: ${bad.missing.join(', ')}`);
 }
+
+// 7. Giao diện lượt kiểm (DOM giả lập, mỗi kịch bản có hạn 15 giây)
+console.log('7. Lượt kiểm: ca lỗi đã biết');
+require('./luot-kiem.js').runAll(R('index.html'), ok);
 
 console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

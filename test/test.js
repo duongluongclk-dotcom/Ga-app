@@ -118,5 +118,9 @@ console.log('6. Lõi: ca lỗi đã biết');
 console.log('7. Lượt kiểm: ca lỗi đã biết');
 require('./luot-kiem.js').runAll(R('index.html'), ok);
 
+// 8. Ca reviewer vòng 2
+console.log('8. Lượt kiểm: ca reviewer vòng 2');
+require('./vong2.js').runAll(ok);
+
 console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

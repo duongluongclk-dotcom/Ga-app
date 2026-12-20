@@ -50,7 +50,7 @@ const CASES = [
     r => /nghi sưởi thiếu, gió lùa hoặc chuồng hở/.test(r.html)],
   ['👁 chạm trần không hiện bảng quản lý đàn (D2)',
     { mode: 'tunnel', vals: Object.assign({ age: 20, sN: 5, sGian: true, mT: 28.8, mR: 84, mTf: 29.4, mRf: 83 }, ngoai(36, 45)) },
-    r => !/👁/.test(r.html.split('</div>')[0]) || !/Quản lý đàn khi nóng/.test(r.html)],
+    r => /👁/.test(r.html.split('</div>')[0]) && !/Quản lý đàn khi nóng/.test(r.html)],
   ['T1 có mà T2 trống → báo nhập đủ, không tính (D3)',
     { mode: 'toi_thieu', vals: Object.assign({ age: 10, sN: 1, sT1: 60, mT: 27, mR: 60 }, ngoai(15, 75)) },
     r => /T2|nghỉ/.test(r.msg) && !/Cần chỉnh/.test(r.html) && !/null/.test(r.html)],

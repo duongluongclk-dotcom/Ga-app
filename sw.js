@@ -8,15 +8,17 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
+/* gọi mạng có hạn thời gian: quá hạn thì dùng bản đã lưu (mạng chập chờn ở trại) */
+const withTimeout = (p, ms) => new Promise((res, rej) => { const t = setTimeout(() => rej(new Error('timeout')), ms); p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); }); });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   /* Thời tiết (Open-Meteo): luôn lấy mạng, không cache */
   if (url.hostname.indexOf('open-meteo.com') >= 0) return;
-  /* Trang app: ưu tiên mạng để nhận bản mới; chỉ lưu bản tải thành công; mất mạng thì dùng cache */
+  /* Trang app: ưu tiên mạng (≤ 5 giây) để nhận bản mới; chỉ lưu bản tải thành công; mất mạng thì dùng cache */
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then(res => {
-      if (res && res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put('./index.html', c)); }
-      return res.ok ? res : caches.match('./index.html').then(h => h || res);
+    e.respondWith(withTimeout(fetch(e.request), 5000).then(res => {
+      if (res && res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put('./index.html', c)); return res; }
+      return caches.match('./index.html').then(h => h || res);
     }).catch(() => caches.match('./index.html')));
     return;
   }

@@ -1,5 +1,5 @@
 /* Service worker — chạy offline sau lần mở đầu. Tên CACHE do tools/build.js đặt theo phiên bản app. */
-const CACHE = 'ga-app-2026-12-20.1';
+const CACHE = 'ga-app-2026-12-20.2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(withTimeout(fetch(e.request), 5000).then(res => {
       if (res && res.ok) { const c = res.clone(); caches.open(CACHE).then(x => x.put('./index.html', c)); return res; }
       return caches.match('./index.html').then(h => h || res);
-    }).catch(() => caches.match('./index.html')));
+    }).catch(() => caches.match('./index.html').then(h => h || new Response('Mất mạng và chưa có bản lưu — mở lại khi có mạng.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }))));
     return;
   }
   e.respondWith(caches.match(e.request).then(hit => hit || fetch(e.request).then(res => {

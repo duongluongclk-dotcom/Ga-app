@@ -1,0 +1,52 @@
+// Bài kiểm vòng 3 (reviewer độc lập 20/12): mỗi ca đỏ trên 34ade51. Chạy: node test/vong3.js
+const { run } = require('./luot-kiem.js');
+const C = require('../climate-core.js');
+const F = require('path').join(__dirname, '../index.html');
+const S2 = { trai: 'Trại mẫu', ten: 'S2', W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, kw: 40, inl_n: null, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10 };
+const R = sc => run(F, Object.assign({ prof: S2 }, sc));
+const rowsOf = h => { const o = {}; for (const m of h.matchAll(/<tr class="(chg)?"><td>([^<]+)<\/td>(?:<td>([^<]*)<\/td>)?<td>([^<]*)<\/td><\/tr>/g)) o[m[2]] = { doi: !!m[1], dang: m[3], nen: m[4] }; return o; };
+const H = C.house({ heater: { kw: 40 } });
+const san = (d, To, RHo) => C.recommend(H, d, To, RHo).san.Q;
+const T = [], t = (n, f) => T.push([n, f]);
+
+t('C1 30 ngày, 1 quạt 60/240 + sưởi, đo lạnh 20°C, ngoài 16,2°C → không tắt sưởi, không tăng gió quá 1,3× sàn', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 30, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 20, mR: 68, oT: 16.2, oR: 53 } });
+  return /lạnh/.test(r.html) && !/^Tắt/.test(rowsOf(r.html)['Sưởi'].nen) && r.dbg.qN <= 1.3 * Math.max(san(30, 16.2, 53), r.dbg.qS);
+});
+t('C2 gà 3 ngày, 0 quạt, đo lạnh 🔴 27°C → hẹn giờ ~sàn + sưởi, không "1 quạt chạy hết"', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 3, sN: 0, mT: 27, mR: 60, oT: 15, oR: 70 } });
+  /* luật 8: bật ≥ 60 giây/chu kỳ 10 phút → tối thiểu 1/10 lưu lượng 1 quạt dù sàn thấp hơn */
+  return !/^Tắt/.test(rowsOf(r.html)['Sưởi'].nen) && r.dbg.qN <= Math.max(1.5 * san(3, 15, 70), 40700 * 60 / 600) + 1;
+});
+t('C3a 42 ngày, ngoài 11,4°C, 1 quạt 60/240, đo nóng (lệch dự báo lớn) → không tunnel làm đầu giàn < MT−2 (luật 6)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 42, sN: 1, sT1: 60, sT2: 240, mT: 23.2, mR: 77, oT: 11.4, oR: 59 } });
+  const N = r.dbg.N; if (N.fam !== 'tunnel') return true;
+  return C.feel(11.4, r.dbg.qN / (14 * 2 * 3600), 42) - C.target(42, 59) >= -2;
+});
+t('C3b 18 ngày tunnel 2 quạt, đầu giàn ĐO 7,8°C, CO₂ 2.600 → không thêm quạt tunnel', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 18, sN: 2, mTp: 7.8, mT: 30.8, mR: 83, mCO2: 2600, oT: 12.9, oR: 84 } });
+  return !(r.dbg.N.fam === 'tunnel' && r.dbg.N.n > 2);
+});
+t('C4 12 ngày, 1 quạt 60/540 + sưởi, đo nóng 🔴 32°C → phải tắt sưởi', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 12, sN: 1, sT1: 60, sT2: 540, sSuoi: true, mT: 32, mR: 60, oT: 18, oR: 75 } });
+  return /nóng/.test(r.html) && /^Tắt/.test(rowsOf(r.html)['Sưởi'].nen);
+});
+t('N1 12 ngày, 1 quạt 90/510, CO₂ 3.100 → hẹn giờ khuyến cáo chu kỳ 5 phút (luật 8)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 12, sN: 1, sT1: 90, sT2: 510, mT: 28.3, mR: 63, mCO2: 3100, oT: 13.9, oR: 56 } });
+  const N = r.dbg.N; return !(N.T1 && N.T2 != null) || Math.abs(N.T1 + N.T2 - 300) <= 1;
+});
+t('N2 12 ngày, 1 quạt 300/300, đo 🔴 nóng 31,5°C → không "Giữ cách đang chạy", bảng phải có dòng ĐỔI', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 12, sN: 1, sT1: 300, sT2: 300, mT: 31.5, mR: 60, oT: 18, oR: 75 } });
+  return !(/🔴/.test(r.html) && (/class="act">Giữ cách đang chạy/.test(r.html) || !/class="chg"/.test(r.html)));
+});
+t('C5c+ 5 ngày, 0 quạt, đo trong vùng → lưu lượng khuyến cáo ≤ 1,5× sàn (hẹn giờ, không 1 quạt chạy hết)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 5, sN: 0, mT: 30, mR: 60, oT: 20, oR: 70 } });
+  return r.dbg.qN >= 0.98 * san(5, 20, 70) && r.dbg.qN <= 1.5 * san(5, 20, 70) + 40700 * 60 / 600;
+});
+t('Ngày 1 nhập hẹn giờ 60/240 → khuyến cáo đưa về chu kỳ 10 phút (luật 8)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 29, mR: 62, mCO2: 2700, oT: 15, oR: 70 } });
+  const N = r.dbg.N; return !(N.T1 && N.T2 != null) || Math.abs(N.T1 + N.T2 - 600) <= 1;
+});
+function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
+module.exports = { runAll };
+if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

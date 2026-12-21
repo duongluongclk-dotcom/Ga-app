@@ -59,6 +59,36 @@ t('Luật 8 sửa: gà 6–10 ngày, không biến tần, ngoài 10°C — chạ
   return true;
 });
 
+// --- Soát độc lập vòng 1 (21/12): mỗi ca đỏ trên 11de715
+t('Soát 1 Chặn 1: chạy liên tục — Q_thuc là gió của số quạt khuyến cáo; lệch > 10% có ghi chú (gà 42 ngày, ngoài 16°C/50% và 15°C/70%)', () => {
+  for (const [vfd, To, R] of [[false, 16, 50], [true, 15, 70]]) {
+    const h = H(vfd), o = C.recommend(h, 42, To, R), q = o.quat; if (q.kieu !== 'lien_tuc') continue;
+    const z = vfd ? q.bien_tan.hz : 50, n = vfd ? q.bien_tan.so_quat : q.khong_bien_tan.so_quat;
+    const Qd = n * h.fans.Qmin * z / 50 * (z < 50 ? 0.94 : 1);
+    if (Math.abs(o.Q_thuc - Qd) > 1) return false;
+    if (Qd < o.Q * 0.9 && !o.ghi_chu.includes('so_quat_nguyen_thieu_gio')) return false;
+  }
+  return true;
+});
+t('Soát 1 Chặn 2: sưởi không đủ / chưa có kW → gió lùi về sàn (có thải ẩm), không dưới sàn (gà 2 ngày, ngoài 19°C/90%)', () => {
+  for (const kw of [null, 10]) { const o = C.recommend(C.house({ fans: { vfd: false }, heater: { kw } }), 2, 19, 90); if (o.Q_thuc < o.san.Q * 0.999 || o.Q < o.san.Q * 0.999) return false; }
+  return true;
+});
+t('Soát 1 Chặn 2: sưởi 10 kW, gà 5 ngày, ẩm ngoài 90%, ngoài 19,25 → 19,5°C → sưởi không nhảy quá 2 kW', () => {
+  const h = C.house({ fans: { vfd: false }, heater: { kw: 10 } });
+  return Math.abs((C.recommend(h, 5, 19.5, 90).suoi_kw || 0) - (C.recommend(h, 5, 19.25, 90).suoi_kw || 0)) <= 2;
+});
+t('Soát 1 Nên sửa 1: gà 14 ngày, ẩm ngoài 90%, ngoài 12,5 → 13°C (bước 0,05) → sưởi không bật/tắt (chênh liền kề ≤ 2 kW)', () => {
+  const h = H(false); let prev = null;
+  for (let To = 12.5; To <= 13.0001; To += 0.05) { const k = C.recommend(h, 14, To, 90).suoi_kw || 0; if (prev != null && Math.abs(k - prev) > 2) return false; prev = k; }
+  return true;
+});
+t('Soát 1 gợi ý: hẹn giờ không ra 41 s do sai số dấu phẩy động (Q đúng bằng 40 s × lưu lượng ÷ chu kỳ)', () => {
+  for (const vfd of [false, true]) { const h = H(vfd), z = vfd ? Math.round(h.fmin) : 50, qf = h.fans.Qmin * z / 50 * (z < 50 ? 0.94 : 1);
+    for (const c of [300, 420, 600]) { const t = C.henGio(h, qf * 40 / c); if (!t || t.T1 !== 40) return false; } }
+  return true;
+});
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -104,24 +104,33 @@ function recommend(hp,d,To,RHo,opt){
   if(g0<=UP){                                   // ---- tối thiểu / sưởi (luật 3, 4, 8)
     // luật 4 (sửa lỗi 4, 14.82): ẩm chuồng xét ở trạng thái SAU khi sưởi — nhiệt mục tiêu −0,5 tại ẩm mục tiêu thải ẩm.
     // Tăng gió liên tục vừa đủ đưa ẩm về RHm, tối đa 2 × sàn ("tăng gió tới 2 × sàn"); ngoài ẩm hơn trạng thái đó (nồm) thì không tăng.
-    let dry=false; const Qe0=QE(Qmin), Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO;
-    if(g0<=0 && Ts>T0 && dA>0){ const Qd=Math.min(2*base*NB*m, H*NB/dA); if(Qd>Qe0*1.001){ Qmin=Qd; dry=true; } }
+    // Nhiệt xét ẩm = max(Ts, nhiệt chuồng không sưởi ở lưu lượng đó) → khi ngoài ấm dần, gió thải ẩm giảm dần (không bật/tắt theo ngưỡng).
+    let dry=false; const Qsan=Qmin, Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO, Qcap=Math.max(Qsan,2*base*NB*m);
+    const rhAt=Q=>{ const Qe=QE(Q); return Math.min(100,RHof(Math.max(Ts,mixed(Qe)[0]),ahO+H*NB/Qe)); };
+    if(dA>0 && rhAt(Qsan)>b.RHm){
+      let lo=Qsan, hi=Qcap;
+      if(rhAt(hi)<=b.RHm){ for(let k=1;k<=40;k++){ const q=Qsan*Math.pow(Qcap/Qsan,k/40); if(rhAt(q)<=b.RHm){ hi=q; break; } lo=q; }
+        for(let k=0;k<30;k++){ const q=(lo+hi)/2; if(rhAt(q)<=b.RHm) hi=q; else lo=q; } }
+      if(hi>Qsan*1.001){ Qmin=hi; dry=true; }
+    }
     [T0,R0]=mixed(QE(Qmin)); g0=feel(T0,0,d)-target(d,R0); let heat=0, heatNeed=0, thieuSuoi=false;
     const solveHeat=Q=>{ let lo=0,hi=400000; for(let k=0;k<50;k++){ const x=(lo+hi)/2; const [Ti,Ri]=mixed(Q,x); if(feel(Ti,0,d)-target(d,Ri)<-0.5) lo=x; else hi=x; } return hi; };
     if(g0<-1 || (dry&&g0<-0.5)){
       let need=solveHeat(QE(Qmin)); const HC=h.heater.kw==null?Infinity:h.heater.kw*1000;
-      if(dry && (need>HC || h.heater.kw==null)){ Qmin=base*NB*m; dry=false; need=solveHeat(QE(Qmin));
+      if(dry && (need>HC || h.heater.kw==null)){                   // sưởi không đủ / chưa có kW → lùi gió về mức máy sưởi giữ được, không dưới sàn (luật 3)
+        let lo=Qsan, hi=Qmin; if(h.heater.kw==null||solveHeat(QE(Qsan))>HC) hi=Qsan; else for(let k=0;k<30;k++){ const q=(lo+hi)/2; if(solveHeat(QE(q))<=HC) lo=q; else hi=q; }
+        Qmin=h.heater.kw==null?Qsan:lo; dry=Qmin>Qsan*1.001; need=solveHeat(QE(Qmin));
         out.ghi_chu.push(h.heater.kw==null?'chua_co_thong_so_suoi':'thieu_suoi_khong_tang_gio_am'); }
       heatNeed=need; heat=Math.min(need,HC); thieuSuoi=need>HC+1; if(thieuSuoi) out.ghi_chu.push('thieu_suoi');
       [T0,R0]=mixed(QE(Qmin),heat);
     }
-    const tg=henGio(h,Qmin), Qt=QE(Qmin);
+    const tg=henGio(h,Qmin), fc=tg?null:fansCont(h,Qmin,true), Qt=tg?QE(Qmin):fansQ(h,fc,true); if(fc) noteFans(out,Qmin,Qt);
     const lech=feel(T0,0,d)-target(d,R0);
     if(tg&&tg.thua) out.ghi_chu.push('quat_toi_thieu_qua_to');   // bật 40 s trong chu kỳ 10 phút vẫn thừa gió so với nhu cầu
     Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin, Q_thuc:Qt,
-      quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qmin/QF } : fansCont(h,Qmin,true),
+      quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qmin/QF } : fc,
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
-      lech, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qmin), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/Qt*1e6 });
+      lech, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qt), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/(tg?Qt:Qmin)*1e6 });
     if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
     if(R0>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
     out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
@@ -141,8 +150,10 @@ function recommend(hp,d,To,RHo,opt){
         }
         const Qv=Q+Qp, tg=henGio(h,Qv);                               // hẹn giờ theo luật 8 sửa (14.84)
         if(tg && tg.Q>Qv*1.001){ [T,R]=mixed(tg.Q); g=feel(T,0,d)-target(d,R); }  // bật tối thiểu cấp nhiều gió hơn nhu cầu → tính theo gió thực
-        const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:tg?Math.max(Qv,tg.Q):Qv, Q_qua_gian:Qp,
-          quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fansCont(h,Qv,true),
+        const fc=tg?null:fansCont(h,Qv,true), Qd=tg?Math.max(Qv,tg.Q):fansQ(h,fc,true);
+        if(fc){ if(Qd<Qv*0.9) notes.push('so_quat_nguyen_thieu_gio'); else if(Qd>Qv*1.1) notes.push('so_quat_nguyen_thua_gio'); }
+        const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:Qd, Q_qua_gian:Qp,
+          quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fc,
           gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Math.max(QF,Q)),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
         if(R>75 && d>7) notes.push('am_cao_do_thoi_tiet');
@@ -190,11 +201,12 @@ function recommend(hp,d,To,RHo,opt){
       const sw=(1-phiEnd(lo,tp,td))*eta15(vpad)*pot; gian={ kieu:'gian_hen_gio', phi:best.phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round(sw*10)/10 };
       if(sw>2) out.ghi_chu.push(d<10?'dao_dong_gian_ga_con_lap_phun_suong':'dao_dong_khi_vao'); } }
   const cham=best.gfan>UP;
-  Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), gio:v, gian, suoi_kw:0,
+  Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), Q_thuc:fansQ(h,fansCont(h,Q,false),false), gio:v, gian, suoi_kw:0,
     khi:{ dau_gian:best.Tp, giua:best.Ti, rh_giua:best.Ri, dau_quat:best.Tf, rh_dau_quat:best.Rf },
     dau_cuoi:{ dau:best.gin, cuoi:best.gfan }, muc_tieu:target(d,best.Ri), cam_nhan:feel(best.Ti,v,d), lech:best.gap, lech_dau_quat:best.gfan, vi_tri:'dau_quat', cua:null, cham_tran:cham });
   if(best.Ri>75&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':'am_cao_do_thoi_tiet');
   if(d<=7) out.ghi_chu.push('ga_con_chay_tunnel_quay_um');
+  noteFans(out,Q,out.Q_thuc);
   if(cham && d>=14) out.ghi_chu.push('quan_ly_dan_khi_nong');
   out.muc=level(best.gfan,d,cham); return out;
 }
@@ -214,13 +226,19 @@ const ON_MIN=40, CY_MIN=300, CY_MAX=600;
 function henGio(h,Q){ const hz=h.fans.vfd?Math.round(h.fmin):50, qf=h.fans.Qmin*hz/50*(hz<50?0.94:1), fr=Q/qf;
   if(!(fr<1)) return null;
   let c=Math.min(CY_MAX,Math.max(CY_MIN,ON_MIN/Math.max(fr,1e-9)));
-  let T1=Math.ceil(Math.max(ON_MIN,fr*c)), T2=Math.floor((c-T1)/5)*5;
+  let T1=Math.ceil(Math.max(ON_MIN,fr*c)-1e-9), T2=Math.floor((c-T1)/5)*5;
   if(T2<=0) return null;
   if(T1+T2<CY_MIN){ T2=CY_MIN-T1; }
   const Qe=qf*T1/(T1+T2); return { T1, T2, hz, Q:Qe, thua:Qe>Q*1.05 }; }
 function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?h.fmin:30, NF=h.fans.n;
   let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); while(N>1&&50*nf/N<fmin) N--;
-  const hz=50*nf/N; return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
+  let hz=50*nf/N; if(hz<50) hz/=0.94;                                  // dưới 50 Hz lưu lượng × 0,94 (cùng cách tính với lượt kiểm)
+  return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
+// Lưu lượng thực mà cách chạy liên tục khuyến cáo cấp (theo chuồng có/không biến tần). Chênh với nhu cầu > 10% là do làm tròn số quạt
+// / kẹp Hz tối thiểu (lỗi 2–3 ở hồ sơ 14.82, chờ anh chọn cách xử lý) → ghi chú để không báo "đạt" mà người dùng không biết.
+function fansQ(h,fc,vach){ const qf=vach?h.fans.Qmin:h.fans.Qtun;
+  if(h.fans.vfd){ const z=fc.bien_tan.hz; return fc.bien_tan.so_quat*qf*z/50*(z<50?0.94:1); } return fc.khong_bien_tan.so_quat*qf; }
+function noteFans(out,Q,Qd){ if(Qd<Q*0.9) out.ghi_chu.push('so_quat_nguyen_thieu_gio'); else if(Qd>Q*1.1) out.ghi_chu.push('so_quat_nguyen_thua_gio'); }
 function inlets(h,Q){ const At=Q/(13717*Math.sqrt(h.Pthrow/24.9)), Ain=At-h.leak;
   if(Ain<=0) return { canh_bao:'chuong_qua_ho' };
   const ntot=h.inlets.n??h.inletDesignN, Ad=h.inletDoorA, mo=h.inlets.maxOpen, fMin=Math.min(1,0.04/mo);   // khe tối thiểu 4 cm (Cobb) quy theo % hành trình tời

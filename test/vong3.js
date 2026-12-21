@@ -55,6 +55,10 @@ t('Tunnel 1 quạt (biến tần), ngoài 11°C, đo hơi nóng → về chuyể
   const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: 'tunnel', vals: { age: 12, oT: 11, oR: 83, mT: 29.8, mR: 58, sN: 1 } });
   return r.dbg.N.fam !== 'tunnel' && r.dbg.qN <= r.dbg.qS * 1.001 && r.dbg.bad.length === 0;
 });
+t('Gà 1 ngày, quạt 130 cm không biến tần, ngoài 10°C/75% → giao diện báo quạt tối thiểu quá to (soát 21/12)', () => {
+  const r = R({ mode: '', vals: { age: 1, oT: 10, oR: 75, mT: 30.5, mR: 50 } });
+  return /Quạt tối thiểu quá to/.test(r.html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

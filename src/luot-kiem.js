@@ -196,7 +196,7 @@ $('wxBtn').onclick = fetchWx;
 const FAM = { toi_thieu: 'Thông gió tối thiểu', chuyen_tiep: 'Chuyển tiếp (cửa vách)', tunnel: 'Tunnel' };
 const LV = { trong_muc_tieu: ['Trong mục tiêu', 'ok', 0], theo_doi: ['👁 Theo dõi', 'td', 1], can_chu_y: ['🟠 Cần chú ý', 'cc', 2], khan: ['🔴 Khẩn', 'kh', 3] };
 const LV_BY = ['trong_muc_tieu', 'theo_doi', 'can_chu_y', 'khan'];
-const NOTE = { kho_ga_con: '👁 Khô: gà ≤ 7 ngày, ẩm < 50% (theo mô hình).', am_cao_do_thoi_tiet: 'Ẩm cao do thời tiết — không do thiếu quạt; quản lý nền, đường nước.', am_cao_do_lam_mat: 'Ẩm cao do giàn/phun (app giữ ≤ 85% giữa chuồng).',
+const NOTE = { quat_toi_thieu_qua_to: '⚙ Quạt tối thiểu quá to so với nhu cầu gà: bật 40 giây trong chu kỳ 10 phút vẫn thừa gió → tốn sưởi, chuồng khô. Quây úm, chạy biến tần nếu có.', so_quat_nguyen_thieu_gio: '⚙ Số quạt làm tròn / Hz tối thiểu làm gió thực thấp hơn nhu cầu > 10% — chuồng sẽ nóng hơn số tính.', so_quat_nguyen_thua_gio: '⚙ Số quạt làm tròn / Hz tối thiểu làm gió thực cao hơn nhu cầu > 10% — chuồng sẽ mát hơn số tính.', kho_ga_con: '👁 Khô: gà ≤ 7 ngày, ẩm < 50% (theo mô hình).', am_cao_do_thoi_tiet: 'Ẩm cao do thời tiết — không do thiếu quạt; quản lý nền, đường nước.', am_cao_do_lam_mat: 'Ẩm cao do giàn/phun (app giữ ≤ 85% giữa chuồng).',
   chua_co_thong_so_suoi: 'Chưa có thông số sưởi — chưa tăng gió thải ẩm; nhập công suất máy sưởi (Hồ sơ chuồng) để app tính.', thieu_suoi_khong_tang_gio_am: 'Sưởi không giữ nổi mục tiêu → giữ gió ở sàn, không tăng gió vì ẩm.',
   thieu_suoi: 'Thiếu sưởi: máy đã chạy hết công suất.', mo_them_gio_qua_gian: 'Cửa vách đã mở tối đa → mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel), thêm quạt, tới khi đầu giàn chạm mục tiêu −2°C.',
   thieu_cua_vach: 'Cửa vách hết sức chứa.', thieu_cua_vach_so_thiet_ke: 'Chuồng thiếu cửa vách so thiết kế De Heus — gà lớn ngày đông ấm có thể nóng (xem tab Hồ sơ).',
@@ -303,7 +303,9 @@ function timerFor(Q, h, down) {
     const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
     if (hz < 50) return { n: 1, hz, T1: null, T2: null };
   }
-  return { n: Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9))), hz: 50, T1: null, T2: null };
+  const n = Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9)));
+  if (h.fans.vfd) { const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
+  return { n, hz: 50, T1: null, T2: null };
 }
 /* Hẹn giờ đúng luật 8 sửa: bật ≥ 40 s, chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */
 const timerOk = P => P.T1 >= 40 && P.T1 + P.T2 >= 298 && P.T1 + P.T2 <= 602;
@@ -370,17 +372,19 @@ function stepPlan(S, dir, X, opt) {
 }
 /* Sửa một cách chạy cho hết vi phạm ràng buộc cứng, theo phía của mức đo; không được thì dùng cách của mô hình nếu nó đạt ràng buộc */
 function repair(P, X, M) {
+  const bad0 = hardCheck(P, X);
   let Q = ensureFloor(Object.assign({}, P, X.side > 0 ? { suoi: false } : {}, !X.h.fog.co ? { phun: false } : {}), X);
   const bad = hardCheck(Q, X), why = [];
+  if (bad0.includes('san') && planQ(Q, X.h) > planQ(P, X.h)) why.push('đưa lên sàn khí (luật 3)');
   if (bad.some(b => b.startsWith('gian') || b === 'khong_co_phun')) { Q.gian = false; Q.phun = false; why.push('tắt giàn / phun (luật 7)'); }
   if (bad.includes('suoi_khi_lam_mat')) { Q.suoi = false; why.push('tắt sưởi khi làm mát (luật 8)'); }
-  if (planQ(Q, X.h) !== planQ(P, X.h) && bad.includes('san')) why.push('đưa lên sàn khí');
+
   Q = ensureFloor(Q, X);
   for (let i = 0; i < 8 && !okPlan(Q, X); i++) {
     const b = hardCheck(Q, X), dir = (b.includes('dau_gian_lanh') || b.includes('ga_con_tunnel')) ? -1 : +1;
     const s1 = stepPlan(Q, dir, X, { noTunnel: X.side <= 0, keepHeat: X.side < 0, noHeat: X.side > 0 }); if (s1.max) break; Q = s1.P; why.push(...s1.why);
   }
-  if (okPlan(Q, X)) return { P: Q, why };
+  if (okPlan(Q, X)) return { P: Q, why: why.length ? why : ['đưa về luật 8 / sàn khí'] };
   /* cách của mô hình chỉ dùng khi đạt ràng buộc và không ngược phía số đo (đo nóng → không sưởi) */
   if (okPlan(M, X) && !(X.side > 0 && M.suoi)) return { P: Object.assign({}, M, { fromModel: true }), why: ['theo cách chạy của mô hình'] };
   return { P: Q, why: why.concat('chưa đạt hết ràng buộc — kiểm lại thiết bị') };
@@ -542,7 +546,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     }
     if (!okPlan(N, X)) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
     /* dòng cửa vách cho cách chạy không lấy từ mô hình: tính theo đúng lưu lượng của cách đó */
-    if (!N.fromModel && N.fam !== 'tunnel') N.cua = C.inlets(h, (N.T1 && N.T2 != null) ? h.fans.Qmin * (N.hz || 50) / 50 : Math.max(planQ(N, h), 1));
+    if (!N.fromModel && N.fam !== 'tunnel') N.cua = C.inlets(h, (N.T1 && N.T2 != null) ? planQ(Object.assign({}, N, { T1: null, T2: null }), h) : Math.max(planQ(N, h), 1));
   } else {
     /* chưa ghi trạng thái: cách của mô hình vẫn phải đạt ràng buộc theo số đo (vd ẩm giữa chuồng > 85% → không giàn) */
     if (!okPlan(M, X)) { const r = repair(M, X, M); N = Object.assign({}, r.P, { fromModel: false }); how = 'Cách chạy theo mô hình chưa đạt ràng buộc với số đo — ' + r.why.join(', ') + '.'; }

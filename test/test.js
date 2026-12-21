@@ -98,12 +98,14 @@ const LECH_CO_CHU_DICH = [73, 156, 212];
 // Lệch Q có chủ đích từ lõi 2026-12-21.1 (luật 4 sửa, 14.82 lỗi 4): tăng gió thải ẩm liên tục vừa đủ (≤ 2 × sàn) thay cho nhảy gấp đôi;
 // Python còn nhảy gấp đôi. Chế độ và nhiệt các ca này vẫn khớp.
 const Q_LUAT4 = [3, 24, 25, 52, 68, 119, 126, 133, 135, 175, 184, 206, 207, 208, 220, 275, 297, 299, 302];
+// Luật 4 sửa vòng 1 (21/12): xét ẩm cả khi chuồng hơi trên mục tiêu mà ẩm cao → tăng gió thải ẩm (+ sưởi giữ mục tiêu khi cần). Python không có nhánh này.
+const LUAT4_AM = [30, 66, 221];
 let st = { mode: 0, lech: 0, Q: 0 }, khac = [];
 ref.forEach((r, i) => {
   const o = C.recommend(h, r.d, r.T, r.R);
   const mode = o.che_do.startsWith('tunnel') ? 'tunnel' : (o.che_do === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
   if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i)) st.mode++; return; }
-  if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
+  if (LUAT4_AM.includes(i)) return; if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
 });
 ok(st.mode + st.lech + st.Q === 0 && khac.join() === LECH_CO_CHU_DICH.join(),
   `${ref.length} ca: lệch chế độ ngoài danh sách ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q} · lệch có chủ đích [${khac}]`);

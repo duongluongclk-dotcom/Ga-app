@@ -44,7 +44,7 @@ t('Luật 8 sửa: chu kỳ dài hơn 5 phút thì bật đúng 40 s (nghỉ ng�
     if (q.kieu !== 'hen_gio') continue;
     const c = q.T1_s + q.T2_s;
     if (c > 302 && q.T1_s !== 40) return false;
-    if (c < 598 && o.Q_thuc > o.Q * 1.02 + 1) return false;
+    if (c < 598 && o.Q_thuc > o.Q * 1.02 + o.Q_thuc / q.T1_s * c / 300 + 1) return false;   // cho thêm 1 giây bật (làm tròn lên tới giây)
   }
   return true;
 });
@@ -87,6 +87,31 @@ t('Soát 1 gợi ý: hẹn giờ không ra 41 s do sai số dấu phẩy động
   for (const vfd of [false, true]) { const h = H(vfd), z = vfd ? Math.round(h.fmin) : 50, qf = h.fans.Qmin * z / 50 * (z < 50 ? 0.94 : 1);
     for (const c of [300, 420, 600]) { const t = C.henGio(h, qf * 40 / c); if (!t || t.T1 !== 40) return false; } }
   return true;
+});
+
+// --- Soát độc lập vòng 2 (21/12): mỗi ca đỏ trên 64d08a3
+t('Soát 2 Chặn: chuồng không lạnh thì luật 4 không bật sưởi — gà 14 ngày, ngoài 15°C, ẩm 80,5 → 81%: sưởi không nhảy, gió không tăng > 10%', () => {
+  const h = C.house({ heater: { kw: 40 } }), a = C.recommend(h, 14, 15, 80.5), b = C.recommend(h, 14, 15, 81);
+  return Math.abs((b.suoi_kw || 0) - (a.suoi_kw || 0)) <= 1 && b.Q_thuc / a.Q_thuc < 1.1;
+});
+t('Soát 2 Chặn: ngoài ấm thêm 0,25°C không làm gió tụt > 5% (gà 14 ngày, ẩm 81%, 15,25 → 15,5°C)', () => {
+  const h = C.house({ heater: { kw: 40 } }), a = C.recommend(h, 14, 15.25, 81), b = C.recommend(h, 14, 15.5, 81);
+  return Math.abs((b.suoi_kw || 0) - (a.suoi_kw || 0)) <= 1 && b.Q_thuc >= a.Q_thuc * 0.95;
+});
+t('Soát 2 Nên sửa: sưởi không bật–tắt–bật khi ngoài ấm dần (gà 3/14/21 ngày, ẩm 60/75/87%, bước 0,1°C)', () => {
+  const h = C.house({ heater: { kw: 40 } });
+  for (const [d, R, a, b] of [[3, 60, 21.5, 23], [14, 75, 9.5, 12], [21, 87, 4, 7], [14, 90, 12, 14]]) {
+    let st = 0;   // 0 = chưa thấy tắt sau bật
+    let prev = null;
+    for (let To = a; To <= b + 1e-9; To += 0.1) { const k = C.recommend(h, d, +To.toFixed(2), R).suoi_kw || 0;
+      if (prev != null && k > prev + 1) return false;   // trời ấm lên mà sưởi tăng > 1 kW
+      prev = k; }
+  }
+  return true;
+});
+t('Soát 2 Nên sửa: sưởi không đủ mà vẫn tăng được một phần gió thải ẩm → ghi chú đúng nghĩa (không ghi "giữ gió ở sàn")', () => {
+  const o = C.recommend(C.house({ heater: { kw: 8 } }), 15, 15, 90);
+  return !(o.Q > o.san.Q * 1.01 && o.ghi_chu.includes('thieu_suoi_khong_tang_gio_am'));
 });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }

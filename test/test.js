@@ -99,13 +99,16 @@ const LECH_CO_CHU_DICH = [73, 156, 212];
 // Python còn nhảy gấp đôi. Chế độ và nhiệt các ca này vẫn khớp.
 const Q_LUAT4 = [3, 24, 25, 52, 68, 119, 126, 133, 135, 175, 184, 206, 207, 208, 220, 275, 297, 299, 302];
 // Luật 4 sửa vòng 1 (21/12): xét ẩm cả khi chuồng hơi trên mục tiêu mà ẩm cao → tăng gió thải ẩm (+ sưởi giữ mục tiêu khi cần). Python không có nhánh này.
-const LUAT4_AM = [30, 66, 221];
+const LUAT4_AM = [30, 66, 221, 205];
+// Soát vòng 2 (21/12): tunnel tối thiểu có biến tần = 1 quạt × 30 Hz × 0,94 (cùng cách tính lượt kiểm) → Q 22.800 → 21.432; gió thấp hơn chút nên lệch khác Python ≤ 0,15–0,2.
+// Ca 199: hẹn giờ bật làm tròn tới giây ở 41 Hz → gió thực hơn nhu cầu ~1% → lệch khác Python 0,17.
+const VMIN_094 = [0, 34, 92, 114, 140, 172, 193, 306, 199];
 let st = { mode: 0, lech: 0, Q: 0 }, khac = [];
 ref.forEach((r, i) => {
   const o = C.recommend(h, r.d, r.T, r.R);
   const mode = o.che_do.startsWith('tunnel') ? 'tunnel' : (o.che_do === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
   if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i)) st.mode++; return; }
-  if (LUAT4_AM.includes(i)) return; if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
+  if (LUAT4_AM.includes(i) || VMIN_094.includes(i)) return; if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
 });
 ok(st.mode + st.lech + st.Q === 0 && khac.join() === LECH_CO_CHU_DICH.join(),
   `${ref.length} ca: lệch chế độ ngoài danh sách ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q} · lệch có chủ đích [${khac}]`);

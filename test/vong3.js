@@ -59,6 +59,14 @@ t('Gà 1 ngày, quạt 130 cm không biến tần, ngoài 10°C/75% → giao di�
   const r = R({ mode: '', vals: { age: 1, oT: 10, oR: 75, mT: 30.5, mR: 50 } });
   return /Quạt tối thiểu quá to/.test(r.html);
 });
+t('Chuồng có biến tần, gà 3 ngày → dòng Quạt hẹn giờ ghi Hz (quạt chạy f_min, không phải 50 Hz) (soát 2, 21/12)', () => {
+  const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: '', vals: { age: 3, oT: 12, oR: 70, mT: 30, mR: 55 } });
+  return / × \d+ Hz · T1 = bật/.test(r.html);
+});
+t('Gà 1 ngày, tunnel 1 quạt + giàn/phun, ngoài 8,7°C, đo nóng 35°C (không biến tần) → khuyến cáo đạt mọi ràng buộc, không vượt gió đang chạy (đợt 21/12)', () => {
+  const r = R({ prof: Object.assign({}, S2, { fog: true }), mode: 'tunnel', vals: { age: 1, oT: 8.7, oR: 48, mT: 35.3, mR: 51, sN: 1, sGian: true, sPhun: true } });
+  return r.dbg.bad.length === 0 && r.dbg.qN <= r.dbg.qS * 1.001;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

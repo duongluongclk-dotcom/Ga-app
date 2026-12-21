@@ -1354,7 +1354,7 @@ function recommend(hp,d,To,RHo,opt){
         if(fc){ if(Qd<Qv*0.9) notes.push('so_quat_nguyen_thieu_gio'); else if(Qd>Qv*1.1) notes.push('so_quat_nguyen_thua_gio'); }
         const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:Qd, Q_qua_gian:Qp,
           quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fc,
-          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Math.max(QF,Q)),
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qd),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
         if(R>75 && d>7) notes.push('am_cao_do_thoi_tiet');
         return r;
@@ -1430,7 +1430,7 @@ function henGio(h,Q){ const hz=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50
   if(T1+T2<CY_MIN) T2=CY_MIN-T1;                                            // kẹp 5 phút: bật giữ tới giây (làm tròn nghỉ 5 s sẽ làm gió nhảy ~10%)
   if(T2<ON_MIN) return null;                                               // nghỉ < 40 s → coi như chạy liên tục
   const Qe=qf*T1/(T1+T2); return { T1, T2, hz, Q:Qe, thua:Qe>Q*1.05 }; }
-function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?h.fmin:30, NF=h.fans.n;
+function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?Math.min(50,Math.ceil(h.fmin-1e-9)):30, NF=h.fans.n;
   let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); while(N>1&&50*nf/N<fmin) N--;
   let hz=50*nf/N; if(hz<50) hz/=0.94;                                  // dưới 50 Hz lưu lượng × 0,94 (cùng cách tính với lượt kiểm)
   return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
@@ -1789,11 +1789,11 @@ function timerFor(Q, h, down) {
   /* làm ấm, không biến tần, nhu cầu gần 1 quạt (nghỉ < 40 s nên lõi coi là chạy liên tục): giữ hẹn giờ nghỉ 40 s để không vượt Q */
   if (down && !h.fans.vfd && Q < h.fans.Qmin && Q >= h.fans.Qmin * 0.85) return { n: 1, hz: 50, T1: 260, T2: 40 };
   if (h.fans.vfd && Q < h.fans.Qmin) {
-    const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
+    const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
     if (hz < 50) return { n: 1, hz, T1: null, T2: null };
   }
   const n = Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9)));
-  if (h.fans.vfd) { const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
+  if (h.fans.vfd) { const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
   return { n, hz: 50, T1: null, T2: null };
 }
 /* Hẹn giờ đúng luật 8 sửa: bật ≥ 40 s, chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */

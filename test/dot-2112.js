@@ -114,6 +114,18 @@ t('Soát 2 Nên sửa: sưởi không đủ mà vẫn tăng được một phầ
   return !(o.Q > o.san.Q * 1.01 && o.ghi_chu.includes('thieu_suoi_khong_tang_gio_am'));
 });
 
+// --- Soát độc lập vòng 3 (21/12): đỏ trên 0fa2d86
+t('Soát 3 Nên sửa: chuyển tiếp chạy liên tục 1 quạt dưới 50 Hz → cửa vách tính theo gió thực (gà 12 ngày, ngoài 24°C/70%, biến tần)', () => {
+  const h = H(true), r = C.recommend(h, 12, 24, 70), dung = C.inlets(h, r.Q_thuc);
+  return r.cua.so_cua_mo === dung.so_cua_mo && r.cua.khe_cm === dung.khe_cm;
+});
+t('Soát 3 gợi ý: Hz tối thiểu cửa vách thống nhất (làm tròn lên, không dưới f_min) ở hẹn giờ và chạy liên tục', () => {
+  const h = H(true), z = Math.min(50, Math.ceil(h.fmin - 1e-9));
+  for (const To of [18, 20, 22, 24, 26]) for (const d of [10, 12, 14, 18]) { const o = C.recommend(h, d, To, 70), q = o.quat; if (o.che_do.startsWith('tunnel')) continue;
+    if (q.kieu === 'hen_gio' && q.hz !== z) return false; if (q.kieu === 'lien_tuc' && q.bien_tan.hz < z) return false; }
+  return true;
+});
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

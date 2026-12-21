@@ -302,11 +302,11 @@ function timerFor(Q, h, down) {
   /* làm ấm, không biến tần, nhu cầu gần 1 quạt (nghỉ < 40 s nên lõi coi là chạy liên tục): giữ hẹn giờ nghỉ 40 s để không vượt Q */
   if (down && !h.fans.vfd && Q < h.fans.Qmin && Q >= h.fans.Qmin * 0.85) return { n: 1, hz: 50, T1: 260, T2: 40 };
   if (h.fans.vfd && Q < h.fans.Qmin) {
-    const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
+    const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
     if (hz < 50) return { n: 1, hz, T1: null, T2: null };
   }
   const n = Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9)));
-  if (h.fans.vfd) { const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
+  if (h.fans.vfd) { const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
   return { n, hz: 50, T1: null, T2: null };
 }
 /* Hẹn giờ đúng luật 8 sửa: bật ≥ 40 s, chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */

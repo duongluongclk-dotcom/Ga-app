@@ -23,7 +23,7 @@ const CASES = [
     r => { const R = rowsOf(r.html); return R['Quạt'] && /9 quạt/.test(R['Quạt'].nen) && R['Giàn / phun'] && /Bơm giàn chạy/.test(R['Giàn / phun'].nen) && !/nghỉ 22/.test(R['Giàn / phun'].nen); }],
   ['CO₂ 3.600 ppm → mức 🔴 và tăng thông gió (B3)',
     { mode: 'toi_thieu', vals: Object.assign({ age: 3, sN: 1, sT1: 60, sT2: 540, sSuoi: true, mT: 30.4, mR: 55, mCO2: 3600 }, ngoai(10, 80)) },
-    r => /🔴 Khẩn/.test(r.html) && (() => { const q = rowsOf(r.html)['Quạt']; const m = q && q.nen.match(/T1 = bật (\d+)/); return q && (!m || +m[1] > 60); })()],
+    r => /🔴 Khẩn/.test(r.html) && r.dbg && r.dbg.qS > 0 && r.dbg.qN >= 1.5 * r.dbg.qS],   // luật 8 sửa: tăng gió bằng rút thời gian nghỉ hoặc tăng thời gian bật
   ['CO₂ đúng 3.000 ppm → 🟠 (ngưỡng ≥)',
     { mode: 'toi_thieu', vals: Object.assign({ age: 3, sN: 1, sT1: 60, sT2: 540, sSuoi: true, mT: 30.4, mR: 55, mCO2: 3000 }, ngoai(10, 80)) },
     r => /🟠 Cần chú ý/.test(r.html)],

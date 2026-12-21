@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-20.3';
+const APP_VERSION = '2026-12-21.1';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -213,7 +213,7 @@ const QLDAN = ['Ngừng cho ăn ~6 giờ trước đỉnh nóng buổi chiều, 
 const famOf = cd => cd.startsWith('tunnel') ? 'tunnel' : (cd === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
 function planFromRec(r, vfd) {
   const q = r.quat, P = { fam: famOf(r.che_do), gian: !!(r.gian && r.gian.kieu !== 'phun_suong'), phun: !!(r.gian && r.gian.kieu === 'phun_suong'), suoi: r.suoi_kw > 0, gianInfo: r.gian, cua: r.cua };
-  if (q.kieu === 'hen_gio') Object.assign(P, { n: 1, hz: 50, T1: q.T1_s, T2: q.T2_s });
+  if (q.kieu === 'hen_gio') Object.assign(P, { n: 1, hz: q.hz || 50, T1: q.T1_s, T2: q.T2_s });
   else if (vfd) Object.assign(P, { n: q.bien_tan.so_quat, hz: q.bien_tan.hz, T1: null, T2: null });
   else Object.assign(P, { n: q.khong_bien_tan.so_quat, hz: 50, T1: null, T2: null });
   return P;
@@ -293,21 +293,29 @@ const okPlan = (P, X) => hardCheck(P, X).length === 0;
 /* số đo đầu giàn lấy lúc đang chạy giàn/phun hay không (để biết số đo dùng được cho cách chạy có/không giàn) */
 const S0cool = X => !!(X.S && (X.S.gian || X.S.phun));
 
-/* Chu kỳ hẹn giờ theo luật 8: 10 phút ngày 1–5, 5 phút từ ngày 6; bật ≥ 60 giây */
-const cycOf = d => d <= 5 ? 600 : 300;
-/* Đưa cách chạy về đúng luật 8 (chu kỳ theo tuổi) và lên tối thiểu sàn khí (luật 3), giữ nguyên sưởi.
+/* Hẹn giờ theo luật 8 sửa (14.84): bật 40 s, nghỉ theo nhu cầu, chu kỳ 5–10 phút — dùng chung hàm của lõi.
+   Trả phần thay đổi cho cách chạy: 1 quạt hẹn giờ, hoặc quạt chạy liên tục khi nhu cầu ≥ 1 quạt. */
+function timerFor(Q, h, down) {
+  /* down = bước làm ấm: không được cấp nhiều gió hơn Q (hẹn giờ làm tròn lên → lấy Q × 0,99; biến tần lấy Hz làm tròn xuống) */
+  const t = C.henGio(h, down ? Q * 0.99 : Q);
+  if (t) return { n: 1, hz: t.hz, T1: t.T1, T2: t.T2 };
+  if (h.fans.vfd && Q < h.fans.Qmin) {
+    const hz = Math.max(Math.round(h.fmin), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
+    if (hz < 50) return { n: 1, hz, T1: null, T2: null };
+  }
+  return { n: Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9))), hz: 50, T1: null, T2: null };
+}
+/* Hẹn giờ đúng luật 8 sửa: bật ≥ 40 s, chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */
+const timerOk = P => P.T1 >= 40 && P.T1 + P.T2 >= 298 && P.T1 + P.T2 <= 602;
+/* Đưa cách chạy về đúng luật 8 sửa và lên tối thiểu sàn khí (luật 3), giữ nguyên sưởi.
    Ngoài gió tunnel; dưới sàn → hẹn giờ 1 quạt theo đúng nhu cầu sàn, không đủ thì thêm quạt chạy liên tục. */
 function ensureFloor(P, X) {
-  const { h, d, floorQ } = X, C5 = cycOf(d), Q = Object.assign({}, P);
-  if (Q.fam !== 'tunnel' && Q.T1 && Q.T2 != null && Q.T1 + Q.T2 !== C5) {
-    const duty = Q.T1 / (Q.T1 + Q.T2), t1 = Math.min(C5, Math.max(60, Math.round(duty * C5)));
-    if (t1 >= C5) { Q.T1 = null; Q.T2 = null; } else { Q.T1 = t1; Q.T2 = C5 - t1; }
-  }
+  const { h, floorQ } = X, Q = Object.assign({}, P);
+  if (Q.fam !== 'tunnel' && Q.T1 && Q.T2 != null && !timerOk(Q)) Object.assign(Q, timerFor(planQ(Q, h), h));
   if (planQ(Q, h) >= floorQ * 0.98) return Q;
   if (Q.fam === 'tunnel') { Q.n = Math.min(h.fans.n, Math.max(Q.n || 1, Math.ceil(floorQ / h.fans.Qtun))); return Q; }
-  const per = h.fans.Qmin;
-  if (floorQ < per) { const t1 = Math.max(60, Math.ceil(floorQ / per * C5)); Object.assign(Q, t1 >= C5 ? { n: 1, T1: null, T2: null, hz: 50 } : { n: 1, T1: t1, T2: C5 - t1, hz: 50 }); }
-  else Object.assign(Q, { n: Math.min(h.fans.n, Math.ceil(floorQ / per)), T1: null, T2: null, hz: 50, fam: Q.n > 1 || floorQ > per ? 'chuyen_tiep' : Q.fam });
+  const t = timerFor(floorQ, h);
+  Object.assign(Q, t, t.T1 == null && (Q.n > 1 || t.n > 1) ? { fam: 'chuyen_tiep' } : {});
   return Q;
 }
 /* Bước chỉnh 1 nấc từ cách đang chạy theo phía mức đo (dir +1 = mát hơn, −1 = ấm hơn).
@@ -315,7 +323,7 @@ function ensureFloor(P, X) {
    Bước làm mát luôn tắt sưởi (luật 8); bước làm ấm không thêm làm mát. opt.noTunnel / opt.keepHeat dùng khi tăng gió vì khí. */
 function stepPlan(S, dir, X, opt) {
   opt = opt || {};
-  const { h, d, To } = X, C5 = cycOf(d), cands = [];
+  const { h, d, To } = X, cands = [];
   const base = ensureFloor(S, X), qBase = planQ(base, h);
   const timer = base.fam !== 'tunnel' && base.T1 && base.T2 != null;
   const heatHot = dir > 0 && !opt.keepHeat;
@@ -323,8 +331,9 @@ function stepPlan(S, dir, X, opt) {
   const add = (why, ch) => cands.push({ why, P: ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}, dir < 0 ? { gian: false, phun: false } : {}, ch), X) });
   if (dir > 0) {
     if (base.suoi && !opt.keepHeat) add('tắt sưởi', {});
-    if (timer) { const t1 = base.T1 + Math.max(30, 0.2 * C5); add(t1 >= C5 ? 'quạt chạy liên tục' : 'tăng thời gian bật', t1 >= C5 ? { T1: null, T2: null } : { T1: Math.round(t1), T2: Math.round(C5 - t1) }); }
-    if (!timer && base.n === 0) add('bật 1 quạt hẹn giờ', { n: 1, T1: Math.round(0.5 * C5), T2: Math.round(0.5 * C5), hz: 50 });
+    /* 1 nấc hẹn giờ = tăng gió ~30% (tối thiểu thêm 10% công suất 1 quạt) */
+    if (timer) { const t = timerFor(Math.max(qBase * 1.3, qBase + 0.1 * h.fans.Qmin), h); add(t.T1 == null ? 'quạt chạy liên tục' : 'tăng thời gian bật / rút thời gian nghỉ', t); }
+    if (!timer && base.n === 0) add('bật 1 quạt hẹn giờ', timerFor(Math.max(X.floorQ, 0.3 * h.fans.Qmin), h));
     if (!timer && base.hz < 50 && base.n > 0) add('tăng Hz', { hz: Math.min(50, base.hz + 10) });
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n && planQ(Object.assign({}, base, { n: base.n + 1, hz: 50 }), h) <= h.inletCapQ * 1.05) add('thêm 1 quạt', { n: base.n + 1, fam: 'chuyen_tiep' });
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n) {
@@ -341,11 +350,11 @@ function stepPlan(S, dir, X, opt) {
     if (!timer && base.n > 1) add('bớt 1 quạt', { n: base.n - 1 });
     if (base.fam === 'tunnel') {
       /* về chuyển tiếp với lưu lượng không lớn hơn đang chạy: đủ 1 quạt thì chạy liên tục, chưa đủ thì hẹn giờ (luật 8) */
-      const Qt = planQ(base, h), nn = Math.floor(Qt / h.fans.Qmin), t1 = Math.max(60, Math.floor(Qt / h.fans.Qmin * C5));
-      add('về chuyển tiếp qua cửa vách', nn >= 1 ? { fam: 'chuyen_tiep', gian: false, phun: false, hz: 50, n: nn, T1: null, T2: null } : { fam: 'chuyen_tiep', gian: false, phun: false, hz: 50, n: 1, T1: Math.min(t1, C5 - 1), T2: C5 - Math.min(t1, C5 - 1) });
+      const Qt = planQ(base, h), nn = Math.floor(Qt / h.fans.Qmin);
+      add('về chuyển tiếp qua cửa vách', Object.assign({ fam: 'chuyen_tiep', gian: false, phun: false }, nn >= 1 ? { hz: 50, n: nn, T1: null, T2: null } : timerFor(Qt, h, true)));
     }
-    if (!timer && base.n === 1 && base.fam !== 'tunnel') add('chạy hẹn giờ', { T1: Math.round(0.8 * C5), T2: Math.round(0.2 * C5), hz: 50 });
-    if (timer) { const t1 = Math.max(60, Math.round(base.T1 - Math.max(30, 0.2 * C5))); if (t1 < base.T1) add('giảm thời gian bật', { T1: t1, T2: C5 - t1 }); }
+    if (!timer && base.n === 1 && base.fam !== 'tunnel') add('chạy hẹn giờ', timerFor(0.75 * planQ(base, h), h, true));
+    if (timer) { const t = timerFor(Math.max(X.floorQ, qBase / 1.3), h, true); if (t.T1 != null) add('giảm thời gian bật / kéo dài thời gian nghỉ', t); }
     if (!opt.noHeat && !base.suoi && base.fam !== 'tunnel' && !base.gian && !base.phun) add('bật sưởi', { suoi: true, fam: 'toi_thieu' });
   }
   const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel');

@@ -43,9 +43,17 @@ t('C5c+ 5 ngày, 0 quạt, đo trong vùng → lưu lượng khuyến cáo ≤ 1
   const r = R({ mode: 'toi_thieu', vals: { age: 5, sN: 0, mT: 30, mR: 60, oT: 20, oR: 70 } });
   return r.dbg.qN >= 0.98 * san(5, 20, 70) && r.dbg.qN <= 1.5 * san(5, 20, 70) + 40700 * 60 / 600;
 });
-t('Ngày 1 nhập hẹn giờ 60/240 → khuyến cáo đưa về chu kỳ 10 phút (luật 8)', () => {
-  const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 29, mR: 62, mCO2: 2700, oT: 15, oR: 70 } });
-  const N = r.dbg.N; return !(N.T1 && N.T2 != null) || Math.abs(N.T1 + N.T2 - 600) <= 1;
+t('Ngày 1 nhập hẹn giờ 30/270 (bật < 40 s) → khuyến cáo bật ≥ 40 s, chu kỳ 5–10 phút (luật 8 sửa 14.84)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 30, sT2: 270, sSuoi: true, mT: 29, mR: 62, mCO2: 2700, oT: 15, oR: 70 } });
+  const N = r.dbg.N; return !(N.T1 && N.T2 != null) || (N.T1 >= 40 && N.T1 + N.T2 >= 298 && N.T1 + N.T2 <= 602);
+});
+t('Ngày 1 nhập hẹn giờ 60/240, đo lạnh → giảm gió bằng kéo dài thời gian nghỉ, vẫn ≥ sàn, chu kỳ ≤ 10 phút (luật 8 sửa)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 29, mR: 62, oT: 15, oR: 70 } });
+  const N = r.dbg.N; return r.dbg.qN < r.dbg.qS && r.dbg.qN >= 0.98 * r.dbg.san && N.T1 >= 40 && N.T1 + N.T2 <= 602;
+});
+t('Tunnel 1 quạt (biến tần), ngoài 11°C, đo hơi nóng → về chuyển tiếp không vượt gió đang chạy, không để đầu giàn < MT−2 (đợt 21/12)', () => {
+  const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: 'tunnel', vals: { age: 12, oT: 11, oR: 83, mT: 29.8, mR: 58, sN: 1 } });
+  return r.dbg.N.fam !== 'tunnel' && r.dbg.qN <= r.dbg.qS * 1.001 && r.dbg.bad.length === 0;
 });
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

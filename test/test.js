@@ -64,8 +64,8 @@ lock.forEach((a, i) => {
 ok(diff.length === 0, `${cells - diff.length}/${cells} ô khối cũ giống bản khoá`, diff.slice(0, 8).join(', '));
 
 // 4. Bảng kịch bản vàng v4
-console.log('4. Bảng kịch bản vàng v4.1 (24 ca)');
-const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_1.json'), 'utf8'));
+console.log('4. Bảng kịch bản vàng v4.2 (24 ca)');
+const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_2.json'), 'utf8'));
 gold.forEach((g, i) => {
   const c = g.case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
   const errs = [];
@@ -95,12 +95,15 @@ const h = C.house({ fans: { vfd: true }, fog: { co: true }, heater: { kw: 40 }, 
 // Lệch có chủ đích từ lõi 2026-12-20.1: 3 ca ngày đông ấm (21–22°C) mà tunnel chỉ chạy được ít quạt (đầu giàn chạm MT−2)
 // nên đầu quạt nóng; lõi mới chọn chuyển tiếp vì mát hơn tại chỗ tính mức (luật 5, 6, 8). Mô hình Python chưa có nhánh này.
 const LECH_CO_CHU_DICH = [73, 156, 212];
+// Lệch Q có chủ đích từ lõi 2026-12-21.1 (luật 4 sửa, 14.82 lỗi 4): tăng gió thải ẩm liên tục vừa đủ (≤ 2 × sàn) thay cho nhảy gấp đôi;
+// Python còn nhảy gấp đôi. Chế độ và nhiệt các ca này vẫn khớp.
+const Q_LUAT4 = [3, 24, 25, 52, 68, 119, 126, 133, 135, 175, 184, 206, 207, 208, 220, 275, 297, 299, 302];
 let st = { mode: 0, lech: 0, Q: 0 }, khac = [];
 ref.forEach((r, i) => {
   const o = C.recommend(h, r.d, r.T, r.R);
   const mode = o.che_do.startsWith('tunnel') ? 'tunnel' : (o.che_do === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
   if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i)) st.mode++; return; }
-  if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
+  if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
 });
 ok(st.mode + st.lech + st.Q === 0 && khac.join() === LECH_CO_CHU_DICH.join(),
   `${ref.length} ca: lệch chế độ ngoài danh sách ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q} · lệch có chủ đích [${khac}]`);
@@ -136,6 +139,8 @@ require('./vong2.js').runAll(ok);
 // 9. Ca reviewer vòng 3
 console.log('9. Lượt kiểm: ca reviewer vòng 3');
 require('./vong3.js').runAll(ok);
+console.log('10. Lõi: đợt 21/12 (lỗi 1, lỗi 4, luật 8 sửa)');
+require('./dot-2112.js').runAll(ok);
 
 console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

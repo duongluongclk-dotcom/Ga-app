@@ -4,7 +4,7 @@
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-20.3';
+const VERSION = '2026-12-21.1';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -98,25 +98,30 @@ function recommend(hp,d,To,RHo,opt){
   let Qmin=Math.max(base, vh?Math.min(vh,2*base):0)*NB*m;
   const out={ tuoi:d, ngoai:{t:To,rh:RHo}, san:{ m3kgh:base, am:vh, Q:Qmin }, ghi_chu:[], thieu_thong_so:h.missing.slice() };
   const mixed=(Q,heat=0)=>{ const Ti=To+(Qb+heat)/(CP*Q+h.U*h.Aenv); return [Ti, Math.min(100,RHof(Ti,ahO+H*NB/Q))]; };
-  let [T0,R0]=mixed(Qmin), g0=feel(T0,0,d)-target(d,R0);
+  // gió thực cấp được (lỗi 1, 14.82): hẹn giờ có thời gian bật tối thiểu nên có thể nhiều hơn nhu cầu
+  const QE=Q=>{ const t=henGio(h,Q); return t?Math.max(Q,t.Q):Q; };
+  let [T0,R0]=mixed(QE(Qmin)), g0=feel(T0,0,d)-target(d,R0);
   if(g0<=UP){                                   // ---- tối thiểu / sưởi (luật 3, 4, 8)
-    let dry=false; const Rt=Math.min(100,RHof(Math.max(T0,target(d,R0)-0.5),ahO+H*NB/Qmin));
-    if(g0<=0 && Rt>b.RHm && 2*base*NB*m>Qmin*1.001){ Qmin=2*base*NB*m; dry=true; }
-    [T0,R0]=mixed(Qmin); g0=feel(T0,0,d)-target(d,R0); let heat=0, heatNeed=0, thieuSuoi=false;
+    // luật 4 (sửa lỗi 4, 14.82): ẩm chuồng xét ở trạng thái SAU khi sưởi — nhiệt mục tiêu −0,5 tại ẩm mục tiêu thải ẩm.
+    // Tăng gió liên tục vừa đủ đưa ẩm về RHm, tối đa 2 × sàn ("tăng gió tới 2 × sàn"); ngoài ẩm hơn trạng thái đó (nồm) thì không tăng.
+    let dry=false; const Qe0=QE(Qmin), Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO;
+    if(g0<=0 && Ts>T0 && dA>0){ const Qd=Math.min(2*base*NB*m, H*NB/dA); if(Qd>Qe0*1.001){ Qmin=Qd; dry=true; } }
+    [T0,R0]=mixed(QE(Qmin)); g0=feel(T0,0,d)-target(d,R0); let heat=0, heatNeed=0, thieuSuoi=false;
     const solveHeat=Q=>{ let lo=0,hi=400000; for(let k=0;k<50;k++){ const x=(lo+hi)/2; const [Ti,Ri]=mixed(Q,x); if(feel(Ti,0,d)-target(d,Ri)<-0.5) lo=x; else hi=x; } return hi; };
     if(g0<-1 || (dry&&g0<-0.5)){
-      let need=solveHeat(Qmin); const HC=h.heater.kw==null?Infinity:h.heater.kw*1000;
-      if(dry && (need>HC || h.heater.kw==null)){ Qmin=base*NB*m; dry=false; need=solveHeat(Qmin);
+      let need=solveHeat(QE(Qmin)); const HC=h.heater.kw==null?Infinity:h.heater.kw*1000;
+      if(dry && (need>HC || h.heater.kw==null)){ Qmin=base*NB*m; dry=false; need=solveHeat(QE(Qmin));
         out.ghi_chu.push(h.heater.kw==null?'chua_co_thong_so_suoi':'thieu_suoi_khong_tang_gio_am'); }
       heatNeed=need; heat=Math.min(need,HC); thieuSuoi=need>HC+1; if(thieuSuoi) out.ghi_chu.push('thieu_suoi');
-      [T0,R0]=mixed(Qmin,heat);
+      [T0,R0]=mixed(QE(Qmin),heat);
     }
-    const fr=Qmin/QF, C=d<=5?10:5, onS=Math.max(60,fr*C*60);
+    const tg=henGio(h,Qmin), Qt=QE(Qmin);
     const lech=feel(T0,0,d)-target(d,R0);
-    Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin,
-      quat: fr<1 ? { kieu:'hen_gio', chu_ky_s:C*60, T1_s:Math.round(onS), T2_s:Math.round(C*60-onS), so_quat:1, nhu_cau:fr } : fansCont(h,Qmin,true),
+    if(tg&&tg.thua) out.ghi_chu.push('quat_toi_thieu_qua_to');   // bật 40 s trong chu kỳ 10 phút vẫn thừa gió so với nhu cầu
+    Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin, Q_thuc:Qt,
+      quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qmin/QF } : fansCont(h,Qmin,true),
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
-      lech, vi_tri:'giua_chuong', cua:inlets(h, fr<1?QF:Qmin), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/Qmin*1e6 });
+      lech, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qmin), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/Qt*1e6 });
     if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
     if(R0>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
     out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
@@ -134,10 +139,11 @@ function recommend(hp,d,To,RHo,opt){
           notes.push(Qp>0?'mo_them_gio_qua_gian':'thieu_cua_vach');
           if(g>UP) notes.push('thieu_cua_vach_so_thiet_ke');
         }
-        const Qv=Q+Qp, fr=Qv/QF, CY=d<=5?600:300;                    // chu kỳ hẹn giờ 10 phút ngày 1–5, 5 phút từ ngày 6 (luật 8)
-        const r={ che_do:'chuyen_tiep', Q:Qv, Q_qua_gian:Qp,
-          quat: fr<1 ? { kieu:'hen_gio', chu_ky_s:CY, T1_s:Math.round(Math.max(60,fr*CY)), T2_s:Math.round(CY-Math.max(60,fr*CY)), so_quat:1, nhu_cau:fr } : fansCont(h,Qv,true),
-          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, Math.max(QF,Q)),
+        const Qv=Q+Qp, tg=henGio(h,Qv);                               // hẹn giờ theo luật 8 sửa (14.84)
+        if(tg && tg.Q>Qv*1.001){ [T,R]=mixed(tg.Q); g=feel(T,0,d)-target(d,R); }  // bật tối thiểu cấp nhiều gió hơn nhu cầu → tính theo gió thực
+        const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:tg?Math.max(Qv,tg.Q):Qv, Q_qua_gian:Qp,
+          quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fansCont(h,Qv,true),
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Math.max(QF,Q)),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
         if(R>75 && d>7) notes.push('am_cao_do_thoi_tiet');
         return r;
@@ -200,6 +206,18 @@ function phiAvg(ton,toff,tp,td){ let I; if(toff<=tp) I=toff; else if(toff<=td){ 
 const phiEnd=(toff,tp,td)=>toff<=tp?1:Math.max(0,1-(toff-tp)/(td-tp));
 
 /* ---------- Quạt & cửa vách ---------- */
+// Hẹn giờ thông gió tối thiểu — luật 8 sửa (anh chốt 21/12, hồ sơ 14.84): bật 40 s cố định (quy ước, UGA: luồng gió hình thành trong ~30 s đầu),
+// nghỉ theo nhu cầu, chu kỳ 5–10 phút (UKY: 5 phút tốt hơn 10 phút; ≥ 5 phút để giới hạn số lần khởi động). Bật làm tròn lên tới giây, nghỉ làm tròn xuống 5 s (về phía đủ gió).
+// Có biến tần: quạt hẹn giờ chạy ở f_min cửa vách (luật 9), lưu lượng theo Hz như lượt kiểm (× 0,94 dưới 50 Hz).
+// Trả { T1, T2, hz, Q (gió thực trung bình), du } hoặc null khi nhu cầu ≥ 1 quạt (chạy liên tục).
+const ON_MIN=40, CY_MIN=300, CY_MAX=600;
+function henGio(h,Q){ const hz=h.fans.vfd?Math.round(h.fmin):50, qf=h.fans.Qmin*hz/50*(hz<50?0.94:1), fr=Q/qf;
+  if(!(fr<1)) return null;
+  let c=Math.min(CY_MAX,Math.max(CY_MIN,ON_MIN/Math.max(fr,1e-9)));
+  let T1=Math.ceil(Math.max(ON_MIN,fr*c)), T2=Math.floor((c-T1)/5)*5;
+  if(T2<=0) return null;
+  if(T1+T2<CY_MIN){ T2=CY_MIN-T1; }
+  const Qe=qf*T1/(T1+T2); return { T1, T2, hz, Q:Qe, thua:Qe>Q*1.05 }; }
 function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?h.fmin:30, NF=h.fans.n;
   let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); while(N>1&&50*nf/N<fmin) N--;
   const hz=50*nf/N; return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
@@ -245,6 +263,6 @@ function diagnose(pred, meas, ctx){ ctx=ctx||{}; const tol = ctx.nguonNgoai==='k
 function levelFromMeasure(d,meas){ const v=meas.gio_tai_ga!=null&&meas.gio_tai_ga>=0.6?meas.gio_tai_ga:(meas.gio_tinh||0);
   const lech=feel(meas.t,v,d)-target(d,meas.rh); return level(lech,d,false); }
 
-const API={ VERSION, inlets, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
+const API={ VERSION, inlets, henGio, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

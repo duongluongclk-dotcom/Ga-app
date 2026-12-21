@@ -9,7 +9,7 @@
 - localStorage cho cấu hình, kèm số phiên bản cấu trúc; KHÔNG lưu thời tiết (luôn lấy GPS thời gian thực qua Open-Meteo).
 - Bộ giữ app (sw.js) đổi tên CACHE mỗi lần phát hành; hiện số phiên bản trong app.
 - Khoá kết quả trước khi đổi công thức; đổi công thức mà ca kịch bản vàng đổi thì giải thích từng ca, anh Dương duyệt mốc mới.
-Thứ tự kiểm: `node test/test.js` (kiểm nhanh → lõi một nguồn → khoá đợt 1 → bảng kịch bản vàng v4.1 → đối chiếu Python) → CI → soát độc lập.
+Thứ tự kiểm: `node test/test.js` (kiểm nhanh → lõi một nguồn → khoá đợt 1 → bảng kịch bản vàng v4.2 → đối chiếu Python) → CI → soát độc lập.
 Nhánh: làm ở `dev`; nhánh `main` chỉ nhận bản CI xanh + anh đã kiểm trên điện thoại (GitHub Pages lên web ngay).
 Soát: Chặn/Nên sửa cần kịch bản ở trại + hậu quả + bài kiểm đỏ; tối đa 3 vòng; gợi ý không đánh số.
-Nguồn luật: hồ sơ kỹ thuật mục 14.53–14.80 (ở Project, không ở kho). Bảng kịch bản vàng hiện hành: v4.1 (`test/fixtures/golden_v4_1.json`, 24 ca; v4 giữ để đối chiếu).
+Nguồn luật: hồ sơ kỹ thuật mục 14.53–14.84 (ở Project, không ở kho). Bảng kịch bản vàng hiện hành: v4.2 (`test/fixtures/golden_v4_2.json`, 24 ca; v4, v4.1 giữ để đối chiếu).

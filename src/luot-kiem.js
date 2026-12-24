@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-24.4';
+const APP_VERSION = '2026-12-24.5';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,7 +119,7 @@ function renderForm() {
 
 /* ---------- Lần kiểm trước (E5) ---------- */
 const lastOf = id => loadLast()[id];
-function saveLast(obj) { const all = loadLast(); all[actId] = obj; saveLastAll(all); }
+function saveLast(obj, id) { const all = loadLast(); all[id ?? actId] = obj; saveLastAll(all); }
 function applyLast() {
   const L = lastOf(actId); $('ageHint').textContent = ''; $('age').value = '';
   setState(null);
@@ -339,13 +339,24 @@ function chonQuatLuat6(R, X, A, S, qMin) {
     if (n > 1 && vP > C.ugaWind(d) + 1e-9) continue;
     if (planQ(P, h) >= (qMin || 0) * 0.999 && hardCheck(P, X).every(k => k === 'dau_gian_lanh')) { const e = danhGia(P); if (e) ds.push(e); }
   }
+  /* cách cửa vách đạt đủ luật 6 với nhiều quạt hơn A (tới sức chứa cửa vách) — soát 14.96 v2: không chỉ so với cửa vách cùng lưu lượng */
+  const cv = [];
+  for (let n = Math.max(1, A.fam === 'chuyen_tiep' ? A.n + 1 : 1); n <= h.fans.n; n++) {
+    const P = { fam: 'chuyen_tiep', n, hz: 50, T1: null, T2: null, gian: false, phun: false, suoi: false, keep: false, fromModel: false };
+    if (planQ(P, h) > h.inletCapQ * 1.05) break;
+    if (planQ(P, h) >= (qMin || 0) * 0.999 && okPlan(P, X)) { const e = danhGia(P); if (e) cv.push(e); }
+  }
   const l6 = e => !!(e && e.g && e.g.lech != null && e.g.lech < -2);
   const gan = e => (S && sameRun(e.P, S) ? -1 : Math.abs(e.P.n - (goc.n || 1)));
   ds.sort((a, b) => (a.xau - b.xau > 0.05 ? 1 : b.xau - a.xau > 0.05 ? -1 : gan(a) - gan(b)));
-  const tot = ds[0];
-  R.l6dbg = { A: [A.fam, A.n, +eA.xau.toFixed(2)], ds: ds.map(e => [e.P.n, +e.xau.toFixed(2), e.g.lech != null ? +e.g.lech.toFixed(1) : null, +e.f.toFixed(1)]) };
-  if (tot && l6(tot) && eA.xau - tot.xau > 0.05) return { P: tot.P, g: tot.g, f: tot.f, A, eA };
-  return null;
+  cv.sort((a, b) => (a.xau - b.xau > 0.05 ? 1 : b.xau - a.xau > 0.05 ? -1 : a.P.n - b.P.n));
+  const tot = ds[0], c1 = cv[0];
+  R.l6dbg = { A: [A.fam, A.n, +eA.xau.toFixed(2)], ds: ds.map(e => [e.P.n, +e.xau.toFixed(2), e.g.lech != null ? +e.g.lech.toFixed(1) : null, +e.f.toFixed(1)]), cv: cv.map(e => [e.P.n, +e.xau.toFixed(2)]) };
+  /* chỉ cân khi luật 6 đầu giàn đang là chỗ vướng (có cách tunnel bị chặn tốt hơn A) */
+  if (!(tot && l6(tot) && eA.xau - tot.xau > 0.05)) return null;
+  /* cửa vách thêm quạt (đạt luật 6) tốt hơn hoặc bằng tunnel bị chặn → chọn cửa vách, không cần cảnh báo đầu giàn */
+  if (c1 && c1.xau <= tot.xau + 0.05) return { P: c1.P, g: { lech: null }, f: c1.f, A, eA, cuaVach: true };
+  return { P: tot.P, g: tot.g, f: tot.f, A, eA };
 }
 /* số đo đầu giàn lấy lúc đang chạy giàn/phun hay không (để biết số đo dùng được cho cách chạy có/không giàn) */
 const S0cool = X => !!(X.S && (X.S.gian || X.S.phun));
@@ -469,7 +480,8 @@ function gasLevel(co2, nh3) {
 /* ---------- Tính ---------- */
 let before = null, lastRes = null;
 async function calc() {
-  const p = prof(), h = C.house(toCore(p));
+  /* chụp chuồng lúc bấm: sau await không đọc lại chuồng đang mở (CLAUDE.md) */
+  const id0 = actId, p = prof(), h = C.house(toCore(p));
   const age = num('age');
   if (age == null || age < 1 || age > 56) { await say('Nhập ngày tuổi 1–56 (bước 1).'); return; }
   const d = Math.round(age); refreshCtx();
@@ -496,9 +508,9 @@ async function calc() {
   try {
     const R = compute(p, h, d, To, RHo, src, st, meas, isQuick);
     R.before = before; before = null; lastRes = R;
-    R.chuongId = actId;
-    try { const t0 = histOf(actId)[0]; R.truoc = t0 && typeof t0.tuoi === 'number' && t0.tuoi <= d ? t0 : null; addHist(actId, banGhi(R)); } catch (e) { R.truoc = null; }
-    if (!isQuick) saveLast({ date: Date.now(), age: d, state: st }); else saveLast(Object.assign({}, lastOf(actId) || {}, { date: Date.now(), age: d }));
+    R.chuongId = id0;
+    try { const t0 = histOf(id0)[0]; R.truoc = t0 && typeof t0.tuoi === 'number' && t0.tuoi <= d ? t0 : null; addHist(id0, banGhi(R)); } catch (e) { R.truoc = null; }
+    if (!isQuick) saveLast({ date: Date.now(), age: d, state: st }, id0); else saveLast(Object.assign({}, lastOf(id0) || {}, { date: Date.now(), age: d }), id0);
     if (R.eta != null && src === 'kestrel') { p.eta_gian = { gia_tri: +R.eta.toFixed(3), ngay: new Date().toLocaleDateString('vi-VN') }; saveProfiles(); }
     if (R.heSoQuat != null) { p.he_so_quat = { gia_tri: +R.heSoQuat.toFixed(3), ngay: new Date().toLocaleDateString('vi-VN') }; saveProfiles(); }
     render();
@@ -604,7 +616,11 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       else if (side > 0 && LV[lvT.muc][2] >= 3 && S.fam === 'tunnel' && M.fam === 'tunnel' && qM > qS * 1.001 && !M.suoi && (() => {
         /* lấy số quạt / Hz của mô hình; làm mát lấy cách nào mát hơn (giàn liên tục đang chạy không đổi sang hẹn giờ) */
         const matM = (M.gian || M.phun) && (lamMatLienTuc(M) || !(S.gian || S.phun)), P = Object.assign({}, S, { n: M.n, hz: M.hz, keep: false, fromModel: false }, matM ? { gian: M.gian, phun: M.phun, gianInfo: M.gianInfo } : {});
-        if (!okPlan(P, X)) return false; N = P; return true; })()) how = 'Khẩn nóng, mô hình cùng chiều số đo — chạy ngay số quạt theo mô hình (không chỉnh từng nấc), chờ 5 phút rồi đo lại.';
+        if (!okPlan(P, X)) return false;
+        /* chặn trên: số quạt nhỏ nhất (từ S+1 tới số của mô hình) mà dự kiến đã ghép số đo về ≤ vùng trên (soát 14.96 v2) */
+        const nn = neo(R);
+        if (nn) for (let k = S.n + 1; k < P.n; k++) { const Pk = Object.assign({}, P, { n: k }), b = okPlan(Pk, X) ? duBao(R, Pk, nn) : null; if (b && b.cn - b.mt <= C.upperBand(d)) { N = Pk; return true; } }
+        N = P; return true; })()) how = 'Khẩn nóng, mô hình cùng chiều số đo — chạy ngay số quạt theo mô hình (không chỉnh từng nấc), chờ 5 phút rồi đo lại.';
       else {
         const s1 = stepPlan(S, side, X);
         N = s1.P; R.maxed = !!s1.max;
@@ -631,7 +647,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       const chon = (P, g, tatGian) => { const giu = sameRun(P, S); N = Object.assign({}, giu ? Object.assign({}, S, { keep: true }) : P, { l6: true }); R.l6 = { lech: g.lech, do: g.do, n: P.n };
         how = (lechQuaLon ? 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3). ' : '') + (tatGian ? 'Tắt giàn / phun (luật 7). ' : '') +
           `Luật 6 hai đầu: đầu giàn ${g.do ? 'đo được' : 'ước tính'} lạnh hơn mục tiêu ${vn(-g.lech)}°C (cho phép 2°C), còn cách đạt luật 6 (${moTaA}) làm gà nóng hơn — ${giu ? 'giữ' : 'chạy'} tunnel ${P.n} quạt: phần vượt lớn nhất nhỏ nhất (quy ước 14.96).`; };
-      if (c && c.P) chon(c.P, c.g, !!(S.gian || S.phun) && !(c.P.gian || c.P.phun) && S.fam === 'tunnel');
+      if (c && c.P && c.cuaVach) { N = c.P; how = `Luật 6 hai đầu: tunnel làm gà đầu giàn quá lạnh, cửa vách cùng lưu lượng thì gà nóng — chạy chuyển tiếp qua cửa vách ${c.P.n} quạt: phần vượt lớn nhất nhỏ nhất (quy ước 14.96).`; }
+      else if (c && c.P) chon(c.P, c.g, !!(S.gian || S.phun) && !(c.P.gian || c.P.phun) && S.fam === 'tunnel');
       else if (c && c.khongNeo && side > 0 && S.fam === 'tunnel' && (A.fam !== 'tunnel' || planQ(A, h) < planQ(S, h) * 0.999)) {
         /* không ghép được số đo: giữ tunnel đang chạy (tắt giàn nếu trái luật 7) khi phần vượt đầu giàn (khí vào = khí ngoài) không lớn hơn phần nóng đo được;
            đầu giàn vượt nhiều hơn (ngoài rất lạnh) thì theo A như luật 6 */
@@ -643,6 +660,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
           const S1 = Object.assign({}, Sx, { n: Sx.n + 1, keep: false }), g1 = S1.n <= h.fans.n ? dauGian(S1, X) : null;
           const ok1 = LV[lvT.muc][2] >= 2 && g1 && g1.lech != null && planQ(S1, h) / (h.A * 3600) <= C.ugaWind(d) + 1e-9 && Math.max(0, -2 - g1.lech) <= vn0 && hardCheck(S1, X).every(k => k === 'dau_gian_lanh');
           chon(ok1 ? S1 : Sx, ok1 ? g1 : g, tatGian);
+        } else if (LV[lvT.muc][2] >= 3 && A.fam === 'chuyen_tiep' && !A.T1 && A.n < h.fans.n) {
+          /* về cửa vách khi gà 🔴 nóng (🟠 giữ luật đợt 21/12: không vượt gió đang chạy): cùng lưu lượng thì mất gió → thêm 1 quạt cửa vách (1 nấc) nếu đạt ràng buộc và sức chứa cửa vách */
+          const A1 = Object.assign({}, A, { n: A.n + 1, hz: 50, keep: false, fromModel: false });
+          if (planQ(A1, h) <= h.inletCapQ * 1.05 && okPlan(A1, X)) { N = A1; how += (how ? ' ' : '') + 'Về cửa vách (luật 6: tunnel làm gà đầu giàn quá lạnh) và thêm 1 quạt vì gà đang nóng.'; }
         }
       }
     }

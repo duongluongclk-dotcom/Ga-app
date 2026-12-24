@@ -288,6 +288,18 @@ t('Soát 14.96 v1-N3: CSV ghi giờ máy (không phải giờ UTC có Z)', () =>
   const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, mT: 30, mR: 70, oT: 34, oR: 55 } });
   const l = (r.csv || '').split('\n')[1] || ''; return /^"\d{4}-\d\d-\d\d \d\d:\d\d"/.test(l) && !/Z"/.test(l.split(',')[0]);
 });
+t('Soát 14.96 v2-C1: 40 ngày, ngoài 14°C, tunnel 1 quạt, đo 22,5°C 🔴 → không giữ, tăng gió (cửa vách nhiều quạt hơn)', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 40, sN: 1, mT: 22.5, mR: 65, oT: 14, oR: 70 } });
+  return !r.dbg.N.keep && r.dbg.qN > r.dbg.qS * 1.2;
+});
+t('Soát 14.96 v2-C1b: 28 ngày, ngoài 17°C, tunnel 1 quạt, đo 22,5°C (🟠) → không giữ nguyên', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 28, sN: 1, mT: 22.5, mR: 65, oT: 17, oR: 70 } });
+  return !(r.dbg.muc !== 'trong_muc_tieu' && r.dbg.N.keep);
+});
+t('Soát 14.96 v2 gợi ý: G3 không nhảy quá tay — 32 ngày, ngoài 23°C, tunnel 1 quạt 🔴 → số quạt có dự kiến ≤ vùng trên, không thừa', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 32, sN: 1, mT: 27, mR: 65, oT: 23, oR: 70 } });
+  const k = r.duKien; return !(k && k.lv && k.lv.phia === 'lanh' && IDX[k.lv.muc] >= 1);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

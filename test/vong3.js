@@ -300,6 +300,21 @@ t('Soát 14.96 v2 gợi ý: G3 không nhảy quá tay — 32 ngày, ngoài 23°C
   const r = RP({ mode: 'tunnel', vals: { age: 32, sN: 1, mT: 27, mR: 65, oT: 23, oR: 70 } });
   const k = r.duKien; return !(k && k.lv && k.lv.phia === 'lanh' && IDX[k.lv.muc] >= 1);
 });
+/* ---- soát 14.96 vòng 3 ---- */
+t('Soát 14.96 v3-C1: trần UGA không bớt số quạt đang chạy — gà 10 ngày, ngoài 30°C, tunnel 5, 🟠 nóng → không bớt quạt', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 10, sN: 5, mT: 33.2, mR: 65, oT: 30, oR: 70 } }); return !(r.dbg.N.fam === 'tunnel' && r.dbg.N.n < 5); });
+t('Soát 14.96 v3-N1a: tuổi ±1 — ngoài 26°C, tunnel 1, đo 28°C: gà 22 ngày không ít quạt hơn gà 21 ngày', () => {
+  const f = age => RP({ mode: 'tunnel', vals: { age, sN: 1, mT: 28, mR: 65, oT: 26, oR: 65 } }).dbg; const a = f(21), b = f(22);
+  return !(a.N.fam === 'tunnel' && b.N.fam === 'tunnel' && b.N.n < a.N.n); });
+t('Soát 14.96 v3-N1b: tuổi ±1 — ngoài 26°C, tunnel 2, đo 30°C 🔴: gà 27 ngày không ít quạt hơn gà 26 ngày', () => {
+  const f = age => RP({ mode: 'tunnel', vals: { age, sN: 2, mT: 30, mR: 65, oT: 26, oR: 65 } }).dbg; const a = f(26), b = f(27);
+  return !(a.N.fam === 'tunnel' && b.N.fam === 'tunnel' && b.N.n < a.N.n); });
+t('Soát 14.96 v3-N1c: tuổi ±1 — ngoài 22°C, tunnel 1, đo 26°C 🟠: gà 21 ngày không ít gió hơn gà 20 ngày', () => {
+  const f = age => RP({ mode: 'tunnel', vals: { age, sN: 1, mT: 26, mR: 65, oT: 22, oR: 65 } }).dbg; const a = f(20), b = f(21);
+  return !(a.N.fam === b.N.fam && b.qN < a.qN * 0.99); });
+t('Soát 14.96 v3-N2: gà nóng, đầu giàn ước tính — gà 16 ngày, ngoài 27°C, tunnel 9, 👁 nóng → không bớt quạt làm dự kiến xấu hơn', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 16, sN: 9, mT: 30.9, mR: 65, oT: 27, oR: 60 } }), k = r.duKien;
+  return !(r.dbg.N.fam === 'tunnel' && r.dbg.N.n < 9 && k && k.lv && IDX[k.lv.muc] > IDX[r.dbg.muc]); });
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

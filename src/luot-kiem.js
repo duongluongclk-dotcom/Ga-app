@@ -451,11 +451,14 @@ LK.calc = calc;
 function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const R = { p, h, d, To, RHo, src, st, meas, quick: isQuick, notes: [], wxAt: src === 'open_meteo' && wx ? wx.at : null };
   let rec = C.recommend(h, d, To, RHo);
-  const sim = st ? C.simulate(h, d, To, RHo, st) : null;
+  /* cửa vách chạy dưới tần số tối thiểu: quạt không giữ được áp ném gió → điểm làm việc không tính tin được
+     (đường quạt ngoại suy có thể ra ~0) → không dự báo, không chẩn đoán theo trạng thái này; chỉ báo 🟠 và khuyến cáo theo mô hình + sàn */
+  R.duoiFmin = !!(st && st.mode !== 'tunnel' && st.so_quat > 0 && (st.hz || 50) < Math.min(50, Math.ceil(h.fmin - 1e-9)));
+  const sim = st && !R.duoiFmin ? C.simulate(h, d, To, RHo, st) : null;
   R.sim = sim;
-  /* --- chẩn đoán (chỉ khi có trạng thái) --- */
+  /* --- chẩn đoán (chỉ khi có trạng thái tính được) --- */
   let dg = null;
-  if (st) {
+  if (st && sim) {
     if (sim.t != null) {
       dg = C.diagnose({ che_do: sim.mode === 'tunnel' ? 'tunnel' : 'x', khi: sim.mode === 'tunnel' ? { giua: sim.t, rh_giua: sim.rh, dau_quat: sim.dau_quat } : { t: sim.t, rh: sim.rh },
         gio: sim.gio, gian: st.gian && !st.phun, ngoai: { t: To, rh: RHo }, suoi_kw: 0, Q: sim.Q },
@@ -622,12 +625,12 @@ function render() {
   const rhM = C.bird(d).RHm;
   /* cách chạy đang ghi: cửa vách dưới tần số tối thiểu → quạt không giữ được áp ném gió (lưu lượng tính ngoại suy đường quạt) */
   const zMin = Math.min(50, Math.ceil(R.h.fmin - 1e-9));
-  if (R.S && R.S.fam !== 'tunnel' && R.S.n > 0 && (R.S.hz || 50) < zMin) notes.push(`🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: không đủ áp ném gió, gió thực ít (≈ ${vn(planQ(R.S, R.h) / 1000, 0)} nghìn m³/h).`);
+  if (R.duoiFmin) notes.push(`🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: quạt không giữ được áp ném gió, gió vào yếu và rơi xuống gà sát vách — không dự báo được cho cách chạy này. Đưa quạt lên ≥ ${zMin} Hz theo bảng.`);
   if (d > 7 && mR > rhM + 10) notes.push(`🟠 Ẩm ${vn(mR, 0)}% > ${rhM + 10}% (mục tiêu ${rhM}% + 10).`); else if (d > 7 && mR > rhM + 5) notes.push(`👁 Ẩm ${vn(mR, 0)}% > ${rhM + 5}% (mục tiêu ${rhM}% + 5).`);
   if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 3000 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
   if (R.meas.khe != null) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); }
   const thietBi = ['quat_toi_thieu_qua_to', 'so_quat_nguyen_thieu_gio', 'so_quat_nguyen_thua_gio'];   // ghi chú về cách chạy của mô hình: chỉ hiện khi bảng "Nên chạy" là cách đó
-  const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat') && !(d > 7 && mR > 75))).map(k => NOTE[k]).filter(Boolean);
+  const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat') && !(d > 7 && mR > rhM + 5))).map(k => NOTE[k]).filter(Boolean);
   notes.push(...ghiChu);
   if (R.wxAt && Date.now() - R.wxAt > 3600e3) notes.push(`Số thời tiết lúc ${hhmm(R.wxAt)} (đã ${Math.round((Date.now() - R.wxAt) / 60000)} phút) — bấm lấy lại.`);
   if (R.p.fog && (blank(R.p.fog_cap) || blank(R.p.fog_lpm))) notes.push('Phun sương: chưa có thông số cấp béc / lưu lượng béc.');

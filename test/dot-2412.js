@@ -43,7 +43,7 @@ t('A4: lượt kiểm và lõi cùng lưu lượng tunnel cho cùng cách chạy
 });
 t('Chuyển tiếp chạm ½ số quạt (không phải cửa vách) mà vẫn nóng → vẫn cho gió qua giàn (gà 31 ngày, ngoài 24°C/45%, 200 cửa, biến tần)', () => {
   const o = C.recommend(C.house({ fans: { vfd: true }, fog: { co: true }, heater: { kw: 40 }, inlets: { n: 200 } }), 31, 24, 45);
-  return !(o.muc.muc === 'khan' || o.muc.muc === 'chu_y') || o.ghi_chu.includes('mo_them_gio_qua_gian');
+  return o.che_do === 'chuyen_tiep' && o.Q_qua_gian > 0 && o.ghi_chu.includes('nua_quat_them_gio_qua_gian') && o.muc.muc !== 'khan';
 });
 
 // --- Soát độc lập vòng 1 (24/12): đỏ trên 64a0d2d

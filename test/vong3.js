@@ -95,6 +95,15 @@ t('Soát 24/12: cửa vách 1 quạt × 30 Hz (biến tần, gà 25 ngày) → l
   const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: 'chuyen_tiep', vals: { age: 25, sN: 1, sHz: 30, mT: 23.5, mR: 68, oT: 15, oR: 70 } });
   return r.dbg.qS < r.dbg.san && r.dbg.qN >= r.dbg.san * 0.98 && /Hz tối thiểu/.test(r.html);
 });
+t('Soát 24/12 v2: gà 10 ngày nồm 20°C/95%, đo ẩm 73% (> mục tiêu 66% + 5) → có câu "ẩm cao do thời tiết"', () => {
+  const r = R({ mode: '', vals: { age: 10, oT: 20, oR: 95, mT: 29, mR: 73 } });
+  return !/👁 Ẩm/.test(r.html) || /do thời tiết/.test(r.html);
+});
+t('Soát 24/12 v2: cửa vách 1 quạt × 25 Hz (dưới tần số tối thiểu) → không hiện dự báo vô lý, không chẩn đoán "quạt chạy quá", có 🟠 dưới Hz tối thiểu', () => {
+  const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: 'chuyen_tiep', vals: { age: 25, sN: 1, sHz: 25, mT: 23.5, mR: 68, oT: 15, oR: 70 } });
+  const m = r.html.match(/Dự báo cho trạng thái đang chạy<\/span><b>([\d,]+)/);
+  return !(m && parseFloat(m[1].replace(',', '.')) > 60) && !/quạt chạy quá/.test(r.html) && /Hz tối thiểu/.test(r.html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

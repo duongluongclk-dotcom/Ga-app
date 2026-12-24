@@ -208,6 +208,21 @@ t('Soát UI v2 gợi ý: tin gửi có câu đo lại khi đổi; khi giữ khô
   const b = RP({ mode: 'chuyen_tiep', vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
   return /đo lại cùng chỗ/.test(a.share || '') && ((b.share || '').match(/Giữ cách đang chạy/g) || []).length === 1;
 });
+t('Soát UI v3-1: tunnel 4/9 quạt, gà 30 ngày, ngoài 24°C, 🟠 nóng → không nói "hết thiết bị / chạy tối đa"; 2 quạt gà 20 ngày cũng vậy', () => {
+  const re = /hết khả năng thiết bị|thiết bị đã chạy tối đa|Đang chạy tối đa thiết bị/;
+  const a = RP({ mode: 'tunnel', vals: { age: 30, sN: 4, mT: 27.1, mR: 70, oT: 24, oR: 70 } });
+  const b = RP({ mode: 'tunnel', vals: { age: 20, sN: 2, mT: 28, mR: 70, oT: 24, oR: 70 } });
+  return !re.test(a.html) && !re.test(a.share || '') && !re.test(b.html) && !re.test(b.share || '');
+});
+t('Soát UI v3-2: dự kiến sau chỉnh ≥ 🟠 và xấu hơn hiện tại (hoặc lật phía) → có cảnh báo "xấu hơn"', () => {
+  const cs = [RP({ mode: 'tunnel', vals: { age: 20, sN: 2, mT: 28, mR: 70, oT: 24, oR: 70 } }), RP({ mode: 'chuyen_tiep', vals: { age: 30, sN: 2, mT: 19.5, mR: 70, oT: 14, oR: 75 } })];
+  return cs.every(r => { const k = r.duKien; if (!k || k.khong) return true; const i = IDX[k.lv.muc], j = IDX[r.dbg.muc];
+    const xau = i >= 2 && (i > j || (k.lv.phia && r.dbg.phia && k.lv.phia !== r.dbg.phia)); return !xau || /xấu hơn/.test(r.html); });
+});
+t('Soát UI v3-3: tunnel 5 quạt, số đo lệch dự báo quá lớn (🔴 nóng 40 ngày) → thử quạt không báo "Trong mục tiêu"', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 40, sN: 5, mT: 31.7, mR: 70, oT: 26, oR: 60 } });
+  return (r.thu || []).every(x => !x.lv || x.lv.muc !== 'trong_muc_tieu') && !/<b>Trong mục tiêu<\/b>/.test(r.html.split('id="thuOut"')[1] || '');
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

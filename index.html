@@ -2337,7 +2337,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   return R;
 }
 
-const qlDanShown = R => !!R.S && (R.lv.cham_tran || R.maxed) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
+/* "hết thiết bị" chỉ khi trạng thái ghi đang chạy tối đa thật (cùng điều kiện atMax); R.maxed do luật 6 là giới hạn khí hậu (soát UI vòng 3) */
+const hetTB = R => !!R.S && R.S.fam === 'tunnel' && R.S.n >= R.h.fans.n && (R.S.hz || 50) >= 48 && (R.S.gian || R.S.phun || R.To < 28);
+const toiDa = R => !!R.S && (R.lv.cham_tran || (R.maxed && hetTB(R)));
+const qlDanShown = R => toiDa(R) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
 /* ---------- Kết quả 3 tầng (14.94) ---------- */
 /* Việc cần làm (lời của trại): khí và câu kiểm (lạnh / hết thiết bị) không bao giờ bị cắt; các dòng bảng phải đổi
    chiếm chỗ còn lại tới 3 việc, thừa thì gộp một dòng (soát 24/12 vòng 1 mục 1) */
@@ -2345,9 +2348,10 @@ function viec(R) {
   const lv = R.lv, N = R.N, d = R.d, m = R.meas, khi = [], kiem = [];
   if (m.co2 != null && m.co2 >= 2500) khi.push(m.co2 >= 3000 ? 'CO₂ ≥ 3.000: rút thời gian nghỉ / thêm quạt ngay (xem bảng).' : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
   if (m.nh3 != null && m.nh3 >= 10) khi.push(d <= 14 && m.co2 != null && m.co2 >= 3000 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
-  const changed = R.rows.filter(r => r.doi), maxedHot = !!R.S && lv.phia === 'nong' && (lv.cham_tran || R.maxed);
+  const changed = R.rows.filter(r => r.doi), maxedHot = lv.phia === 'nong' && toiDa(R), luat6 = lv.phia === 'nong' && !!R.S && R.maxed && !toiDa(R);
   if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
+  else if (luat6) kiem.push('Không còn bước chỉnh qua được ràng buộc (luật 6: gió ngoài mát làm gà đầu giàn lạnh) — đo nhiệt đầu giàn để chắc; đây là giới hạn khí hậu, không phải thiếu quạt.');
   const cho = Math.max(1, 3 - khi.length - kiem.length);
   const doi = changed.length <= cho ? changed.map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true }))
     : [...changed.slice(0, cho - 1).map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true })), { t: (cho > 1 ? 'Chỉnh thêm — ' : 'Chỉnh — ') + changed.slice(cho - 1).map(r => `${r.name}: ${r.nen}`).join('; ') + '.', doi: true }];
@@ -2363,7 +2367,7 @@ function ketLuan(R) {
   const dat = R.lv.muc === 'trong_muc_tieu', changed = R.rows.some(r => r.doi);
   if (!R.S) return R.quick ? 'Lượt nhanh — chưa ghi cách đang chạy; bảng là cách chạy theo mô hình.' : 'Chưa ghi cách đang chạy — bảng là cách chạy theo mô hình.';
   if (dat) return changed ? 'Nhiệt đạt nhưng cách chạy cần sửa (sàn khí / giàn / đầu giàn).' : R.khacMoHinh ? 'Giữ được — cách đang chạy khác mô hình nhưng gà đang đạt.' : 'Cách đang chạy đúng khuyến cáo.';
-  if (!changed) return R.lv.cham_tran || R.maxed ? 'Đang chạy tối đa thiết bị mà chưa đạt.' : 'Cách đang chạy giữ nguyên — theo dõi, đo lại.';
+  if (!changed) return toiDa(R) ? 'Đang chạy tối đa thiết bị mà chưa đạt.' : R.maxed ? 'Chưa đạt, không còn bước chỉnh qua được ràng buộc — theo dõi, đo lại.' : 'Cách đang chạy giữ nguyên — theo dõi, đo lại.';
   return 'Cách đang chạy cần chỉnh.';
 }
 /* Trạng thái lõi từ một cách chạy */
@@ -2413,6 +2417,7 @@ const hzThu = R => R.N.fam === 'tunnel' && R.N.hz ? R.N.hz : 50;
 function thuQuat(R, n) {
   const mat = !!(R.N.gian || R.N.phun), base = Object.assign({}, R.N, { fam: 'tunnel', n, hz: hzThu(R), T1: null, T2: null, suoi: false });
   const nn = R.S && R.S.fam === 'tunnel' ? neo(R) : null;
+  if (R.S && R.S.fam === 'tunnel' && !nn) return { khongGhep: true, ghep: false, tatMat: false, bad: [], lv: { muc: 'khong_dung', phia: null } };
   let P = base, x = duBao(R, P, nn), tatMat = false;
   if (mat && x && (x.rh > 85 || hardCheck(P, R.X).some(k => k.startsWith('gian_') || k === 'khong_co_phun'))) { P = Object.assign({}, base, { gian: false, phun: false }); x = duBao(R, P, nn); tatMat = true; }
   /* ràng buộc cứng của cách thử (sàn khí, đầu giàn ≥ mục tiêu −2°C, gà con) — vi phạm thì không báo mức (soát UI vòng 2) */
@@ -2422,13 +2427,14 @@ function thuQuat(R, n) {
 function thuQuatHtml(R, n) {
   const thieu = thieuDuBao(R);
   if (thieu.length) return `<div class="hint">Chưa thử được — chưa có thông số: ${esc(thieu.join(', '))}.</div>`;
+  if (thuQuat(R, n).khongGhep) return '<div class="note w">Đang chạy tunnel mà chưa ghép được số đo với mô hình (lệch dự báo quá lớn) — không thử được; kiểm lại trạng thái đang chạy, đo lại.</div>';
   const x = thuQuat(R, n), nMax = R.h.fans.n, y = thuQuat(R, nMax), cw = C.cobbWind(R.d), uw = C.ugaWind ? C.ugaWind(R.d) : null, hz = hzThu(R);
   if (x.cn == null) return '<div class="hint">Chưa đủ số để thử.</div>';
   let nb = nMax; for (let k = 1; k <= nMax; k++) { const z = thuQuat(R, k); if (z.cn - y.cn < 0.2) { nb = k; break; } }
   const matTxt = !(R.N.gian || R.N.phun) ? 'không làm mát' : x.tatMat ? 'làm mát TẮT (trái luật giàn hoặc ẩm sau giàn > 85%)' : (lamMatLienTuc(R.N) ? (R.N.phun ? 'phun sương liên tục' : 'giàn chạy liên tục') : (R.N.phun ? 'phun sương' : 'giàn') + ' tính như chạy liên tục — bảng chạy hẹn giờ / theo cấp nên thực tế nóng hơn');
-  return `<div class="thu"><div><small>Gió</small><b>${vn(x.v, 1)}</b> m/s</div><div><small>Cảm nhận đầu quạt</small><b>${vn(x.cn)}</b>°C</div><div><small>Mức</small><b>${x.bad.length ? 'Không dùng' : esc(lvChu(x.lv))}</b></div></div>${x.bad.length ? `<div class="note w">Không dùng được: ${esc(x.bad.map(k => BADTXT[k] || k).join('; '))}.</div>` : ''}
-   <div class="hint">${n} quạt × ${vn(hz, 0)} Hz · ${esc(matTxt)}. Mục tiêu ${vn(x.mt)}°C ở ẩm ${vn(x.rh, 0)}%${x.v > cw + 1e-9 ? ` · gió vượt mức Cobb ${vn(cw, 1)} m/s cho gà ${R.d} ngày (chỉ dùng khi cảm nhận vượt vùng trên)` : ''}${uw != null && x.v > uw + 1e-9 ? ` · vượt trần gió có ích UGA ${vn(uw, 1)} m/s` : ''}${nb < nMax ? ` · từ ${nb} quạt trở lên cảm nhận giảm thêm < 0,2°C` : ''}.</div>
-   <div class="hint">${x.ghep ? 'Đã ghép số đo (giữ độ lệch đo − dự báo của tunnel đang chạy; quy ước).' : 'Theo mô hình, chưa ghép số đo (đang không chạy tunnel hoặc chưa ghi trạng thái).'}</div>`;
+  return `<div class="thu"><div><small>Gió</small><b>${vn(x.v, 2)}</b> m/s</div><div><small>Cảm nhận đầu quạt</small><b>${vn(x.cn)}</b>°C</div><div><small>Mức</small><b>${x.bad.length ? 'Không dùng' : esc(lvChu(x.lv))}</b></div></div>${x.bad.length ? `<div class="note w">Không dùng được: ${esc(x.bad.map(k => BADTXT[k] || k).join('; '))}.</div>` : ''}
+   <div class="hint">${n} quạt × ${vn(hz, 0)} Hz · ${esc(matTxt)}. Mục tiêu ${vn(x.mt)}°C ở ẩm ${vn(x.rh, 0)}%${x.v > cw + 1e-9 ? ` · gió vượt mức Cobb ${vn(cw, 2)} m/s cho gà ${R.d} ngày (chỉ dùng khi cảm nhận vượt vùng trên)` : ''}${uw != null && x.v > uw + 1e-9 ? ` · vượt trần gió có ích UGA ${vn(uw, 1)} m/s` : ''}${nb < nMax ? ` · từ ${nb} quạt trở lên cảm nhận giảm thêm < 0,2°C` : ''}.</div>
+   <div class="hint">${x.ghep ? 'Đã ghép số đo (giữ độ lệch đo − dự báo của tunnel đang chạy; quy ước).' : (R.S ? 'Theo mô hình, chưa ghép số đo (đang chạy cửa vách, không so được vị trí đầu quạt).' : 'Theo mô hình, chưa ghép số đo (chưa ghi trạng thái).')}</div>`;
 }
 function render() {
   const R = lastRes, rec = R.rec, lv = R.lv, [lt, cls] = LV[lv.muc];
@@ -2443,9 +2449,10 @@ function render() {
   const dk = duKien(R);
   if (dk) h += dk.khong ? `<div class="du">Dự kiến sau chỉnh: chưa ước tính được (${esc(dk.khong)}).</div>`
     : `<div class="du">Dự kiến sau chỉnh: cảm nhận ~${vn(dk.cn)}°C · mục tiêu ${vn(dk.mt)}°C → <b>${esc(lvChu(dk.lv))}</b><br><span class="hint">Ước tính: giữ độ lệch đo − dự báo của cách đang chạy (quy ước); đo lại để chắc.</span></div>`;
-  if (dk && !dk.khong && lv.muc === 'trong_muc_tieu' && LV[dk.lv.muc][2] >= 2) h += `<div class="du">⚠ Sửa này để đạt ràng buộc (xem "Vì sao") nhưng dự kiến làm gà ${esc(lvChu(dk.lv))} — xấu hơn hiện tại: chỉnh rồi đo lại ngay; nếu ra ngoài mục tiêu thì quay về cách cũ và báo kỹ thuật.</div>`;
+  const iDk = dk && !dk.khong ? LV[dk.lv.muc][2] : -1, iNay = LV[lv.muc][2];
+  if (iDk >= 2 && (iDk > iNay || (dk.lv.phia && lv.phia && dk.lv.phia !== lv.phia))) h += `<div class="du">⚠ Dự kiến sau chỉnh gà ${esc(lvChu(dk.lv))} — xấu hơn hiện tại${lv.muc === 'trong_muc_tieu' ? ' (sửa này để đạt ràng buộc, xem "Vì sao")' : ''}: chỉnh rồi đo lại ngay; nếu xấu đi thì quay về cách cũ và báo kỹ thuật.</div>`;
   if (R.how && LV[lv.muc][2] >= 2 && !R.N.fromModel) h += `<div class="hint">${esc(R.how)}</div>`;
-  if (R.S && (lv.cham_tran || R.maxed) && lv.phia === 'nong') h += '<div class="du">Giới hạn: thiết bị đã chạy tối đa — còn nóng là do khí hậu / thiết bị / hạ tầng (xem "Lưu ý").</div>';
+  if (toiDa(R) && lv.phia === 'nong') h += '<div class="du">Giới hạn: thiết bị đã chạy tối đa — còn nóng là do khí hậu / thiết bị / hạ tầng.</div>';
   if (R.before) {
     const b = R.before, samePos = b.pos === R.pos;
     h += `<div class="du">Trước chỉnh: ${LV[b.lv.muc][0]} (${vn(b.lv.lech)}°C) → sau chỉnh: ${lt} (${vn(lv.lech)}°C)${samePos ? '' : ' — ⚠ hai lần tính ở vị trí khác nhau, đo cùng vị trí để so đúng'}</div>`;

@@ -114,7 +114,8 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - **Đổi lớn**: đổi tên hay kiểu trường, đổi ý nghĩa mã, bỏ mã. Phải ghi rõ trong VERSION và mục 7 dưới đây.
 - **Đổi nhỏ**: thêm trường tùy chọn, thêm mã mới.
 - Mỗi lần đổi đều chạy lại bảng vàng v4.3 (`test/fixtures/golden_v4_3.json`) và ca vàng chuỗi giờ (`test/fixtures/golden_cam_bien_v1.json`).
-- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh.
+- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.3 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
+  `node kiem-loi-chung.js <lõi.js> <golden_v4_3.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
 
 ## 7. Nhật ký đổi
 - **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.

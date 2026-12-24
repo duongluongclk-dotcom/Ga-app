@@ -257,23 +257,9 @@ t('Soát v3 gợi ý: noi_tiep._tt là bản sao (bên gọi sửa đối tượ
 
 // ---- Ca vàng chuỗi giờ: thời tiết thực Hà Nội (lứa đông + hè), chỉ thời tiết (ước tính), cửa sổ 60 phút, tuổi 3 / 20 / 35 ----
 const GOLD = path.join(__dirname, 'fixtures/golden_cam_bien_v1.json');
-function chayVang() {
-  const out = {};
-  for (const mua of ['dong', 'he']) {
-    const w = JSON.parse(fs.readFileSync(path.join(__dirname, `fixtures/thoi-tiet-ha-noi-${mua}-2026.json`), 'utf8'));
-    const t0 = Date.parse(w.start.replace('+07', ':00+07:00'));
-    const tt = w.t.slice(0, 48).map((T, i) => ({ t: t0 + i * 3600e3, T, RH: w.rh[i] }));
-    for (const d of [3, 20, 35]) {
-      let nt = {}; const ds = [];
-      for (let i = 0; i < 24; i++) { const o = C.danhGiaCamBien(H, d, [], { tu: t0 + i * 3600e3, toi: t0 + (i + 1) * 3600e3, thoi_tiet: tt, noi_tiep: nt }); nt = o.noi_tiep; ds.push(o); }
-      const s = C.tongHopNgay(ds);
-      out[`${mua}_${d}`] = { muc: ds.map(o => o.nhiet && o.nhiet.muc), bao: s.phat_hien_bao.map(p => [p.ma, p.muc, (p.tu_gio - t0) / 6e4, p.keo_dai_phut]),
-        trong: Math.round(s.phut.nhiet.trong_muc_tieu), suoi: Math.round(s.suoi_kwh_uoc * 10) / 10,
-        sha: crypto.createHash('sha1').update(JSON.stringify([ds.map(o => [o.nhiet, o.phut, o.phat_hien]), s])).digest('hex').slice(0, 12) };
-    }
-  }
-  return out;
-}
+// dùng chung đúng hàm của công cụ giao SmartPoultry (tools/kiem-loi-chung.js) — một nguồn
+const KL = require('../tools/kiem-loi-chung.js');
+const chayVang = () => KL.chayVangCamBien(C, { dong: JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/thoi-tiet-ha-noi-dong-2026.json'), 'utf8')), he: JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/thoi-tiet-ha-noi-he-2026.json'), 'utf8')) });
 t('Ca vàng chuỗi giờ (golden_cam_bien_v1): 2 mùa × 3 tuổi × 24 giờ giống mốc', () => {
   if (!fs.existsSync(GOLD)) return false;
   const g = JSON.parse(fs.readFileSync(GOLD, 'utf8')), o = chayVang();

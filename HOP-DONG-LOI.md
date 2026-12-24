@@ -18,7 +18,7 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 | `mau[].tt` | trạng thái thiết bị: `{ mode: 'toi_thieu'\|'chuyen_tiep'\|'tunnel', so_quat (số nguyên), hz?, T1?, T2?, suoi?, gian?, phun? }` | không |
 | `opt.tu`, `opt.toi` | khung [tu, toi) ms. Bắt buộc khi không có mẫu | không |
 | `opt.thoi_tiet[]` | `{ t, T, RH }` theo giờ (Open-Meteo), dự phòng khi không có cảm biến ngoài | không |
-| `opt.noi_tiep` | `noi_tiep` của cửa sổ liền trước, để đếm thời gian kéo dài qua cửa sổ | không |
+| `opt.noi_tiep` | `noi_tiep` của cửa sổ liền trước (đếm kéo dài + cảm biến đứng qua cửa sổ). Bên gọi chỉ lưu và truyền lại, không đọc hay sửa bên trong | không |
 | `opt.lech_cam_bien` | `{ T, RH }` = số cảm biến − số Kestrel đo cạnh cảm biến; số dùng = số cảm biến − lệch | không |
 | `opt.k` | hệ số gió tầm gà (mặc định 1) | không |
 | `opt.chu_ky_s` | chu kỳ gửi số (giây); mặc định lấy trung vị khoảng cách mẫu, không có thì 300 | không |
@@ -30,33 +30,42 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 - `ly_do[]`, `chat_luong[] {truong, ly_do, so_mau}`.
 - `khi {T, RH, co2, nh3}`: mỗi trường là `{tb, min, max}` hoặc null.
 - `ngoai {T, RH, nguon: 'cam_bien'|'thoi_tiet'}` hoặc null.
-- `nhiet {muc, phia, lech, lech_tb, co_so: 'cam_bien'|'mo_hinh'}` hoặc null.
+- `nhiet {muc, phia, lech, lech_tb, lech_min, lech_max, co_so: 'cam_bien'|'mo_hinh'}` hoặc null.
 - `phut`: số phút theo mức của nhiệt / co2 / nh3 / ẩm, cùng `co_so`, `uoc_tinh`, `thieu`.
 - `phat_hien[]`, `khuyen_cao {che_do, Q, Q_thuc, quat, gian, suoi_kw, muc, lech}` hoặc null.
 - `goi_y[]`, `noi_tiep`: lưu lại để truyền vào cửa sổ sau.
 
-**Phát hiện** `{ ma, muc, tu_gio, toi_gio, keo_dai_phut, so_do, nguong, bao, bao_luc, dang_dien_ra, uoc_tinh }`
-- Một chuỗi kéo dài khi mức còn ≥ 👁 và không mất số quá max(3 × chu kỳ, 15 phút).
+**Phát hiện** `{ ma, muc, muc_cuoi, tu_gio, toi_gio, keo_dai_phut, so_do, nguong, bao, bao_luc, bao_luc_khan, dang_dien_ra, uoc_tinh }`
+- Một chuỗi kéo dài khi mức còn ≥ 👁 và hai mẫu liền nhau cách không quá max(3 × chu kỳ, 15 phút).
+- `muc` là mức cao nhất trong chuỗi, `muc_cuoi` là mức ở mẫu cuối.
+- `uoc_tinh` của khí độc và ẩm luôn false (luôn là số đo).
 - `so_do` là đỉnh của chuỗi (nhiệt: độ lệch °C; khí: ppm; ẩm: %).
 - `nguong` là ngưỡng mà `so_do` đã vượt.
 - **Báo** (`bao: true`, `bao_luc` = giờ đủ điều kiện), quy ước 24/12:
   - 🟠 kéo dài liên tục 30 phút;
   - 🔴 kéo dài liên tục 10 phút;
   - CO₂ ≥ 3.500 hoặc NH₃ ≥ 20 thì báo ngay.
+- `bao_luc_khan` = giờ đủ điều kiện 🔴 (10 phút 🔴 hoặc báo ngay). Lên 🔴 sau khi đã báo 🟠 thì `bao_luc` giữ nguyên, `bao_luc_khan` có giờ mới: bên gọi gửi thêm tin 🔴.
 - 👁 không bao giờ báo. Việc đếm thời gian kéo dài chỉ làm trong lõi.
 - Chuỗi đã kết thúc khi mã không còn trong `noi_tiep` của cửa sổ sau.
 
 **Luật đánh giá nhiệt**
 - Nhiệt cảm nhận = nhiệt khí − hiệu ứng gió. Gió lấy theo `tt`: tunnel = lưu lượng / mặt cắt; tối thiểu và chuyển tiếp = 0.
-- Không có `tt`: chỉ kết luận được phía **lạnh** (khí < mục tiêu −1, mã `lanh_chua_tru_gio`; gió chỉ làm lạnh thêm). Phía nóng thì báo `thieu_trang_thai_quat`, không báo nóng.
+- Thiếu `tt` hoặc thiếu ẩm thì lõi tính **cận trên / cận dưới** độ lệch. Gió nằm trong 0 … gió tunnel tối đa (đủ quạt 50 Hz). Ẩm chưa biết thì mục tiêu nằm trong khoảng từ mức ẩm 100% đến mức ẩm 30%.
+  - Cận trên < −1: **lạnh ít nhất** ở mức đó (`lanh_chua_tru_gio`).
+  - Cận dưới > vùng trên: **nóng ít nhất** ở mức đó (`nong_chua_biet_gio`; ví dụ mất điện mùa hè).
+  - Cả hai cận nằm trong vùng: trong mục tiêu.
+  - Còn lại: chưa tính (`thieu_trang_thai_quat` / `thieu_am_trong`), không báo.
+- `tt` và ẩm giữ giá trị gần nhất trước đó, tối đa max(3 × chu kỳ, 15 phút).
 - `tt` sai (mode lạ, số quạt ngoài 0…số quạt chuồng, Hz ngoài 0–60) thì bỏ qua `tt` đó, ghi `trang_thai_sai`.
+- Không có nhiệt trong chuồng: dùng ước tính theo mô hình. Nếu mô hình cần sưởi mà hồ sơ chưa có kW máy sưởi thì không kết luận (`chua_co_thong_so_suoi`).
 
 ## 3. `tongHopNgay(ketQua[])` — tổng hợp từ các kết quả cửa sổ
 Trả về:
 - `so_cua_so`, `tu_gio`, `toi_gio`.
-- `phut`: cộng dồn, thêm `khong_co_cua_so` (khoảng trống giữa các cửa sổ).
-- `ty_le_trong_muc_tieu`: tính trên số phút đánh giá được.
-- `lech {min, max}`, `khi {T {min, max}, co2_max, nh3_max}`.
+- `phut`: cộng dồn, thêm `khong_co_cua_so` (khoảng trống giữa các cửa sổ). Cửa sổ trùng hoặc chồng lên cửa sổ trước thì bỏ, ghi `cua_so_chong` vào `ly_do`.
+- `ty_le_trong_muc_tieu {cam_bien, uoc_tinh}`: tính trên số phút đánh giá được, tách riêng số đo và ước tính.
+- `lech {min, max}` (cực trị các mẫu), `khi {T {min, max}, co2_max, nh3_max}`.
 - `suoi_kwh_uoc`: ước tính = kW khuyến cáo × giờ.
 - `goi_y_phut {ma: phút}`.
 - `phat_hien_bao[]`: các chuỗi đã báo, gộp theo mã + giờ bắt đầu; `dang_dien_ra` xét theo cửa sổ cuối.
@@ -67,11 +76,12 @@ Trả về:
 - **Thang khí** (chốt 22/11): CO₂ 👁 2.500 · 🟠 3.000 · 🔴 3.500 ppm; NH₃ 🟠 10 · 🔴 20 ppm.
 - **Thang ẩm** (gà > 7 ngày): 👁 > ẩm mục tiêu + 5 · 🟠 > ẩm mục tiêu + 10; ẩm mục tiêu tăng từ 60 lên 75% theo tuổi.
 - **Mã phát hiện** `ma`: `nhiet_lanh` · `nhiet_nong` · `co2` · `nh3` · `am_cao`.
-- **Lý do chưa đủ số / phải ước tính** `ly_do`: `khong_co_mau` · `thieu_khung_gio` · `thieu_so_trong` · `thieu_ngoai_troi` · `thieu_trang_thai_quat` · `trang_thai_sai` · `lanh_chua_tru_gio`.
+- **Lý do chưa đủ số / phải ước tính / tính theo cận** `ly_do`: `thieu_tuoi` · `khong_co_mau` · `thieu_khung_gio` · `thieu_so_trong` · `thieu_ngoai_troi` · `thieu_trang_thai_quat` · `thieu_am_trong` · `trang_thai_sai` · `lanh_chua_tru_gio` · `nong_chua_biet_gio` · `chua_co_thong_so_suoi`. Riêng `tongHopNgay` thêm `cua_so_chong`.
 - **Chất lượng số** (`chat_luong.ly_do`):
-  - `ngoai_dai`: ngoài dải T −10…55 °C · RH 1…100 % · CO₂ 300…10.000 · NH₃ 0…100 ppm.
-  - `so_cu`: mẫu hợp lệ cuối cùng cách cuối khung quá max(3 × chu kỳ, 15 phút).
-  - `dung_yen`: cả bản ghi của nhóm giống hệt ≥ 30 phút và ≥ 6 mẫu.
+  - `ngoai_dai` (bỏ mẫu): ngoài dải T −10…55 °C · RH 1…100 % · CO₂ 300…10.000 · NH₃ 0…100 ppm. Ẩm sau khi trừ lệch cảm biến được kẹp ≤ 100.
+  - `so_cu` (chỉ đánh dấu): mẫu hợp lệ cuối cùng cách cuối khung quá max(3 × chu kỳ, 15 phút). Số trước đó vẫn dùng cho đoạn của nó, phần đuôi tính `thieu`, chuỗi kết thúc.
+  - `dung_yen` (bỏ đúng đoạn đứng): đuôi bản ghi của nhóm (`trong` / `ngoai`) giống hệt ở mọi trường từ 30 phút trở lên, đếm nối qua cửa sổ.
+  - Trường `truong` của `dung_yen` là tên nhóm.
   - Ba dải trên là quy ước 24/12, sẽ chỉnh theo thông số YF500.
   - Trường `truong`: `trong.T|RH|co2|nh3`, `ngoai.T|RH`.
 - **Gợi ý** `goi_y` = `recommend().ghi_chu`:
@@ -99,5 +109,5 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh.
 
 ## 7. Nhật ký đổi
-- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay`. `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
+- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập vòng 1: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
 - Chưa làm (b2, chờ thông số YF500): đánh giá chi tiết theo chu kỳ hẹn giờ (T1/T2) và trạng thái quạt đọc từ cảm biến; trung bình nhiệt và đỉnh CO₂ theo từng chu kỳ.

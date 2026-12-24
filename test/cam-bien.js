@@ -76,11 +76,11 @@ t('Tụt mức giữa chừng → đếm 30 phút lại (🟠 20 phút, 👁 5 p
   const o = DG(20, chuoi(9, i => ({ trong: { co2: v(i) } })), { tu: T0, toi: T0 + 45 * M });
   const p = ph(o, 'co2'); return p.length === 1 && !p[0].bao && p[0].muc === 'can_chu_y';
 });
-t('Số ngoài dải → chat_luong ngoai_dai, không dùng; số cũ (mẫu cuối cách cuối khung > 15 phút) → so_cu, không dùng', () => {
+t('Số ngoài dải → chat_luong ngoai_dai, không dùng; số cũ (mẫu cuối cách cuối khung > 15 phút) → so_cu, vẫn dùng cho đoạn của nó, phần đuôi tính thiếu', () => {
   const a = DG(20, chuoi(6, i => ({ trong: { T: i === 2 ? 99 : 22 + nz(i), RH: 65 } })), { tu: T0, toi: T0 + 30 * M });
   const b = DG(20, chuoi(3, i => ({ trong: { T: 22 + nz(i), RH: 65 } })), { tu: T0, toi: T0 + 60 * M });
   return a.chat_luong.some(c => c.truong === 'trong.T' && c.ly_do === 'ngoai_dai' && c.so_mau === 1) && a.khi.T.max < 30
-    && b.chat_luong.some(c => c.truong === 'trong.T' && c.ly_do === 'so_cu') && !b.du_so;
+    && b.chat_luong.some(c => c.truong === 'trong.T' && c.ly_do === 'so_cu') && b.du_so && Math.round(b.phut.co_so) === 15 && Math.round(b.phut.thieu) === 45;
 });
 t('Cả bản ghi trong chuồng giống hệt ≥ 30 phút, ≥ 6 mẫu → dung_yen, không dùng; chỉ một trường đứng (ẩm 100% nồm) → vẫn dùng', () => {
   const a = DG(20, chuoi(8, () => ({ trong: { T: 22, RH: 65 } })), { tu: T0, toi: T0 + 40 * M });
@@ -131,6 +131,70 @@ t('tongHopNgay: tỉ lệ trong mục tiêu chỉ tính trên phút đánh giá 
 t('Lõi thuần: phần cảm biến không dùng giờ máy, số ngẫu nhiên, mạng, bộ nhớ, màn hình', () => {
   const src = fs.readFileSync(path.join(__dirname, '../climate-core.js'), 'utf8');
   return !/Date\.now|new Date|Math\.random|fetch\(|XMLHttpRequest|localStorage|document\.|window\./.test(src);
+});
+
+// ---- Soát độc lập vòng 1 (24/12): mỗi ca đỏ trên lõi 1df7c7c ----
+const W14 = [{ t: T0, T: 14, RH: 80 }, { t: T0 + 60 * M, T: 14, RH: 80 }];
+t('Soát K1: CO₂ 3.600 trong 20 phút đầu rồi cổng mất số (khung 60 phút) → vẫn báo ngay, chuỗi kết thúc (không "đang diễn ra")', () => {
+  const o = DG(20, chuoi(5, i => ({ trong: { co2: 3600 + i, T: 22 + nz(i), RH: 65 } })), { tu: T0, toi: T0 + 60 * M });
+  const p = ph(o, 'co2')[0]; return p && p.bao && p.bao_luc === T0 && !p.dang_dien_ra && o.khi.co2.max === 3604 && !o.noi_tiep.co2;
+});
+t('Soát K1b: gà 3 ngày khí 25°C (🔴 lạnh) 20 phút rồi mất số → báo lạnh theo số đo, không chuyển sang ước tính', () => {
+  const o = DG(3, chuoi(5, i => ({ trong: { T: 25 + nz(i), RH: 65 } })), { tu: T0, toi: T0 + 60 * M, thoi_tiet: W14 });
+  return ph(o, 'nhiet_lanh').some(p => p.bao) && !o.uoc_tinh && o.nhiet.co_so === 'cam_bien';
+});
+t('Soát K2: một mẫu T hỏng (99°C) giữa chuỗi 🔴 lạnh 12 phút (mẫu 1 phút) → chuỗi không đứt, báo lúc +10', () => {
+  const Tl = tMT(5) - 4, o = DG(5, chuoi(12, i => ({ trong: { T: i === 5 ? 99 : Tl + nz(i) / 10, RH: 65 } }), T0, 1), { tu: T0, toi: T0 + 12 * M, chu_ky_s: 60 });
+  const p = ph(o, 'nhiet_lanh'); return p.length === 1 && p[0].bao && p[0].bao_luc === T0 + 10 * M;
+});
+t('Soát K2b: bản ghi T/RH và CO₂ gửi riêng (lệch 30 s) → 🔴 lạnh 12 phút báo, 1 chuỗi, không thieu_so_trong', () => {
+  const Tl = tMT(5) - 4, m = [];
+  for (let i = 0; i < 12; i++) { m.push({ t: T0 + i * M, trong: { T: Tl + nz(i) / 10, RH: 65 } }); m.push({ t: T0 + i * M + 30e3, trong: { co2: 1500 + i } }); }
+  const o = DG(5, m, { tu: T0, toi: T0 + 12 * M }), p = ph(o, 'nhiet_lanh');
+  return p.length === 1 && p[0].bao && !o.ly_do.includes('thieu_so_trong');
+});
+t('Soát K3: gà 35 ngày khí 36°C, không trạng thái quạt → báo nóng (cận dưới: đã trừ gió tối đa vẫn vượt), mã nong_chua_biet_gio', () => {
+  const o = DG(35, chuoi(12, i => ({ trong: { T: 36 + nz(i), RH: 65 } })), { tu: T0, toi: T0 + 60 * M });
+  return ph(o, 'nhiet_nong').some(p => p.bao) && o.ly_do.includes('nong_chua_biet_gio');
+});
+t('Soát K4: cảm biến ẩm hỏng (RH 0), T 24°C gà 3 ngày → lạnh kết luận được (mục tiêu thấp nhất), không ước tính', () => {
+  const o = DG(3, chuoi(12, i => ({ trong: { T: 24 + nz(i), RH: 0 } })), { tu: T0, toi: T0 + 60 * M, thoi_tiet: W14 });
+  return !o.uoc_tinh && ph(o, 'nhiet_lanh').some(p => p.bao) && o.ly_do.includes('thieu_am_trong');
+});
+t('Soát K5: hai số CO₂ 3.100 cách nhau 28 phút (> 15 phút) → hai chuỗi, không báo', () => {
+  const o = DG(20, [{ t: T0, trong: { co2: 3100 } }, { t: T0 + 28 * M, trong: { co2: 3100 } }], { tu: T0, toi: T0 + 33 * M, chu_ky_s: 300 });
+  return ph(o, 'co2').length === 2 && !ph(o, 'co2').some(p => p.bao);
+});
+t('Soát K6: CO₂ 🟠 báo lúc +30, lên 3.700 lúc +40 → bao_luc_khan = +40, muc_cuoi khan', () => {
+  const o = DG(20, chuoi(12, i => ({ trong: { co2: i < 8 ? 3200 + i : 3700 } })), { tu: T0, toi: T0 + 60 * M });
+  const p = ph(o, 'co2')[0]; return p && p.bao_luc === T0 + 30 * M && p.bao_luc_khan === T0 + 40 * M && p.muc_cuoi === 'khan';
+});
+t('Soát K7: cửa sổ 2 mất T/RH (chuyển ước tính), CO₂ vẫn 3.200 → chuỗi CO₂ nối, báo lúc +30, uoc_tinh false', () => {
+  const a = DG(20, chuoi(4, i => ({ trong: { T: 22 + nz(i), RH: 65, co2: 3200 + i } })), { tu: T0, toi: T0 + 20 * M });
+  const b = DG(20, chuoi(4, i => ({ trong: { co2: 3200 + i } }), T0 + 20 * M), { tu: T0 + 20 * M, toi: T0 + 40 * M, noi_tiep: a.noi_tiep, thoi_tiet: W14 });
+  return ph(b, 'co2').some(p => p.bao && p.tu_gio === T0 && p.bao_luc === T0 + 30 * M && !p.uoc_tinh);
+});
+t('Soát gợi ý: không ghi vào mẫu đầu vào; lệch ẩm âm không đẩy 100% thành ngoài dải; tuổi sai → thieu_tuoi (không ném lỗi)', () => {
+  const m = chuoi(6, i => ({ trong: { T: 24 + nz(i), RH: 100 } })), keys = JSON.stringify(m);
+  const o = DG(20, m, { tu: T0, toi: T0 + 30 * M, lech_cam_bien: { RH: -3 } });
+  const x = C.danhGiaCamBien(H, undefined, m, { tu: T0, toi: T0 + 30 * M });
+  return JSON.stringify(m) === keys && o.khi.RH.max === 100 && !o.chat_luong.some(c => c.ly_do === 'ngoai_dai') && x.ly_do.includes('thieu_tuoi');
+});
+t('Soát gợi ý: cảm biến đứng nửa sau khung (≥ 30 phút) → bỏ đúng đoạn đứng, giữ nửa đầu; đứng nối qua 2 cửa sổ 20 phút → phát hiện ở cửa sổ 2', () => {
+  const m = chuoi(12, i => ({ trong: i < 5 ? { T: 22 + nz(i), RH: 66 + i } : { T: 23, RH: 70 } }));
+  const o = DG(20, m, { tu: T0, toi: T0 + 60 * M });
+  const a = DG(20, chuoi(4, () => ({ trong: { T: 23, RH: 70 } })), { tu: T0, toi: T0 + 20 * M });
+  const b = DG(20, chuoi(4, () => ({ trong: { T: 23, RH: 70 } }), T0 + 20 * M), { tu: T0 + 20 * M, toi: T0 + 40 * M, noi_tiep: a.noi_tiep });
+  return o.chat_luong.some(c => c.ly_do === 'dung_yen' && c.so_mau === 7) && o.khi.T.max < 23 && !a.chat_luong.some(c => c.ly_do === 'dung_yen') && b.chat_luong.some(c => c.ly_do === 'dung_yen');
+});
+t('Soát gợi ý: chỉ thời tiết, nhà chưa có kW sưởi mà mô hình cần sưởi → không kết luận "trong mục tiêu" (chua_co_thong_so_suoi)', () => {
+  const o = C.danhGiaCamBien(C.house({}), 3, [], { tu: T0, toi: T0 + 60 * M, thoi_tiet: [{ t: T0, T: 10, RH: 80 }, { t: T0 + 60 * M, T: 10, RH: 80 }] });
+  return o.nhiet === null && !o.du_so && o.ly_do.includes('chua_co_thong_so_suoi') && Math.round(o.phut.nhiet.chua_tinh) === 60;
+});
+t('Soát gợi ý: tongHopNgay bỏ cửa sổ trùng / chồng (cua_so_chong); tỉ lệ trong mục tiêu tách số đo và ước tính; lệch lấy cực trị', () => {
+  const a = DG(20, chuoi(12, i => ({ trong: { T: tMT(20) + (i < 6 ? 0 : -2.5), RH: 65 }, tt: { mode: 'toi_thieu', so_quat: 1 } })), { tu: T0, toi: T0 + 60 * M });
+  const s = C.tongHopNgay([a, a]);
+  return s.so_cua_so === 1 && s.ly_do.includes('cua_so_chong') && Math.round(s.phut.co_so) === 60 && s.ty_le_trong_muc_tieu.cam_bien === 0.5 && s.ty_le_trong_muc_tieu.uoc_tinh === null && s.lech.min < -2.4;
 });
 
 // ---- Ca vàng chuỗi giờ: thời tiết thực Hà Nội (lứa đông + hè), chỉ thời tiết (ước tính), cửa sổ 60 phút, tuổi 3 / 20 / 35 ----

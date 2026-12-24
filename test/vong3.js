@@ -104,6 +104,13 @@ t('Soát 24/12 v2: cửa vách 1 quạt × 25 Hz (dưới tần số tối thi�
   const m = r.html.match(/Dự báo cho trạng thái đang chạy<\/span><b>([\d,]+)/);
   return !(m && parseFloat(m[1].replace(',', '.')) > 60) && !/quạt chạy quá/.test(r.html) && /Hz tối thiểu/.test(r.html);
 });
+t('Soát 24/12 v3: cửa vách 3 × 35 Hz (dưới 41 Hz tối thiểu), số đo trong vùng / lạnh → bảng không giữ, không đề xuất Hz < 41; tin gửi có câu 🟠', () => {
+  const V = Object.assign({}, S2, { vfd: true });
+  const ok = N => N.fam === 'tunnel' || !(N.n > 0) || (N.hz || 50) >= 41;
+  const a = R({ prof: V, mode: 'chuyen_tiep', vals: { age: 25, sN: 3, sHz: 35, mT: 22.2, mR: 68, oT: 15, oR: 70 } });
+  const b = R({ prof: V, mode: 'chuyen_tiep', vals: { age: 25, sN: 3, sHz: 35, mT: 20, mR: 68, oT: 12, oR: 70 } });
+  return ok(a.dbg.N) && !a.dbg.N.keep && ok(b.dbg.N) && /Hz tối thiểu/.test(a.share || '') ;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

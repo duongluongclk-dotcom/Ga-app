@@ -2027,7 +2027,9 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const M = Object.assign(planFromRec(rec, !!p.vfd), { fromModel: true });
   const X = { h, d, To, RHo, meas, floorQ: rec.san.Q, side, rec, recFam: M.fam, S: st ? planFromState(st) : null };
   N = M;
-  if (S) {
+  /* soát 24/12 v3: cửa vách dưới Hz tối thiểu → không giữ / không chỉnh từ trạng thái đó (quạt không ném được gió), chạy theo bảng mô hình + sàn */
+  if (S && R.duoiFmin) how = `Quạt cửa vách đang dưới ${Math.min(50, Math.ceil(h.fmin - 1e-9))} Hz tối thiểu — chưa chẩn đoán được; chạy theo bảng (mô hình + sàn khí) rồi đo lại.`;
+  else if (S) {
     const inZone = lvT.muc === 'trong_muc_tieu' && gas.lv === 0;
     const qS = planQ(S, h), qM = planQ(M, h);
     const lechQuaLon = !!(dg && dg.goi_y.includes('kiem_lai_trang_thai_hoac_so_do'));
@@ -2118,6 +2120,7 @@ function render() {
   else {
     h += '<div class="card"><p class="step">Nguyên nhân nghi — gợi ý kiểm tra</p>';
     if (!R.S) h += '<div class="hint">Cần ghi trạng thái (bước 3) để chẩn đoán.</div>';
+    else if (R.duoiFmin) h += `<div class="note w">Quạt cửa vách dưới ${Math.min(50, Math.ceil(R.h.fmin - 1e-9))} Hz tối thiểu — chưa chẩn đoán được. Đưa quạt lên theo bảng rồi đo lại.</div>`;
     else if (R.dg) {
       const dg = R.dg;
       h += `<div class="kv"><span>Đo − dự báo</span><b>${dg.chenh.t != null ? vn(dg.chenh.t) + '°C · ' : ''}${vn(dg.chenh.rh, 0)}% ẩm</b></div>
@@ -2137,7 +2140,7 @@ function render() {
   const rhM = C.bird(d).RHm;
   /* cách chạy đang ghi: cửa vách dưới tần số tối thiểu → quạt không giữ được áp ném gió (lưu lượng tính ngoại suy đường quạt) */
   const zMin = Math.min(50, Math.ceil(R.h.fmin - 1e-9));
-  if (R.duoiFmin) notes.push(`🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: quạt không giữ được áp ném gió, gió vào yếu và rơi xuống gà sát vách — không dự báo được cho cách chạy này. Đưa quạt lên ≥ ${zMin} Hz theo bảng.`);
+  if (R.duoiFmin) { R.duoiFminNote = `🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: quạt không giữ được áp ném gió, gió vào yếu và rơi xuống gà sát vách — không dự báo được cho cách chạy này. Đưa quạt lên ≥ ${zMin} Hz theo bảng.`; notes.push(R.duoiFminNote); }
   if (d > 7 && mR > rhM + 10) notes.push(`🟠 Ẩm ${vn(mR, 0)}% > ${rhM + 10}% (mục tiêu ${rhM}% + 10).`); else if (d > 7 && mR > rhM + 5) notes.push(`👁 Ẩm ${vn(mR, 0)}% > ${rhM + 5}% (mục tiêu ${rhM}% + 5).`);
   if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 3000 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
   if (R.meas.khe != null) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); }
@@ -2174,6 +2177,7 @@ function shareText(R) {
     `${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}: lệch ${vn(lv.lech)}°C${lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''} — ${actionText(R)}`];
   if (R.S) { const ch = R.rows.filter(r => r.doi); lines.push(ch.length ? 'Đổi: ' + ch.map(r => `${r.name} ${r.dang} → ${r.nen}`).join('; ') : 'Giữ cách đang chạy.'); }
   else lines.push('Nên chạy: ' + R.rows.filter(r => r.nen !== '—' && r.nen !== 'Tắt').map(r => `${r.name} ${r.nen}`).join('; '));
+  if (R.duoiFminNote) lines.push(R.duoiFminNote);
   if (R.quick) lines.push('Lượt nhanh — chưa chẩn đoán.');
   else if (R.dg) lines.push(`Độ tin: mô hình ${R.dg.khop ? 'khớp' : 'chưa khớp'} số đo (số ngoài ${R.src === 'kestrel' ? 'Kestrel' : 'Open-Meteo'})` + (R.dg.goi_y.length ? ' · Gợi ý kiểm: ' + R.dg.goi_y.map(g => DIAG[g]).join(' ') : ''));
   R.gasNotes.forEach(n => lines.push(n));

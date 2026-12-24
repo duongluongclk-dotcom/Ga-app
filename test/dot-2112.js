@@ -64,7 +64,7 @@ t('Soát 1 Chặn 1: chạy liên tục — Q_thuc là gió của số quạt kh
   for (const [vfd, To, R] of [[false, 16, 50], [true, 15, 70]]) {
     const h = H(vfd), o = C.recommend(h, 42, To, R), q = o.quat; if (q.kieu !== 'lien_tuc') continue;
     const z = vfd ? q.bien_tan.hz : 50, n = vfd ? q.bien_tan.so_quat : q.khong_bien_tan.so_quat;
-    const Qd = n * h.fans.Qmin * z / 50 * (z < 50 ? 0.94 : 1);
+    const Qd = n * C.fanVach(h, z);   // lưu lượng theo đường quạt (A1, 24/12)
     if (Math.abs(o.Q_thuc - Qd) > 1) return false;
     if (Qd < o.Q * 0.9 && !o.ghi_chu.includes('so_quat_nguyen_thieu_gio')) return false;
   }
@@ -84,7 +84,7 @@ t('Soát 1 Nên sửa 1: gà 14 ngày, ẩm ngoài 90%, ngoài 12,5 → 13°C (b
   return true;
 });
 t('Soát 1 gợi ý: hẹn giờ không ra 41 s do sai số dấu phẩy động (Q đúng bằng 40 s × lưu lượng ÷ chu kỳ)', () => {
-  for (const vfd of [false, true]) { const h = H(vfd), z = vfd ? Math.round(h.fmin) : 50, qf = h.fans.Qmin * z / 50 * (z < 50 ? 0.94 : 1);
+  for (const vfd of [false, true]) { const h = H(vfd), z = vfd ? Math.min(50, Math.ceil(h.fmin - 1e-9)) : 50, qf = C.fanVach(h, z);
     for (const c of [300, 420, 600]) { const t = C.henGio(h, qf * 40 / c); if (!t || t.T1 !== 40) return false; } }
   return true;
 });

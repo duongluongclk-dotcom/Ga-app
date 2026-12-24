@@ -64,8 +64,8 @@ lock.forEach((a, i) => {
 ok(diff.length === 0, `${cells - diff.length}/${cells} ô khối cũ giống bản khoá`, diff.slice(0, 8).join(', '));
 
 // 4. Bảng kịch bản vàng v4
-console.log('4. Bảng kịch bản vàng v4.2 (24 ca)');
-const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_2.json'), 'utf8'));
+console.log('4. Bảng kịch bản vàng v4.3 (24 ca)');
+const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_3.json'), 'utf8'));
 gold.forEach((g, i) => {
   const c = g.case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
   const errs = [];
@@ -103,15 +103,20 @@ const LUAT4_AM = [30, 66, 221, 205];
 // Soát vòng 2 (21/12): tunnel tối thiểu có biến tần = 1 quạt × 30 Hz × 0,94 (cùng cách tính lượt kiểm) → Q 22.800 → 21.432; gió thấp hơn chút nên lệch khác Python ≤ 0,15–0,2.
 // Ca 199: hẹn giờ bật làm tròn tới giây ở 41 Hz → gió thực hơn nhu cầu ~1% → lệch khác Python 0,17.
 const VMIN_094 = [0, 34, 92, 114, 140, 172, 193, 306, 199];
+// Từ lõi 2026-12-24.1 (A1–A4, 14.85: đường đặc tính quạt, sàn CO₂ CIGR ≤ 3.000, áp tunnel theo số quạt) mô hình Python 22/11 không còn
+// cùng công thức về lưu lượng/sàn → chỉ còn đối chiếu CHẾ ĐỘ (bắt lỗi chọn nhánh); Q và lệch chỉ thống kê để tham khảo, không tính đạt/hỏng.
+// Thêm 2 ca chế độ khác có chủ đích: 85 (31 ngày 24°C/45%: tunnel đầu quạt +2,6 🔴 → chuyển tiếp + gió qua giàn +1,9 👁, mát hơn),
+// 199 (11 ngày 17,8°C/40%: sàn thấp hơn theo A2 → chuồng ấm quá vùng trên ở sàn → chuyển tiếp).
+const MODE_A = [85, 199];
 let st = { mode: 0, lech: 0, Q: 0 }, khac = [];
 ref.forEach((r, i) => {
   const o = C.recommend(h, r.d, r.T, r.R);
   const mode = o.che_do.startsWith('tunnel') ? 'tunnel' : (o.che_do === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
-  if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i)) st.mode++; return; }
+  if (mode !== r.mode) { khac.push(i); if (!LECH_CO_CHU_DICH.includes(i) && !MODE_A.includes(i)) st.mode++; return; }
   if (LUAT4_AM.includes(i) || VMIN_094.includes(i)) return; if (Math.abs(o.lech - r.lech) > 0.15) st.lech++; if (!Q_LUAT4.includes(i) && Math.abs(o.Q - r.Q) / Math.max(r.Q, 1) > 0.03) st.Q++;
 });
-ok(st.mode + st.lech + st.Q === 0 && khac.join() === LECH_CO_CHU_DICH.join(),
-  `${ref.length} ca: lệch chế độ ngoài danh sách ${st.mode} · lệch nhiệt > 0,15 ${st.lech} · lệch Q > 3% ${st.Q} · lệch có chủ đích [${khac}]`);
+ok(st.mode === 0 && khac.join() === LECH_CO_CHU_DICH.concat(MODE_A).sort((a, b) => a - b).join(),
+  `${ref.length} ca: chế độ khác ngoài danh sách ${st.mode} · chế độ khác có chủ đích [${khac}] · (tham khảo: lệch nhiệt > 0,15 ${st.lech} ca, Q > 3% ${st.Q} ca)`);
 
 // 6. Ca lỗi đã biết (reviewer 22/11) — mỗi ca đỏ trên mã cũ, xanh sau khi sửa
 console.log('6. Lõi: ca lỗi đã biết');
@@ -146,6 +151,8 @@ console.log('9. Lượt kiểm: ca reviewer vòng 3');
 require('./vong3.js').runAll(ok);
 console.log('10. Lõi: đợt 21/12 (lỗi 1, lỗi 4, luật 8 sửa)');
 require('./dot-2112.js').runAll(ok);
+console.log('11. Lõi: đợt 24/12 (A1–A4 hồ sơ 14.85)');
+require('./dot-2412.js').runAll(ok);
 
 console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
 process.exit(fail ? 1 : 0);

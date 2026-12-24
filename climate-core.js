@@ -4,7 +4,7 @@
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-21.1';
+const VERSION = '2026-12-24.1';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -45,6 +45,22 @@ function target(d,rh){ return rh<=70 ? cobbT(d,rh) : cobbT(d,70)-1.2*(rh-70)/10;
 function rT(T){ if(T>=37.8) return 0; const f=t=>t<=31?1-(t-24)/14:0.5-0.0735*(t-31); return clamp(f(Math.max(T,24))/f(29.4),0,1); }
 function windCurve(c,v){ const e=v<=1?c*v:c*Math.pow(v,0.681); return Math.min(e,6); }   // 14.10, trần 6°C
 function feel(T,v,d,k=1){ return T-windCurve(bird(d).c,k*v)*rT(T); }
+// Đường đặc tính quạt (hồ sơ 11.12): Multifan 130 cm 3 pha 50 Hz V4D13A0M11036 — 46.700 / 40.700 / 35.000 m³/h @ 0 / 30 / 50 Pa,
+// khớp bậc 2 Q = 46.700 − 149·P − 1,7·P². Quạt của chuồng = đường này co giãn qua 1 điểm người dùng nhập (A1, 14.85).
+const fShape=P=>{ P=clamp(P,0,60); return 46700-149*P-1.7*P*P; };
+// Cửa vách giữ áp ném gió (Pthrow) bằng độ mở cửa → lưu lượng 1 quạt ở tần số hz tính theo luật quạt KÈM ÁP:
+// Q(n) = n · Q₅₀Hz(P/n²) × 0,94 khi n < 1 (hồ sơ 11.12–11.13; khớp catalog 80%: 27.000 m³/h @30 Pa). Qmin người dùng nhập = lưu lượng ở 30 Pa.
+function fanVach(h,hz){ const n=clamp(hz/50,0.2,1); return n*h.fans.Qmin*fShape(h.Pthrow/(n*n))/fShape(30)*(n<1?0.94:1); }
+// Tunnel: áp chuồng (giàn + thân chuồng) ~ tỉ lệ bình phương tổng lưu lượng (UGA 11.9; dạng P = K·Q² — quy ước), chốt ở điểm đủ quạt:
+// Qtun người dùng nhập = lưu lượng 1 quạt khi chạy đủ số quạt, ở áp PTUN0 = 35 Pa (Combi VN 38.000 m³/h ≈ Multifan @~35 Pa, 11.12 — quy ước).
+// Chạy ít quạt → áp thấp → mỗi quạt ra nhiều gió hơn (A4, 14.85). Trả TỔNG lưu lượng của N quạt ở hz.
+const PTUN0=35;
+function tunQ(h,N,hz){ if(!(N>0)) return 0; const n=clamp((hz||50)/50,0.2,1), k=n<1?0.94:1, NF=h.fans.n, Qd=h.fans.Qtun, K=PTUN0/Math.pow(NF*Qd,2);
+  const q1=P=>N*n*Qd*fShape(P/(n*n))/fShape(PTUN0)*k;            // tổng lưu lượng N quạt nếu áp là P
+  let lo=0, hi=q1(0); for(let i=0;i<50;i++){ const Q=(lo+hi)/2; if(q1(K*Q*Q)>=Q) lo=Q; else hi=Q; } return lo; }
+// Tần số (Hz) để N quạt cấp đúng Q; trả số thực, người gọi làm tròn / kẹp tần số tối thiểu.
+function hzFor(h,Q,N,vach){ const f=z=>vach?N*fanVach(h,z):tunQ(h,N,z); let lo=10, hi=50; if(f(50)<=Q) return 50;
+  for(let i=0;i<40;i++){ const z=(lo+hi)/2; if(f(z)>=Q) hi=z; else lo=z; } return hi; }
 function fsCIGR(T){ return interp([[15.6,0.72],[21.1,0.63],[26.7,0.47]],T); }
 const qsBird=(m,T)=>10.62*Math.pow(m,0.75)*fsCIGR(T);                                 // W/con nhiệt hiện (CIGR 2002)
 const upperBand=d=>d<10?2.8:1.0;                                                         // luật 1
@@ -78,7 +94,8 @@ function house(p){ p=p||{}; const miss=[];
   h.A=h.W*h.H; h.floor=h.W*h.L; h.Aenv=2*(h.W+h.L)*h.H+h.W*h.L; h.leak=h.tight*1e-4*h.floor;
   h.Pthrow=Math.min(0.5*1.2*Math.pow((h.W/2)/0.95,2),37);               // luật 11 (14.10)
   h.fmin=50*Math.sqrt(h.Pthrow/50);                                        // luật 9
-  h.vmax=h.fans.n*h.fans.Qtun/(h.A*3600);
+  h.qv=fanVach(h,50);                                                      // 1 quạt cửa vách 50 Hz ở áp ném gió
+  h.vmax=tunQ(h,h.fans.n,50)/(h.A*3600);
   // Cửa vách: thiết kế De Heus (khối gà xuất × 4 m³/h/kg ÷ công suất 1 cửa) và sức chứa thực
   h.inletDesignQ=h.N*h.inlets.swSlaughter*4; h.inletDesignN=Math.ceil(h.inletDesignQ/(INLET_TYPES[h.inlets.type]||3000));
   // 1 cửa theo chuẩn thiết bị (anh chốt 20/12): lưu lượng 1 cửa mở hết = công suất loại cửa (Combi De Heus "in practice"),
@@ -92,11 +109,13 @@ function house(p){ p=p||{}; const miss=[];
 function recommend(hp,d,To,RHo,opt){
   opt=opt||{}; const h=hp.A?hp:house(hp); const b=bird(d), UP=upperBand(d), NB=h.N, m=b.m, F=b.F;
   const H=(F*1.8-0.3*F+1+0.12*F)/24, Tt60=cobbT(d,60), Qb=NB*qsBird(m,Tt60)+(opt.extraW||0), ahO=AH(To,RHo);
-  const ross=interp(ROSS_MV,m)/m, vc=(3*2800*F/1e6/b.W*1000)*(100-(15-To))/100, base=Math.max(vc,ross);
+  // A2 (anh chốt 24/12, 14.85): sàn CO₂ = lưu lượng giữ CO₂ ≤ 3.000 ppm (Cobb: tối đa 3.000 bất kỳ lúc nào), CO₂ gà thải theo CIGR
+  // (0,185 m³/kWh tổng nhiệt — cùng công thức số CO₂ hiển thị), ngoài trời 420 ppm. Bỏ công thức Feed Academy và hệ số nhiệt ngoài.
+  const co2kg=10.62*Math.pow(m,0.75)/1000*0.185/(3000-420)*1e6/m, ross=interp(ROSS_MV,m)/m, base=Math.max(co2kg,ross);
   const K=AH(Tt60,b.RHm)-ahO, vh=K>0?H/K/b.W*1000:null;
-  const QF=h.fans.Qmin, QT=h.fans.Qtun, NF=h.fans.n;
+  const QF=h.qv, NF=h.fans.n;
   let Qmin=Math.max(base, vh?Math.min(vh,2*base):0)*NB*m;
-  const out={ tuoi:d, ngoai:{t:To,rh:RHo}, san:{ m3kgh:base, am:vh, Q:Qmin }, ghi_chu:[], thieu_thong_so:h.missing.slice() };
+  const out={ tuoi:d, ngoai:{t:To,rh:RHo}, san:{ m3kgh:base, co2:co2kg, ross, am:vh, Q:Qmin }, ghi_chu:[], thieu_thong_so:h.missing.slice() };
   const mixed=(Q,heat=0)=>{ const Ti=To+(Qb+heat)/(CP*Q+h.U*h.Aenv); return [Ti, Math.min(100,RHof(Ti,ahO+H*NB/Q))]; };
   // gió thực cấp được (lỗi 1, 14.82): hẹn giờ có thời gian bật tối thiểu nên có thể nhiều hơn nhu cầu
   const QE=Q=>{ const t=henGio(h,Q); return t?Math.max(Q,t.Q):Q; };
@@ -107,7 +126,7 @@ function recommend(hp,d,To,RHo,opt){
     // Chỉ khi "lạnh": chuồng không sưởi ở sàn thấp hơn Ts (cần sưởi). Ẩm xét ở Ts (sưởi giữ nhiệt) → càng nhiều gió càng khô (đơn điệu).
     // Chuyển tiếp liên tục (quy ước): lạnh dưới Ts 0…1°C thì ẩm đích đi từ 100% về RHm → gió thải ẩm tăng dần, không bật/tắt theo ngưỡng.
     // (dùng gió thực "trơn": sàn hẹn giờ 40 s/10 phút nhưng bỏ phần làm tròn giây — làm tròn làm quyết định nhảy qua lại)
-    const zT=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, QS=Q=>Math.max(Q, QF*zT/50*(zT<50?0.94:1)*ON_MIN/CY_MAX);
+    const zT=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, QS=Q=>Math.max(Q, fanVach(h,zT)*ON_MIN/CY_MAX);
     let dry=false; const Qsan=Qmin, Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO, Qcap=Math.max(Qsan,2*base*NB*m);
     const lanh=Ts-mixed(QS(Qsan))[0], RHd=b.RHm+(100-b.RHm)*(1-Math.min(1,Math.max(0,lanh)));
     const rhAt=Q=>Math.min(100,RHof(Ts,ahO+H*NB/QS(Q)));
@@ -133,9 +152,9 @@ function recommend(hp,d,To,RHo,opt){
     Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin, Q_thuc:Qt,
       quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qmin/QF } : fc,
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
-      lech, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qt), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/(tg?Qt:Qmin)*1e6 });
+      lech, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Qt), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/(tg?Qt:Qmin)*1e6 });
     if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
-    if(R0>75 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');
+    if(R0>b.RHm+5 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');          // A3: mốc theo ẩm mục tiêu của tuổi (+5%)
     out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
   }
   // ---- chuyển tiếp qua cửa vách (≤ 50% quạt; giới hạn sức chứa cửa; thêm gió qua giàn khi hết cửa — 14.75)
@@ -145,11 +164,14 @@ function recommend(hp,d,To,RHo,opt){
       const Q=Qmin*Math.pow(Math.max(Qcap,Qmin)/Qmin,i/60); const [Ti,Ri]=mixed(Q); const gp=feel(Ti,0,d)-target(d,Ri);
       if(gp<=UP || (force&&i===60)){
         let Qp=0, T=Ti, R=Ri, g=gp;
-        if(gp>UP && h.inletCapQ<0.5*NF*QF){                         // cửa vách hết sức chứa → gió qua giàn (bơm tắt) tới khi đầu giàn chạm MT−2
+        // chuyển tiếp chạm trần (cửa vách hết sức chứa hoặc đã ½ số quạt) mà vẫn nóng → gió qua giàn (bơm tắt) tới khi đầu giàn chạm MT−2.
+        // (trước 24/12 chỉ xét khi cửa vách là nút thắt → đổi lưu lượng quạt chút ít làm khuyến cáo nhảy giữa có/không gió qua giàn)
+        const doorCap=h.inletCapQ<0.5*NF*QF;
+        if(gp>UP){
           for(let k=1;k<=120;k++){ const Qt=Qcap+k*0.05*QF; if(Qt>NF*QF) break; const vp=(Qt-Qcap)/(h.A*3600);
             if(feel(To,vp,d)-target(d,RHo)<-2) break; const [Tk,Rk]=mixed(Qt); Qp=Qt-Qcap; T=Tk; R=Rk; g=feel(Tk,0,d)-target(d,Rk); if(g<=UP) break; }
-          notes.push(Qp>0?'mo_them_gio_qua_gian':'thieu_cua_vach');
-          if(g>UP) notes.push('thieu_cua_vach_so_thiet_ke');
+          if(Qp>0) notes.push('mo_them_gio_qua_gian'); else if(doorCap) notes.push('thieu_cua_vach');
+          if(g>UP && doorCap) notes.push('thieu_cua_vach_so_thiet_ke');
         }
         const Qv=Q+Qp, tg=henGio(h,Qv);                               // hẹn giờ theo luật 8 sửa (14.84)
         if(tg && tg.Q>Qv*1.001){ [T,R]=mixed(tg.Q); g=feel(T,0,d)-target(d,R); }  // bật tối thiểu cấp nhiều gió hơn nhu cầu → tính theo gió thực
@@ -157,9 +179,9 @@ function recommend(hp,d,To,RHo,opt){
         if(fc){ if(Qd<Qv*0.9) notes.push('so_quat_nguyen_thieu_gio'); else if(Qd>Qv*1.1) notes.push('so_quat_nguyen_thua_gio'); }
         const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:Qd, Q_qua_gian:Qp,
           quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fc,
-          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?QF*tg.hz/50*(tg.hz<50?0.94:1):Qd),
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Qd),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
-        if(R>75 && d>7) notes.push('am_cao_do_thoi_tiet');
+        if(R>b.RHm+5 && d>7) notes.push('am_cao_do_thoi_tiet');
         return r;
       }
     }
@@ -172,7 +194,7 @@ function recommend(hp,d,To,RHo,opt){
     if(phi>0){ Tp=To-phi*(FOG?1:eta15(Q/3600/h.pad.area))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
     const Rp=Math.min(100,RHof(Tp,ahp)), Tf=Tp+Qb/(CP*Q), Rf=Math.min(100,RHof(Tf,ahp+H*NB/Q)), Ti=Tp+0.5*Qb/(CP*Q), Ri=Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q));
     return { v, phi, Tp, Tf, Ti, Ri, Rf, gin:feel(Tp,v,d)-target(d,Rp), gfan:feel(Tf,v,d)-target(d,Rf), gap:feel(Ti,v,d)-target(d,Ri) }; };
-  const VMIN=(h.fans.vfd?0.6*0.94:1)*QT/(h.A*3600);                       // 1 quạt × 30 Hz (có biến tần) hoặc 1 quạt chạy hết
+  const VMIN=tunQ(h,1,h.fans.vfd?30:50)/(h.A*3600);                       // 1 quạt × 30 Hz (có biến tần) hoặc 1 quạt chạy hết, áp tunnel theo số quạt (A4)
   const cap=Math.min(d>=29?h.vmax:Math.min(ugaWind(d),vsat(d)),h.vmax), vn=Math.max(Math.min(cobbWind(d),cap),VMIN);
   const key=x=>[Math.max(x.gfan,UP),x.v]; const better=(x,y)=>!y||key(x)[0]<key(y)[0]||(key(x)[0]===key(y)[0]&&key(x)[1]<key(y)[1]);
   const pmin=v=>{ const vpad=v*h.A/h.pad.area; const [tp,td]=drying(vpad,pot); return phiAvg(1,td,tp,td); };
@@ -207,7 +229,7 @@ function recommend(hp,d,To,RHo,opt){
   Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), Q_thuc:fansQ(h,fansCont(h,Q,false),false), gio:v, gian, suoi_kw:0,
     khi:{ dau_gian:best.Tp, giua:best.Ti, rh_giua:best.Ri, dau_quat:best.Tf, rh_dau_quat:best.Rf },
     dau_cuoi:{ dau:best.gin, cuoi:best.gfan }, muc_tieu:target(d,best.Ri), cam_nhan:feel(best.Ti,v,d), lech:best.gap, lech_dau_quat:best.gfan, vi_tri:'dau_quat', cua:null, cham_tran:cham });
-  if(best.Ri>75&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':'am_cao_do_thoi_tiet');
+  if(best.Ri>b.RHm+5&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':'am_cao_do_thoi_tiet');
   if(d<=7) out.ghi_chu.push('ga_con_chay_tunnel_quay_um');
   noteFans(out,Q,out.Q_thuc);
   if(cham && d>=14) out.ghi_chu.push('quan_ly_dan_khi_nong');
@@ -226,21 +248,22 @@ const phiEnd=(toff,tp,td)=>toff<=tp?1:Math.max(0,1-(toff-tp)/(td-tp));
 // Có biến tần: quạt hẹn giờ chạy ở f_min cửa vách (luật 9), lưu lượng theo Hz như lượt kiểm (× 0,94 dưới 50 Hz).
 // Trả { T1, T2, hz, Q (gió thực trung bình), du } hoặc null khi nhu cầu ≥ 1 quạt (chạy liên tục).
 const ON_MIN=40, CY_MIN=300, CY_MAX=600;
-function henGio(h,Q){ const hz=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, qf=h.fans.Qmin*hz/50*(hz<50?0.94:1), fr=Q/qf;
+function henGio(h,Q){ const hz=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, qf=fanVach(h,hz), fr=Q/qf;
   if(!(fr<1)) return null;
   let c=Math.min(CY_MAX,Math.max(CY_MIN,ON_MIN/Math.max(fr,1e-9)));
   let T1=Math.ceil(Math.max(ON_MIN,fr*c)-1e-9), T2=Math.floor((c-T1)/5)*5;
   if(T1+T2<CY_MIN) T2=CY_MIN-T1;                                            // kẹp 5 phút: bật giữ tới giây (làm tròn nghỉ 5 s sẽ làm gió nhảy ~10%)
   if(T2<ON_MIN) return null;                                               // nghỉ < 40 s → coi như chạy liên tục
   const Qe=qf*T1/(T1+T2); return { T1, T2, hz, Q:Qe, thua:Qe>Q*1.05 }; }
-function fansCont(h,Q,vach){ const nf=Q/(vach?h.fans.Qmin:h.fans.Qtun), fmin=vach?Math.min(50,Math.ceil(h.fmin-1e-9)):30, NF=h.fans.n;
-  let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); while(N>1&&50*nf/N<fmin) N--;
-  let hz=50*nf/N; if(hz<50) hz/=0.94;                                  // dưới 50 Hz lưu lượng × 0,94 (cùng cách tính với lượt kiểm)
-  return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hz,fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
+function fansCont(h,Q,vach){ const fmin=vach?Math.min(50,Math.ceil(h.fmin-1e-9)):30, NF=h.fans.n;
+  // số quạt tương đương (liên tục) chạy 50 Hz cấp đúng Q — tunnel tính áp theo số quạt (A4), cửa vách theo áp ném gió (A1)
+  let nf; if(vach) nf=Q/h.qv; else { let lo=0, hi=NF; if(tunQ(h,NF,50)<Q) nf=Q/(tunQ(h,NF,50)/NF); else { for(let i=0;i<40;i++){ const x=(lo+hi)/2; if(tunQ(h,x,50)>=Q) hi=x; else lo=x; } nf=hi; } }
+  let N=Math.min(NF,Math.max(1,Math.ceil(nf-1e-9))); const hzN=k=>hzFor(h,Q,k,vach); while(N>1&&hzN(N)<fmin) N--;
+  return { kieu:'lien_tuc', nhu_cau:nf, bien_tan:{ so_quat:N, hz:Math.round(Math.min(50,Math.max(hzN(N),fmin))) }, khong_bien_tan:{ so_quat:Math.min(NF,Math.max(1,Math.round(nf))) } }; }
 // Lưu lượng thực mà cách chạy liên tục khuyến cáo cấp (theo chuồng có/không biến tần). Chênh với nhu cầu > 10% là do làm tròn số quạt
 // / kẹp Hz tối thiểu (lỗi 2–3 ở hồ sơ 14.82, chờ anh chọn cách xử lý) → ghi chú để không báo "đạt" mà người dùng không biết.
-function fansQ(h,fc,vach){ const qf=vach?h.fans.Qmin:h.fans.Qtun;
-  if(h.fans.vfd){ const z=fc.bien_tan.hz; return fc.bien_tan.so_quat*qf*z/50*(z<50?0.94:1); } return fc.khong_bien_tan.so_quat*qf; }
+function fansQ(h,fc,vach){ const N=h.fans.vfd?fc.bien_tan.so_quat:fc.khong_bien_tan.so_quat, z=h.fans.vfd?fc.bien_tan.hz:50;
+  return vach?N*fanVach(h,z):tunQ(h,N,z); }
 function noteFans(out,Q,Qd){ if(Qd<Q*0.9) out.ghi_chu.push('so_quat_nguyen_thieu_gio'); else if(Qd>Q*1.1) out.ghi_chu.push('so_quat_nguyen_thua_gio'); }
 function inlets(h,Q){ const At=Q/(13717*Math.sqrt(h.Pthrow/24.9)), Ain=At-h.leak;
   if(Ain<=0) return { canh_bao:'chuong_qua_ho' };
@@ -255,11 +278,11 @@ function inlets(h,Q){ const At=Q/(13717*Math.sqrt(h.Pthrow/24.9)), Ain=At-h.leak
 function simulate(hp,d,To,RHo,st){ const h=hp.A?hp:house(hp), b=bird(d), NB=h.N, m=b.m, F=b.F;
   const H=(F*1.8-0.3*F+1+0.12*F)/24, Qb=NB*qsBird(m,cobbT(d,60)), ahO=AH(To,RHo);
   const hz=st.hz||50, n=st.so_quat||0, frac=st.mode==='tunnel'?1:((st.T1&&st.T2)?st.T1/(st.T1+st.T2):1);
-  if(st.mode==='tunnel'){ const Q=n*h.fans.Qtun*hz/50*(hz<50?0.94:1), v=Q/(h.A*3600); let Tp=To, ahp=ahO;
+  if(st.mode==='tunnel'){ const Q=Math.max(1,tunQ(h,n,hz)), v=Q/(h.A*3600); let Tp=To, ahp=ahO;
     if(st.gian||st.phun){ const pot=potential(To,RHo); Tp=To-(st.phun?h.fog.phiMax:eta15(Q/3600/h.pad.area))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
     const Ti=Tp+0.5*Qb/(CP*Q), Tf=Tp+Qb/(CP*Q);
     return { mode:'tunnel', Q, gio:v, dau_gian:Tp, t:Ti, rh:Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q)), dau_quat:Tf, rh_dau_quat:Math.min(100,RHof(Tf,ahp+H*NB/Q)) }; }
-  const Q=Math.max(1,n*h.fans.Qmin*hz/50*(hz<50?0.94:1)*frac);
+  const Q=Math.max(1,n*fanVach(h,hz)*frac);
   if(st.suoi) return { mode:st.mode, Q, gio:0, t:null, rh:null, suoi:true };   // đang sưởi: nhiệt do máy giữ → chỉ so ẩm theo nhiệt đo
   const Ti=To+Qb/(CP*Q+h.U*h.Aenv); return { mode:st.mode, Q, gio:0, t:Ti, rh:Math.min(100,RHof(Ti,ahO+H*NB/Q)) }; }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
@@ -284,6 +307,6 @@ function diagnose(pred, meas, ctx){ ctx=ctx||{}; const tol = ctx.nguonNgoai==='k
 function levelFromMeasure(d,meas){ const v=meas.gio_tai_ga!=null&&meas.gio_tai_ga>=0.6?meas.gio_tai_ga:(meas.gio_tinh||0);
   const lech=feel(meas.t,v,d)-target(d,meas.rh); return level(lech,d,false); }
 
-const API={ VERSION, inlets, henGio, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
+const API={ VERSION, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

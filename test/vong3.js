@@ -67,6 +67,26 @@ t('Gà 1 ngày, tunnel 1 quạt + giàn/phun, ngoài 8,7°C, đo nóng 35°C (kh
   const r = R({ prof: Object.assign({}, S2, { fog: true }), mode: 'tunnel', vals: { age: 1, oT: 8.7, oR: 48, mT: 35.3, mR: 51, sN: 1, sGian: true, sPhun: true } });
   return r.dbg.bad.length === 0 && r.dbg.qN <= r.dbg.qS * 1.001;
 });
+t('A2 (24/12): CO₂ đo 2.700 ppm (dưới 3.000) → không tăng gió vì CO₂, ghi "đạt chuẩn"', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 10, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 27.5, mR: 60, mCO2: 2700, oT: 12, oR: 70 } });
+  return !/CO₂ [\d.]+ ppm → tăng thông gió/.test(r.html) && /đạt chuẩn/.test(r.html);
+});
+t('A2 (24/12, gác): CO₂ đo 3.300 ppm → tăng gió đưa CO₂ về ~2.800 (≥ 3.300/2.800 × gió đang chạy)', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 10, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 27.5, mR: 60, mCO2: 3300, oT: 12, oR: 70 } });
+  return r.dbg.qN >= r.dbg.qS * (3300 - 420) / (2800 - 420) * 0.98;
+});
+t('A3 (24/12): gà 20 ngày (ẩm mục tiêu 75%), đo ẩm 78% → không báo ẩm (mốc 👁 là 80%)', () => {
+  const r = R({ mode: '', vals: { age: 20, oT: 16, oR: 85, mT: 24.5, mR: 78 } });
+  return !/Ẩm 78% (&gt;|>)/.test(r.html);
+});
+t('A3 (24/12): gà 10 ngày (ẩm mục tiêu 66%), đo ẩm 73% → báo 👁 (> 71%)', () => {
+  const r = R({ mode: '', vals: { age: 10, oT: 16, oR: 85, mT: 28, mR: 73 } });
+  return /👁 Ẩm 73% (&gt;|>) 71%/.test(r.html);
+});
+t('Tunnel 1 quạt × 30 Hz (biến tần), ngoài 10°C, đo nóng mà đầu giàn lạnh → về chuyển tiếp hẹn giờ không vượt gió đang chạy (24/12)', () => {
+  const r = R({ prof: Object.assign({}, S2, { vfd: true, fog: true }), mode: 'tunnel', vals: { age: 12, oT: 10, oR: 78, mT: 28.2, mR: 69, sN: 1, sHz: 30, sGian: true, mTf: 28.3, mRf: 69, mTp: 5.4 } });
+  return r.dbg.bad.length === 0 && r.dbg.qN <= r.dbg.qS * 1.001;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

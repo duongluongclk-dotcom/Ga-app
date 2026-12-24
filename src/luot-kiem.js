@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-21.1';
+const APP_VERSION = '2026-12-24.1';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -50,7 +50,7 @@ LK.say = say;
 
 /* ---------- Hồ sơ chuồng ---------- */
 const FIELDS = [['trai', 'Trại', 'text'], ['ten', 'Chuồng', 'text'], ['W', 'Rộng (m)'], ['L', 'Dài (m)'], ['H', 'Cao TB (m)'], ['N', 'Số gà (con)'],
-  ['fans_n', 'Số quạt 130 cm'], ['Qmin', 'Lưu lượng 1 quạt cửa vách (m³/h)'], ['Qtun', 'Lưu lượng 1 quạt tunnel (m³/h)'], ['vfd', 'Có biến tần', 'bool'],
+  ['fans_n', 'Số quạt 130 cm'], ['Qmin', 'Lưu lượng 1 quạt ở 30 Pa (m³/h)'], ['Qtun', 'Lưu lượng 1 quạt tunnel khi chạy đủ quạt, ~35 Pa (m³/h)'], ['vfd', 'Có biến tần', 'bool'],
   ['pad', 'Diện tích giàn (m²)'], ['fog', 'Có phun sương ngoài trước giàn', 'bool'], ['fog_cap', 'Số cấp béc'], ['fog_lpm', 'Lưu lượng béc (L/phút)'],
   ['kw', 'Sưởi lắp đặt (kW, tổng)'], ['inl_n', 'Tổng số cửa vách'], ['inl_len', 'Dài 1 cửa (m)'], ['inl_max', 'Độ mở tối đa (cm)'],
   ['inl_type', 'Loại cửa (m³/h/cửa)', 'sel', [3000, 2500, 1450, 1350]], ['tight', 'Mức kín', 'sel', [[6, 'Kín tốt'], [10, 'Trung bình'], [15, 'Hở']]],
@@ -220,9 +220,9 @@ function planFromRec(r, vfd) {
 }
 const planFromState = s => ({ fam: s.mode, n: s.so_quat, hz: s.hz || 50, T1: s.T1, T2: s.T2, gian: s.gian, phun: s.phun, suoi: s.suoi, cuaMo: s.cua });
 function planQ(P, h) {
-  const f = P.hz / 50 * (P.hz < 50 ? 0.94 : 1);
-  if (P.fam === 'tunnel') return P.n * h.fans.Qtun * f;
-  return P.n * h.fans.Qmin * f * ((P.T1 && P.T2 != null) ? P.T1 / (P.T1 + P.T2) : 1);
+  /* lưu lượng theo đường quạt của lõi: cửa vách giữ áp ném gió (A1), tunnel áp theo số quạt (A4) — cùng cách tính với lõi */
+  if (P.fam === 'tunnel') return C.tunQ(h, P.n, P.hz || 50);
+  return P.n * C.fanVach(h, P.hz || 50) * ((P.T1 && P.T2 != null) ? P.T1 / (P.T1 + P.T2) : 1);
 }
 function quatTxt(P) {
   if (!(P.n > 0)) return 'Tắt hết quạt';
@@ -299,14 +299,16 @@ function timerFor(Q, h, down) {
   /* down = bước làm ấm: không được cấp nhiều gió hơn Q (hẹn giờ làm tròn lên → lấy Q × 0,99; biến tần lấy Hz làm tròn xuống) */
   const t = C.henGio(h, down ? Q * 0.99 : Q);
   if (t) return { n: 1, hz: t.hz, T1: t.T1, T2: t.T2 };
-  /* làm ấm, không biến tần, nhu cầu gần 1 quạt (nghỉ < 40 s nên lõi coi là chạy liên tục): giữ hẹn giờ nghỉ 40 s để không vượt Q */
-  if (down && !h.fans.vfd && Q < h.fans.Qmin && Q >= h.fans.Qmin * 0.85) return { n: 1, hz: 50, T1: 260, T2: 40 };
-  if (h.fans.vfd && Q < h.fans.Qmin) {
-    const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (h.fans.Qmin * 0.94)));
+  const qv = h.qv, zmin = Math.min(50, Math.ceil(h.fmin - 1e-9));
+  /* làm ấm, nhu cầu gần 1 quạt ở tần số hẹn giờ (nghỉ < 40 s nên lõi coi là chạy liên tục): giữ hẹn giờ nghỉ 40 s để không vượt Q */
+  const qz = h.fans.vfd ? C.fanVach(h, zmin) : qv;
+  if (down && Q < qz && Q >= qz * 0.85) return { n: 1, hz: h.fans.vfd ? zmin : 50, T1: 260, T2: 40 };
+  if (h.fans.vfd && Q < qv) {
+    const hz = Math.max(zmin, Math[down ? 'floor' : 'ceil'](C.hzFor(h, Q, 1, true)));
     if (hz < 50) return { n: 1, hz, T1: null, T2: null };
   }
-  const n = Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / h.fans.Qmin - 1e-9)));
-  if (h.fans.vfd) { const hz = Math.max(Math.min(50, Math.ceil(h.fmin - 1e-9)), Math[down ? 'floor' : 'ceil'](50 * Q / (n * h.fans.Qmin * 0.94))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
+  const n = Math.min(h.fans.n, Math.max(1, Math[down ? 'floor' : 'ceil'](Q / qv - 1e-9)));
+  if (h.fans.vfd) { const hz = Math.max(zmin, Math[down ? 'floor' : 'ceil'](C.hzFor(h, Q, n, true))); if (hz < 50) return { n, hz, T1: null, T2: null }; }
   return { n, hz: 50, T1: null, T2: null };
 }
 /* Hẹn giờ đúng luật 8 sửa: bật ≥ 40 s, chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */
@@ -317,7 +319,7 @@ function ensureFloor(P, X) {
   const { h, floorQ } = X, Q = Object.assign({}, P);
   if (Q.fam !== 'tunnel' && Q.T1 && Q.T2 != null && !timerOk(Q)) Object.assign(Q, timerFor(planQ(Q, h), h));
   if (planQ(Q, h) >= floorQ * 0.98) return Q;
-  if (Q.fam === 'tunnel') { Q.n = Math.min(h.fans.n, Math.max(Q.n || 1, Math.ceil(floorQ / h.fans.Qtun))); return Q; }
+  if (Q.fam === 'tunnel') { let k = Math.max(Q.n || 1, 1); while (k < h.fans.n && C.tunQ(h, k, Q.hz || 50) < floorQ * 0.98) k++; Q.n = k; return Q; }
   const t = timerFor(floorQ, h);
   Object.assign(Q, t, t.T1 == null && (Q.n > 1 || t.n > 1) ? { fam: 'chuyen_tiep' } : {});
   return Q;
@@ -336,8 +338,8 @@ function stepPlan(S, dir, X, opt) {
   if (dir > 0) {
     if (base.suoi && !opt.keepHeat) add('tắt sưởi', {});
     /* 1 nấc hẹn giờ = tăng gió ~30% (tối thiểu thêm 10% công suất 1 quạt) */
-    if (timer) { const t = timerFor(Math.max(qBase * 1.3, qBase + 0.1 * h.fans.Qmin), h); add(t.T1 == null ? 'quạt chạy liên tục' : 'tăng thời gian bật / rút thời gian nghỉ', t); }
-    if (!timer && base.n === 0) add('bật 1 quạt hẹn giờ', timerFor(Math.max(X.floorQ, 0.3 * h.fans.Qmin), h));
+    if (timer) { const t = timerFor(Math.max(qBase * 1.3, qBase + 0.1 * h.qv), h); add(t.T1 == null ? 'quạt chạy liên tục' : 'tăng thời gian bật / rút thời gian nghỉ', t); }
+    if (!timer && base.n === 0) add('bật 1 quạt hẹn giờ', timerFor(Math.max(X.floorQ, 0.3 * h.qv), h));
     if (!timer && base.hz < 50 && base.n > 0) add('tăng Hz', { hz: Math.min(50, base.hz + 10) });
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n && planQ(Object.assign({}, base, { n: base.n + 1, hz: 50 }), h) <= h.inletCapQ * 1.05) add('thêm 1 quạt', { n: base.n + 1, fam: 'chuyen_tiep' });
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n) {
@@ -354,7 +356,7 @@ function stepPlan(S, dir, X, opt) {
     if (!timer && base.n > 1) add('bớt 1 quạt', { n: base.n - 1 });
     if (base.fam === 'tunnel') {
       /* về chuyển tiếp với lưu lượng không lớn hơn đang chạy: đủ 1 quạt thì chạy liên tục, chưa đủ thì hẹn giờ (luật 8) */
-      const Qt = planQ(base, h), nn = Math.floor(Qt / h.fans.Qmin);
+      const Qt = planQ(base, h), nn = Math.floor(Qt / h.qv);
       add('về chuyển tiếp qua cửa vách', Object.assign({ fam: 'chuyen_tiep', gian: false, phun: false }, nn >= 1 ? { hz: 50, n: nn, T1: null, T2: null } : timerFor(Qt, h, true)));
     }
     if (!timer && base.n === 1 && base.fam !== 'tunnel') add('chạy hẹn giờ', timerFor(0.75 * planQ(base, h), h, true));
@@ -398,7 +400,7 @@ function gasLevel(co2, nh3) {
   if (co2 != null) {
     if (co2 >= 3500) { lv = Math.max(lv, 3); notes.push(`🔴 CO₂ ${vn(co2, 0)} ppm ≥ 3.500 — tăng thông gió ngay.`); }
     else if (co2 >= 3000) { lv = Math.max(lv, 2); notes.push(`🟠 CO₂ ${vn(co2, 0)} ppm ≥ 3.000 — tăng thông gió.`); }
-    else if (co2 >= 2500) { lv = Math.max(lv, 1); notes.push(`👁 CO₂ ${vn(co2, 0)} ppm ≥ 2.500 — theo dõi (đo cuối pha nghỉ là đỉnh).`); }
+    else if (co2 >= 2500) { lv = Math.max(lv, 1); notes.push(`👁 CO₂ ${vn(co2, 0)} ppm: còn dưới 3.000 (đạt chuẩn Cobb) — theo dõi, đo cuối pha quạt nghỉ là đỉnh.`); }
   }
   if (nh3 != null) {
     if (nh3 >= 20) { lv = Math.max(lv, 3); notes.push(`🔴 NH₃ ${vn(nh3, 0)} ppm ≥ 20${nh3 > 25 ? ' — giảm tăng trọng' : ''}.`); }
@@ -537,9 +539,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         how = (!khopT ? 'Số đo chưa khớp mô hình' : 'Khuyến cáo mô hình ngược chiều số đo') + ` — chỉnh 1 nấc: ${s1.why.join(', ')}, chờ rồi đo lại.`;
       }
     } else N = Object.assign({}, S, { keep: true });
-    /* sàn chất lượng khí trước nhiệt (luật 3, 12): CO₂ đo ≥ 2.500 → lưu lượng để đưa CO₂ về 2.500 (cân bằng khối lượng từ lưu lượng đang chạy) */
-    if (meas.co2 != null && meas.co2 >= 2500) {
-      const qNeed = qS * (meas.co2 - 420) / (2500 - 420);
+    /* sàn chất lượng khí trước nhiệt (luật 3, 12; A2 14.85: giữ ≤ 3.000 ppm): CO₂ đo ≥ 3.000 → lưu lượng đưa CO₂ về 2.800
+       (cân bằng khối lượng từ lưu lượng đang chạy; 2.800 = chừa 200 ppm dưới 3.000 — quy ước). 2.500–3.000 chỉ theo dõi. */
+    if (meas.co2 != null && meas.co2 >= 3000) {
+      const qNeed = qS * (meas.co2 - 420) / (2800 - 420);
       if (planQ(N, h) < qNeed) {
         let P = Object.assign({}, N, { keep: false, fromModel: false }), guard = 0, maxed = false;
         while (planQ(P, h) < qNeed && guard++ < 20) { const s1 = stepPlan(P, +1, Object.assign({}, X, { side: Math.min(side, 0) }), { noTunnel: side <= 0, keepHeat: true }); if (s1.max) { maxed = true; break; } P = s1.P; }
@@ -566,7 +569,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
 function actionText(R) {
   const lv = R.lv, N = R.N, d = R.d, m = R.meas, out = [];
   const qlShown = qlDanShown(R);
-  if (m.co2 != null && m.co2 >= 2500) out.push(m.co2 >= 3000 ? 'CO₂ cao: tăng thời gian bật / thêm quạt ngay (xem bảng).' : 'CO₂ ≥ 2.500: tăng nhẹ thông gió (xem bảng), đo lại cuối pha quạt nghỉ.');
+  if (m.co2 != null && m.co2 >= 2500) out.push(m.co2 >= 3000 ? 'CO₂ ≥ 3.000: rút thời gian nghỉ / thêm quạt ngay (xem bảng).' : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
   if (m.nh3 != null && m.nh3 >= 10) out.push(d <= 14 && m.co2 != null && m.co2 >= 2500 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
   const changed = R.rows.filter(r => r.doi);
   if (lv.phia === 'lanh') out.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — chỉnh theo bảng, kiểm gió lùa, chuồng hở.');
@@ -615,7 +618,9 @@ function render() {
   const notes = [...R.gasNotes];
   const d = R.d, mR = R.meas.rh;
   if (d <= 7 && mR < 40) notes.push(`🟠 Khô: ẩm ${vn(mR, 0)}% < 40% ở gà ≤ 7 ngày (mốc quy ước).`); else if (d <= 7 && mR < 50) notes.push(`👁 Khô: ẩm ${vn(mR, 0)}% < 50% ở gà ≤ 7 ngày (mốc quy ước).`);
-  if (d > 7 && mR > 75) notes.push(`🟠 Ẩm ${vn(mR, 0)}% > 75%.`); else if (d > 7 && mR > 70) notes.push(`👁 Ẩm ${vn(mR, 0)}% > 70%.`);
+  /* A3 (14.85): mốc ẩm theo ẩm mục tiêu thải ẩm của tuổi — 👁 vượt +5%, 🟠 vượt +10% (quy ước) */
+  const rhM = C.bird(d).RHm;
+  if (d > 7 && mR > rhM + 10) notes.push(`🟠 Ẩm ${vn(mR, 0)}% > ${rhM + 10}% (mục tiêu ${rhM}% + 10).`); else if (d > 7 && mR > rhM + 5) notes.push(`👁 Ẩm ${vn(mR, 0)}% > ${rhM + 5}% (mục tiêu ${rhM}% + 5).`);
   if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 2500 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
   if (R.meas.khe != null) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); }
   const thietBi = ['quat_toi_thieu_qua_to', 'so_quat_nguyen_thieu_gio', 'so_quat_nguyen_thua_gio'];   // ghi chú về cách chạy của mô hình: chỉ hiện khi bảng "Nên chạy" là cách đó
@@ -632,7 +637,7 @@ function render() {
    <div class="kv"><span>Mục tiêu (mô hình)</span><b>${vn(rec.muc_tieu)}°C</b></div>
    <div class="kv"><span>Khí dự báo khi chạy theo mô hình</span><b>${rec.khi.t != null ? vn(rec.khi.t) + '°C · ' + vn(rec.khi.rh, 0) + '%' : 'đầu giàn ' + vn(rec.khi.dau_gian) + ' · giữa ' + vn(rec.khi.giua) + ' · đầu quạt ' + vn(rec.khi.dau_quat) + '°C'}</b></div>
    <div class="kv"><span>Sàn thông gió</span><b>${vn(rec.san.m3kgh, 2)} m³/kg/h</b></div>
-   ${rec.co2 ? `<div class="kv"><span>CO₂ dự báo (cuối pha nghỉ thấp hơn)</span><b>${vn(rec.co2, 0)} ppm</b></div>` : ''}
+   ${rec.co2 ? `<div class="kv"><span>CO₂ dự báo trung bình (cuối pha nghỉ cao hơn)</span><b>${vn(rec.co2, 0)} ppm${rec.co2 >= 2500 && rec.co2 < 3000 ? ' · mức sàn, đạt chuẩn ≤ 3.000' : ''}</b></div>` : ''}
    ${R.sim && R.sim.t != null ? `<div class="kv"><span>Dự báo cho trạng thái đang chạy</span><b>${vn(R.sim.t)}°C · ${vn(R.sim.rh, 0)}%</b></div>` : ''}
    <div class="hint">Chưa có thông số: ${miss.length ? esc(miss.join(', ')) + ' — app dùng mặc định an toàn' : 'không'}. Quy ước chưa đo thực địa: hệ số gió tầm gà k = 1; thời gian khô giàn; phun sương φ 0,6; mốc thang mức; ngưỡng bù 0,3°C. App ${APP_VERSION} · lõi ${C.VERSION}.</div>
   </details></div>`;
@@ -672,9 +677,9 @@ function renderTK() {
   const kv = (a, b) => `<div class="kv"><span>${a}</span><b>${b}</b></div>`;
   const nThuc = h.inlets.n;
   let s = '<div class="card"><p class="step">Cửa gió vách — thiết kế De Heus (Combi) so với thực</p>' +
-    kv('Lưu lượng cửa vách thiết kế', `${vn(h.inletDesignQ, 0)} m³/h (≈ ${vn(h.inletDesignQ / h.fans.Qmin)} quạt)`) + kv('Số cửa thiết kế (loại ' + h.inlets.type + ')', h.inletDesignN + ' cửa') +
+    kv('Lưu lượng cửa vách thiết kế', `${vn(h.inletDesignQ, 0)} m³/h (≈ ${vn(h.inletDesignQ / h.qv)} quạt)`) + kv('Số cửa thiết kế (loại ' + h.inlets.type + ')', h.inletDesignN + ' cửa') +
     kv('Số cửa thực', nThuc ?? 'chưa có thông số') +
-    kv(nThuc != null ? 'Sức chứa cửa vách thực (theo kích thước cửa, ở ' + vn(h.Pthrow, 0) + ' Pa)' : 'Sức chứa cửa vách (giả định đủ số cửa thiết kế)', `${vn(h.inletCapQ / h.fans.Qmin)} quạt`) +
+    kv(nThuc != null ? 'Sức chứa cửa vách thực (theo kích thước cửa, ở ' + vn(h.Pthrow, 0) + ' Pa)' : 'Sức chứa cửa vách (giả định đủ số cửa thiết kế)', `${vn(h.inletCapQ / h.qv)} quạt`) +
     kv('1 cửa theo kích thước khai (dài × mở tối đa)', `${vn(geoQ1, 0)} m³/h`) +
     (nThuc != null && nThuc < h.inletDesignN ? `<div class="note w">Thiếu ${h.inletDesignN - nThuc} cửa so thiết kế — gà lớn ngày đông ấm (~19°C) cần tới ~4 quạt qua cửa vách.</div>` : '') +
     (geoQ1 < 0.8 * h.inlets.type ? `<div class="note w">Kích thước cửa khai (${vn(h.inlets.len, 2)} m × ${vn(h.inlets.maxOpen * 100)} cm) chỉ cho ~${vn(geoQ1, 0)} m³/h/cửa, thấp hơn loại ${h.inlets.type} m³/h — kiểm lại dài cửa / độ mở tối đa thực.</div>` : '') + '</div>';

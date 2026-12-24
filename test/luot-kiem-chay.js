@@ -24,6 +24,7 @@ for (const sid of ['segLuot', 'segMode']) {
 if (sc.prof) store['khga_v2_chuong'] = JSON.stringify([Object.assign({ id: 'c1' }, sc.prof)]);
 store['khga_v2_active'] = JSON.stringify('c1');
 const document = { getElementById: get, querySelector: () => null, querySelectorAll: () => [], body: mk('body') };
+if (sc.store) Object.assign(store, sc.store);
 const ctx = { document, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, navigator: {}, console: { error() {}, log() {} },
   alert: m => msgs.push(String(m)), confirm: () => true, prompt: () => {}, setTimeout, clearTimeout, Date, Math, JSON, isFinite, parseFloat, String, Set, Object, Array, Number, Promise, Error, AbortController, location: { reload() {} } };
 ctx.window = ctx; ctx.self = ctx; ctx.scrollTo = () => {};

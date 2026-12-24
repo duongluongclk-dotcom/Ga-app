@@ -234,7 +234,7 @@ t('14.96 luật 6 hai đầu: gà 20 ngày, ngoài 24°C, tunnel 2 quạt, đo n
 });
 t('14.96 luật 6 hai đầu: đầu giàn ĐO 25°C → câu việc nói đầu giàn đo được lạnh, giữ quạt, xem gà dồn tụm', () => {
   const r = RP({ mode: 'tunnel', vals: { age: 20, sN: 2, mT: 28, mR: 70, mTp: 25, oT: 24, oR: 70 } });
-  return r.dbg.N.n >= 2 && /Đầu giàn lạnh hơn mục tiêu [\d,]+°C nhưng bớt quạt/.test(vao(r));
+  return r.dbg.N.n >= 2 && /Đầu giàn lạnh hơn mục tiêu [\d,]+°C nhưng giảm gió/.test(vao(r));
 });
 t('14.96 G3: 🔴 nóng 30 ngày 6 quạt + giàn, mô hình cùng chiều → nhảy thẳng số quạt mô hình (9), giàn vẫn chạy liên tục', () => {
   const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
@@ -251,12 +251,42 @@ t('14.96 G3: 🔴 mà số đo lệch dự báo quá lớn (nghi nhập sai) →
 t('14.96 lịch sử: 2 lượt (đo lại) → lưu 2 bản ghi mới nhất trước, có số ngoài "lúc đo", xuất CSV có tiêu đề; trang có mục lịch sử', () => {
   const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 }, redo: { mT: 29.8, mR: 74 } });
   const ls = r.lichSu || [];
-  return ls.length === 2 && ls[0].do.t === 29.8 && ls[1].do.t === 30.5 && ls[0].ngoai_luc_do.t === 34 && /^\ufeffluc,tuoi,/.test(r.csv || '') && (r.csv.split('\n').length === 3) && /Lịch sử chuồng này \(2 lượt\)/.test(r.html);
+  return ls.length === 2 && ls[0].do.t === 29.8 && ls[1].do.t === 30.5 && ls[0].ngoai_luc_do.t === 34 && /^\ufeffluc_gio_may,tuoi,/.test(r.csv || '') && (r.csv.split('\n').length === 3) && /Lịch sử chuồng này \(2 lượt\)/.test(r.html);
 });
 t('14.96 lịch sử: số ngoài lưu chỉ để xem — phần tính không đọc lịch sử (khóa lịch sử chỉ đọc trong histOf)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'luot-kiem.js'), 'utf8');
   const fn = src.slice(src.indexOf('function compute('), src.indexOf('const hetTB'));
   return fn.length > 1000 && !/histOf|loadHist|K_HIST/.test(fn);
+});
+/* ---- soát 14.96 vòng 1 ---- */
+t('Soát 14.96 v1-C1: ngoài 8°C, 45 ngày, tunnel 1 quạt, 🟠 nóng, đầu giàn vượt 11,7°C → về cửa vách (không giữ tunnel)', () => RP({ mode: 'tunnel', vals: { age: 45, sN: 1, mT: 18.5, mR: 65, oT: 8, oR: 75 } }).dbg.N.fam !== 'tunnel');
+t('Soát 14.96 v1-C1b: 30 ngày, ngoài 14°C, tunnel 1 quạt — đo nóng hơn không được ít làm mát hơn (21 → 23 → 26°C)', () => {
+  const f = mT => RP({ mode: 'tunnel', vals: { age: 30, sN: 1, mT, mR: 65, oT: 14, oR: 75 } }).dbg.N, rank = N => (N.fam === 'tunnel' ? 100 : 0) + N.n;
+  const a = f(21), b = f(23), c = f(26); return rank(b) >= rank(a) && rank(c) >= rank(b);
+});
+t('Soát 14.96 v1-C2: CO₂ 3.400, 45 ngày, tunnel 6 quạt, ngoài 20°C → không giảm lưu lượng', () => { const r = RP({ mode: 'tunnel', vals: { age: 45, sN: 6, mT: 25, mR: 65, oT: 20, oR: 75, mCO2: 3400 } }); return r.dbg.qN >= r.dbg.qS * 0.95; });
+t('Soát 14.96 v1-N1: đầu giàn đo lúc giàn chạy không dùng cho cách tắt giàn (gà 9 ngày, ngoài 36°C) → không báo "đầu giàn lạnh"', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 9, sN: 1, sGian: true, mT: 28, mR: 75, mTp: 30, oT: 36, oR: 50 } });
+  return (r.dbg.N.gian || r.dbg.N.phun) || !/Đầu giàn lạnh hơn|Giới hạn ở luật 6/.test(r.html);
+});
+t('Soát 14.96 v1: gà 12 ngày nóng — không chọn số quạt vượt trần gió UGA 1,5 m/s', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 12, sN: 2, mT: 33, mR: 70, oT: 29, oR: 70 } });
+  return r.dbg.N.fam !== 'tunnel' || r.dbg.qN / (14 * 2 * 3600) <= 1.5 + 1e-6 || r.dbg.N.n <= 2;
+});
+t('Soát 14.96 v1-C3: lịch sử hỏng trong máy (chuỗi / bản ghi thiếu trường) → lượt kiểm vẫn ra kết quả, CSV vẫn xuất', () => {
+  const sc = { mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, oT: 34, oR: 55 } };
+  const a = RP(Object.assign({ store: { khga_v2_lich_su: JSON.stringify({ schema: 1, data: { c1: 'abc' } }) } }, sc));
+  const b = RP(Object.assign({ store: { khga_v2_lich_su: JSON.stringify({ schema: 1, data: { c1: [{ t: 1 }, null, 'x'] } }) } }, sc));
+  const c = RP(Object.assign({ store: { khga_v2_lich_su: '{hỏng' } }, sc));
+  return [a, b, c].every(r => !r.err && /id="bangChay"/.test(r.html)) && (b.csv || '').split('\n').length >= 3;
+});
+t('Soát 14.96 v1: lịch sử của bản app mới hơn (schema 2) → không ghi đè', () => {
+  const r = RP({ store: { khga_v2_lich_su: JSON.stringify({ schema: 2, data: { c1: [{ t: 5, moi: true }] } }) }, mode: 'tunnel', vals: { age: 30, sN: 6, mT: 30, mR: 70, oT: 34, oR: 55 } });
+  return !r.err && /id="bangChay"/.test(r.html) && (r.lichSu || []).length === 0;
+});
+t('Soát 14.96 v1-N3: CSV ghi giờ máy (không phải giờ UTC có Z)', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, mT: 30, mR: 70, oT: 34, oR: 55 } });
+  const l = (r.csv || '').split('\n')[1] || ''; return /^"\d{4}-\d\d-\d\d \d\d:\d\d"/.test(l) && !/Z"/.test(l.split(',')[0]);
 });
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

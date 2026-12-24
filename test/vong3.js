@@ -157,6 +157,39 @@ t('Kết luận 4 ô: chưa ghi trạng thái → nói rõ bảng là mô hình'
   const r = R({ mode: '', vals: { age: 21, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
   return /Chưa ghi cách đang chạy/.test(r.html) && /Cách chạy theo mô hình/.test(r.html);
 });
+/* ---- soát độc lập 24/12 (giao diện 3 tầng) vòng 1 ---- */
+const IDX = { trong_muc_tieu: 0, theo_doi: 1, can_chu_y: 2, khan: 3 };
+const RP = (sc, p) => run(F, Object.assign({ prof: Object.assign({}, S2, p || {}) }, sc));
+t('Soát UI v1-1: gà 3 ngày 🔴 lạnh + CO₂ 3.200 + NH₃ 12 → tầng 1 và tin gửi vẫn có "Gà con bị lạnh" (khí không đẩy mất câu lạnh)', () => {
+  const r = RP({ mode: 'toi_thieu', vals: { age: 3, sN: 2, mT: 26, mR: 60, oT: 12, oR: 80, mCO2: 3200, mNH3: 12 } });
+  return /Gà con bị lạnh/.test(vao(r)) && /Gà con bị lạnh/.test(r.share || '') && /CO₂ ≥ 3\.000/.test(vao(r)) && /NH₃/.test(vao(r));
+});
+t('Soát UI v1-2: phun sương chưa có cấp béc / lưu lượng → Dự kiến không ra số; thiếu Qtun → thử quạt không ra số', () => {
+  const a = RP({ mode: 'tunnel', vals: { age: 7, sN: 1, mT: 35, mR: 55, oT: 35, oR: 50 } }, { fog: true });
+  const b = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } }, { Qtun: null });
+  return (!a.duKien || !!a.duKien.khong) && (!b.duKien || !!b.duKien.khong) && /Chưa thử được — chưa có thông số/.test(b.html);
+});
+t('Soát UI v1-3: chưa ghi trạng thái, giàn hẹn giờ → thử quạt ở số quạt của bảng không vượt trần ẩm 85%', () => {
+  const r = RP({ mode: '', vals: { age: 21, mT: 30, mR: 63, oT: 30, oR: 75 } }); const n = r.dbg.N.n;
+  return r.thu && r.thu[n - 1].rh <= 85;
+});
+t('Soát UI v1-4: biến tần 5 × 35 Hz tunnel → thử quạt tại số quạt của bảng cùng mức với Dự kiến', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 5, sHz: 35, mT: 30, mR: 70, mTf: 31, mRf: 68, oT: 32, oR: 60 } }, { vfd: true });
+  return !r.duKien || !!r.duKien.khong || r.thu[r.dbg.N.n - 1].lv.muc === r.duKien.lv.muc;
+});
+t('Soát UI v1-5: đang trong mục tiêu mà cách sửa dự kiến ≥ 🟠 → có cảnh báo "xấu hơn"', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 12, sN: 2, mT: 29.9, mR: 59, mTf: 30.4, mRf: 58, oT: 29, oR: 60 } });
+  return !(r.dbg.muc === 'trong_muc_tieu' && r.duKien && r.duKien.lv && IDX[r.duKien.lv.muc] >= 2 && !/xấu hơn/.test(r.html));
+});
+t('Soát UI v1-6: chưa ghi trạng thái → không khẳng định "thiết bị đã chạy tối đa"', () => {
+  const r = RP({ mode: '', vals: { age: 21, mT: 30, mR: 63, oT: 30, oR: 75 } });
+  return !/thiết bị đã chạy tối đa|đã hết khả năng thiết bị/.test(r.html);
+});
+t('Soát UI gợi ý: cửa vách → tunnel không ra số dự kiến; tin gửi không lặp dòng đổi', () => {
+  const r = RP({ mode: 'chuyen_tiep', vals: { age: 30, sN: 3, mT: 30, mR: 70, oT: 32, oR: 60 } });
+  const sh = r.share || '', q = (sh.match(/Quạt/g) || []).length;
+  return (!r.duKien || r.dbg.N.fam !== 'tunnel' || !!r.duKien.khong) && q <= 1;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -93,7 +93,7 @@ t('N5 đo 60% mà vẫn "Ẩm cao do thời tiết" (theo mô hình)', () => {
 // Nên sửa 6 — câu việc làm trái bảng
 t('N6a 👁 (bảng quản lý đàn ẩn) mà câu việc làm vẫn "áp dụng quản lý đàn"', () => {
   const r = R({ mode: 'tunnel', vals: { age: 20, sN: 5, sGian: true, mT: 28.8, mR: 84, mTf: 29.4, mRf: 83, oT: 36, oR: 45 } });
-  return /quản lý đàn/.test(r.html) === /Quản lý đàn khi nóng<\/p>/.test(r.html);
+  return /quản lý đàn/.test(r.html) === /Quản lý đàn khi nóng<\/summary>/.test(r.html);
 });
 t('N6b bảng có dòng ĐỔI (3→2 quạt) mà câu việc làm "Giữ: …"', () => {
   const r = R({ mode: 'tunnel', vals: { age: 21, sN: 3, mTp: 20, mT: 26, mR: 65, mTf: 27.5, mRf: 62, oT: 20, oR: 70 } });

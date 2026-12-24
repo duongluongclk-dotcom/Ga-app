@@ -190,6 +190,24 @@ t('Soát UI gợi ý: cửa vách → tunnel không ra số dự kiến; tin g�
   const sh = r.share || '', q = (sh.match(/Quạt/g) || []).length;
   return (!r.duKien || r.dbg.N.fam !== 'tunnel' || !!r.duKien.khong) && q <= 1;
 });
+t('Soát UI v2-1: chưa ghi trạng thái / lượt nhanh, nóng chạm trần → tin gửi không khẳng định "đã hết khả năng thiết bị", không mục quản lý đàn', () => {
+  const a = RP({ mode: '', vals: { age: 35, mT: 33, mR: 70, oT: 36, oR: 50 } });
+  const b = RP({ luot: 'N', mode: 'tunnel', vals: { age: 30, mT: 31, mR: 70, oT: 34, oR: 55 } });
+  return !/đã hết khả năng thiết bị/.test(a.share) && !/đã hết khả năng thiết bị/.test(b.share) && !/Quản lý đàn khi nóng<\/summary>/.test(a.html);
+});
+t('Soát UI v2-2: chuyển tiếp 3 quạt, gà 38 ngày, ngoài 12°C → thử quạt không báo "Trong mục tiêu" cho số quạt trái luật 6 / dưới sàn', () => {
+  const r = RP({ mode: 'chuyen_tiep', vals: { age: 38, sN: 3, mT: 24, mR: 75, oT: 12, oR: 70 } });
+  const h = C.house({ heater: { kw: 40 } });
+  return (r.thu || []).every((x, i) => { if (!x.lv || x.lv.muc !== 'trong_muc_tieu') return true;
+    const Q = C.tunQ(h, i + 1, 50), v = Q / (h.A * 3600);
+    return C.feel(12, v, 38) - C.target(38, 70) >= -2 && Q >= r.dbg.san * 0.98; })
+    && !/<b>Trong mục tiêu<\/b>/.test(r.html.split('id="thuOut"')[1] || '');
+});
+t('Soát UI v2 gợi ý: tin gửi có câu đo lại khi đổi; khi giữ không lặp "Giữ cách đang chạy"', () => {
+  const a = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  const b = RP({ mode: 'chuyen_tiep', vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  return /đo lại cùng chỗ/.test(a.share || '') && ((b.share || '').match(/Giữ cách đang chạy/g) || []).length === 1;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

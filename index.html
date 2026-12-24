@@ -2280,6 +2280,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   R.rec = rec;
   const M = Object.assign(planFromRec(rec, !!p.vfd), { fromModel: true });
   const X = { h, d, To, RHo, meas, floorQ: rec.san.Q, side, rec, recFam: M.fam, S: st ? planFromState(st) : null };
+  R.X = X;
   N = M;
   if (S) {
     const inZone = lvT.muc === 'trong_muc_tieu' && gas.lv === 0;
@@ -2336,7 +2337,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   return R;
 }
 
-const qlDanShown = R => (R.lv.cham_tran || R.maxed) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
+const qlDanShown = R => !!R.S && (R.lv.cham_tran || R.maxed) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
 /* ---------- Kết quả 3 tầng (14.94) ---------- */
 /* Việc cần làm (lời của trại): khí và câu kiểm (lạnh / hết thiết bị) không bao giờ bị cắt; các dòng bảng phải đổi
    chiếm chỗ còn lại tới 3 việc, thừa thì gộp một dòng (soát 24/12 vòng 1 mục 1) */
@@ -2349,10 +2350,10 @@ function viec(R) {
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
   const cho = Math.max(1, 3 - khi.length - kiem.length);
   const doi = changed.length <= cho ? changed.map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true }))
-    : [...changed.slice(0, cho - 1).map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true })), { t: 'Chỉnh thêm: ' + changed.slice(cho - 1).map(r => `${r.name.toLowerCase()} ${r.nen}`).join('; ') + '.', doi: true }];
+    : [...changed.slice(0, cho - 1).map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true })), { t: (cho > 1 ? 'Chỉnh thêm — ' : 'Chỉnh — ') + changed.slice(cho - 1).map(r => `${r.name}: ${r.nen}`).join('; ') + '.', doi: true }];
   const out = [...khi.map(t => ({ t })), ...doi, ...kiem.map(t => ({ t }))];
-  if (!out.length) out.push({ t: N.keep || R.S ? 'Giữ cách đang chạy.' : `Chạy theo bảng: ${R.rows[0].nen} · ${quatTxt(N)}.` });
-  if (changed.length && !R.quick) out.push({ t: 'Chỉnh xong chờ ≥ 10 phút (tunnel ≥ 5 phút), đo lại cùng chỗ.', doi: true });
+  if (!out.length) out.push(N.keep || R.S ? { t: 'Giữ cách đang chạy.', doi: true } : { t: `Chạy theo bảng: ${R.rows[0].nen} · ${quatTxt(N)}.` });
+  if (changed.length && !R.quick) out.push({ t: 'Chỉnh xong chờ ≥ 10 phút (tunnel ≥ 5 phút), đo lại cùng chỗ.' });
   return out;
 }
 /* câu việc cho tin gửi: bỏ các dòng đổi khi tin đã có dòng "Đổi: …" */
@@ -2398,20 +2399,25 @@ function duKien(R) {
   if (!R.S || R.N.keep || !R.rows.some(r => r.doi)) return null;
   const thieu = thieuDuBao(R);
   if (thieu.length) return { khong: 'chưa có thông số: ' + thieu.join(', ') };
-  if (R.S.fam !== R.N.fam) return { khong: 'đổi chế độ — vị trí và cách tính khác, đo lại sau chỉnh' };
+  if ((R.S.fam === 'tunnel') !== (R.N.fam === 'tunnel')) return { khong: 'đổi giữa tunnel và cửa vách — vị trí đánh giá khác, đo lại sau chỉnh' };
   if (!lamMatLienTuc(R.N)) return { khong: (R.N.phun ? 'phun sương theo cấp' : 'giàn chạy hẹn giờ') + ' — khí vào dao động, đo lại sau chỉnh' };
-  const nn = neo(R); if (!nn) return { khong: R.S.suoi || R.N.suoi ? 'có sưởi — nhiệt do máy sưởi giữ, đo lại sau chỉnh' : 'chưa ghép được số đo với mô hình — đo lại sau chỉnh' };
-  return duBao(R, R.N, nn) || { khong: 'có sưởi — đo lại sau chỉnh' };
+  if (R.S.suoi) return { khong: 'đang sưởi lúc đo — chưa ghép được số đo với mô hình, đo lại sau chỉnh' };
+  if (R.N.suoi) return { khong: 'bảng bật sưởi — nhiệt do máy sưởi giữ, đo lại sau chỉnh' };
+  const nn = neo(R); if (!nn) return { khong: 'chưa ghép được số đo với mô hình — đo lại sau chỉnh' };
+  return duBao(R, R.N, nn) || { khong: 'chưa đủ số — đo lại sau chỉnh' };
 }
 const lvChu = lv => LV[lv.muc][0] + (lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : '');
 /* Thử nhanh số quạt tunnel: cùng Hz với bảng (biến tần), làm mát bật nếu ẩm sau làm mát ≤ 85% (luật giàn), không thì tắt */
+const BADTXT = { san: 'dưới sàn thông gió (chất lượng khí)', dau_gian_lanh: 'gà đầu giàn lạnh hơn mục tiêu −2°C (luật 6)', ga_con_tunnel: 'gà < 10 ngày không chạy tunnel khi không nóng', khong_quat: 'không có quạt', suoi_khi_lam_mat: 'sưởi khi làm mát' };
 const hzThu = R => R.N.fam === 'tunnel' && R.N.hz ? R.N.hz : 50;
 function thuQuat(R, n) {
   const mat = !!(R.N.gian || R.N.phun), base = Object.assign({}, R.N, { fam: 'tunnel', n, hz: hzThu(R), T1: null, T2: null, suoi: false });
   const nn = R.S && R.S.fam === 'tunnel' ? neo(R) : null;
-  let x = duBao(R, base, nn), tatMat = false;
-  if (mat && x && x.rh > 85) { x = duBao(R, Object.assign({}, base, { gian: false, phun: false }), nn); tatMat = true; }
-  return Object.assign(x || {}, { ghep: !!nn, tatMat });
+  let P = base, x = duBao(R, P, nn), tatMat = false;
+  if (mat && x && (x.rh > 85 || hardCheck(P, R.X).some(k => k.startsWith('gian_') || k === 'khong_co_phun'))) { P = Object.assign({}, base, { gian: false, phun: false }); x = duBao(R, P, nn); tatMat = true; }
+  /* ràng buộc cứng của cách thử (sàn khí, đầu giàn ≥ mục tiêu −2°C, gà con) — vi phạm thì không báo mức (soát UI vòng 2) */
+  const bad = hardCheck(P, R.X).filter(k => !k.startsWith('gian_'));
+  return Object.assign(x || {}, { ghep: !!nn, tatMat, bad }, bad.length && x ? { lv: { muc: 'khong_dung', phia: null } } : {});
 }
 function thuQuatHtml(R, n) {
   const thieu = thieuDuBao(R);
@@ -2419,8 +2425,8 @@ function thuQuatHtml(R, n) {
   const x = thuQuat(R, n), nMax = R.h.fans.n, y = thuQuat(R, nMax), cw = C.cobbWind(R.d), uw = C.ugaWind ? C.ugaWind(R.d) : null, hz = hzThu(R);
   if (x.cn == null) return '<div class="hint">Chưa đủ số để thử.</div>';
   let nb = nMax; for (let k = 1; k <= nMax; k++) { const z = thuQuat(R, k); if (z.cn - y.cn < 0.2) { nb = k; break; } }
-  const matTxt = !(R.N.gian || R.N.phun) ? 'không làm mát' : x.tatMat ? 'làm mát TẮT (ẩm sau giàn > 85%)' : (lamMatLienTuc(R.N) ? (R.N.phun ? 'phun sương liên tục' : 'giàn chạy liên tục') : (R.N.phun ? 'phun sương' : 'giàn') + ' tính như chạy liên tục — bảng chạy hẹn giờ / theo cấp nên thực tế nóng hơn');
-  return `<div class="thu"><div><small>Gió</small><b>${vn(x.v, 1)}</b> m/s</div><div><small>Cảm nhận đầu quạt</small><b>${vn(x.cn)}</b>°C</div><div><small>Mức</small><b>${esc(lvChu(x.lv))}</b></div></div>
+  const matTxt = !(R.N.gian || R.N.phun) ? 'không làm mát' : x.tatMat ? 'làm mát TẮT (trái luật giàn hoặc ẩm sau giàn > 85%)' : (lamMatLienTuc(R.N) ? (R.N.phun ? 'phun sương liên tục' : 'giàn chạy liên tục') : (R.N.phun ? 'phun sương' : 'giàn') + ' tính như chạy liên tục — bảng chạy hẹn giờ / theo cấp nên thực tế nóng hơn');
+  return `<div class="thu"><div><small>Gió</small><b>${vn(x.v, 1)}</b> m/s</div><div><small>Cảm nhận đầu quạt</small><b>${vn(x.cn)}</b>°C</div><div><small>Mức</small><b>${x.bad.length ? 'Không dùng' : esc(lvChu(x.lv))}</b></div></div>${x.bad.length ? `<div class="note w">Không dùng được: ${esc(x.bad.map(k => BADTXT[k] || k).join('; '))}.</div>` : ''}
    <div class="hint">${n} quạt × ${vn(hz, 0)} Hz · ${esc(matTxt)}. Mục tiêu ${vn(x.mt)}°C ở ẩm ${vn(x.rh, 0)}%${x.v > cw + 1e-9 ? ` · gió vượt mức Cobb ${vn(cw, 1)} m/s cho gà ${R.d} ngày (chỉ dùng khi cảm nhận vượt vùng trên)` : ''}${uw != null && x.v > uw + 1e-9 ? ` · vượt trần gió có ích UGA ${vn(uw, 1)} m/s` : ''}${nb < nMax ? ` · từ ${nb} quạt trở lên cảm nhận giảm thêm < 0,2°C` : ''}.</div>
    <div class="hint">${x.ghep ? 'Đã ghép số đo (giữ độ lệch đo − dự báo của tunnel đang chạy; quy ước).' : 'Theo mô hình, chưa ghép số đo (đang không chạy tunnel hoặc chưa ghi trạng thái).'}</div>`;
 }
@@ -2484,13 +2490,13 @@ function render() {
   if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 3000 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
   if (R.meas.khe != null) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); }
   const thietBi = ['quat_toi_thieu_qua_to', 'so_quat_nguyen_thieu_gio', 'so_quat_nguyen_thua_gio'];   // ghi chú về cách chạy của mô hình: chỉ hiện khi bảng "Nên chạy" là cách đó
-  const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat') && !(d > 7 && mR > rhM + 5))).map(k => NOTE[k]).filter(Boolean);
+  const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'dao_dong_khi_vao' || k === 'dao_dong_gian_ga_con_lap_phun_suong') && !(R.N && R.N.gian && R.N.gianInfo && R.N.gianInfo.kieu !== 'gian_lien_tuc' && !R.N.phun)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat') && !(d > 7 && mR > rhM + 5))).map(k => NOTE[k]).filter(Boolean);
   notes.push(...ghiChu);
   if (R.wxAt && Date.now() - R.wxAt > 3600e3) notes.push(`Số thời tiết lúc ${hhmm(R.wxAt)} (đã ${Math.round((Date.now() - R.wxAt) / 60000)} phút) — bấm lấy lại.`);
   if (R.p.fog && (blank(R.p.fog_cap) || blank(R.p.fog_lpm))) notes.push('Phun sương: chưa có thông số cấp béc / lưu lượng béc.');
   if (notes.length) h += `<details class="sec" open><summary>Lưu ý (${notes.length})</summary><div class="in">${notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div></details>`;
   if (qlDanShown(R)) h += `<details class="sec" open><summary>Quản lý đàn khi nóng</summary><div class="in">${QLDAN.map(t => `<div class="note">${esc(t)}</div>`).join('')}</div></details>`;
-  if (R.lv.phia === 'nong' && R.h.fans.n > 0 && !R.quick) { const n0 = R.N.fam === 'tunnel' ? R.N.n : Math.max(1, R.S && R.S.fam === 'tunnel' ? R.S.n : 1);
+  if (R.lv.phia === 'nong' && R.h.fans.n > 0 && !R.quick && (R.N.fam === 'tunnel' || (R.S && R.S.fam === 'tunnel'))) { const n0 = R.N.fam === 'tunnel' ? R.N.n : Math.max(1, R.S && R.S.fam === 'tunnel' ? R.S.n : 1);
     h += `<details class="sec"><summary>Thử nhanh số quạt tunnel</summary><div class="in"><label>Số quạt: <b id="thuN">${n0}</b> / ${R.h.fans.n}</label><input type="range" id="thuQ" min="1" max="${R.h.fans.n}" step="1" value="${n0}"><div id="thuOut">${thuQuatHtml(R, n0)}</div></div></details>`; }
   /* Tầng 3 — chi tiết */
   const miss = missText(R.h);
@@ -2516,7 +2522,7 @@ function render() {
 function shareText(R) {
   const lv = R.lv;
   const lines = [`${label(R.p)} · gà ${R.d} ngày · ${new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} · ngoài ${vn(R.To)}°C/${vn(R.RHo, 0)}% (${R.src === 'kestrel' ? 'Kestrel' : 'Open-Meteo'})`,
-    `${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}: lệch ${vn(lv.lech)}°C${lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
+    `${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}: lệch ${vn(lv.lech)}°C${lv.cham_tran && R.S ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
   if (R.S) { const ch = R.rows.filter(r => r.doi); lines.push(ch.length ? 'Đổi: ' + ch.map(r => `${r.name} ${r.dang} → ${r.nen}`).join('; ') : 'Giữ cách đang chạy.'); }
   else lines.push('Nên chạy: ' + R.rows.filter(r => r.nen !== '—' && r.nen !== 'Tắt').map(r => `${r.name} ${r.nen}`).join('; '));
   if (R.duoiFminNote) lines.push(R.duoiFminNote);

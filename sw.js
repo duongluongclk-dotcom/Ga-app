@@ -1,5 +1,5 @@
 /* Service worker — chạy offline sau lần mở đầu. Tên CACHE do tools/build.js đặt theo phiên bản app. */
-const CACHE = 'ga-app-2026-12-24.6';
+const CACHE = 'ga-app-2026-12-25.1';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

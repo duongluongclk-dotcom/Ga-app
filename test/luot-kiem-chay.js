@@ -17,7 +17,7 @@ function mk(id) { return { id, value: '', checked: false, innerHTML: '', textCon
 const get = id => els[id] || (els[id] = mk(id));
 for (const m of html.matchAll(/id="([^"$]+)"/g)) get(m[1]);
 for (const m of html.matchAll(/<input[^>]*id="([^"]+)"[^>]*>/g)) { const v = /value="([^"]*)"/.exec(m[0]); if (v) get(m[1]).value = v[1]; if (/checked/.test(m[0])) get(m[1]).checked = true; }
-for (const sid of ['segLuot', 'segMode']) {
+for (const sid of ['segLuot', 'segMode', 'segAmNgoai', 'segGa', 'segKhu']) {
   const blk = (html.match(new RegExp('id="' + sid + '"[^>]*>([\\s\\S]*?)</div>')) || [])[1] || '';
   get(sid).btns = [...blk.matchAll(/data-v="([^"]*)"( class="on")?/g)].map(m => { const b = mk(); b.dataset.v = m[1]; if (m[2]) b.classList.add('on'); return b; });
 }
@@ -34,6 +34,7 @@ vm.runInContext(ui.code, ctx);
 const setSeg = (id, v) => get(id).btns.forEach(b => b.classList.toggle('on', b.dataset.v === v));
 setSeg('segLuot', sc.luot || 'A');
 if (sc.mode !== undefined) setSeg('segMode', sc.mode);
+for (const [k, v] of Object.entries(sc.seg || {})) setSeg(k, v);
 const set = (o) => { for (const [k, v] of Object.entries(o || {})) { if (typeof v === 'boolean') get(k).checked = v; else get(k).value = v == null ? '' : String(v); } };
 set(sc.vals);
 (async () => {
@@ -41,7 +42,7 @@ set(sc.vals);
   await new Promise(r => setTimeout(r, 300));
   if (sc.redo) {
     get('redoBtn').onclick && get('redoBtn').onclick();
-    set(sc.redo); get('calcBtn').onclick(); await new Promise(r => setTimeout(r, 300));
+    set(sc.redo); for (const [k, v] of Object.entries(sc.redoSeg || {})) setSeg(k, v); get('calcBtn').onclick(); await new Promise(r => setTimeout(r, 300));
   }
   const box = get('lkBox').innerHTML;
   if (box) msgs.push(box.replace(/<[^>]+>/g, ' '));

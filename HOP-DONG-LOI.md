@@ -1,9 +1,9 @@
 # Hợp đồng lõi `climate-core.js` (dùng chung Ga-app ↔ SmartPoultry)
 
-Bản hợp đồng **1** · lõi **2026-12-24.2** · lập 24/12/2026. Kho công khai: không có số liệu trại thật.
+Bản hợp đồng **1** · lõi **2026-12-25.1** · lập 24/12/2026, sửa 25/12/2026. Kho công khai: không có số liệu trại thật.
 
 ## 1. Bề mặt ổn định (SmartPoultry được gọi)
-`VERSION` · `house(p)` · `bird(d)` · `target(d, rh)` · `feel(T, v, d)` · `level(lech, d)` · `recommend(h, d, To, RHo)` · **`danhGiaCamBien(h, d, mau, opt)`** · **`tongHopNgay(ketQua)`**.
+`VERSION` · `house(p)` · `bird(d)` · `target(d, rh)` · `feel(T, v, d)` · `level(lech, d)` · `recommend(h, d, To, RHo)` · **`danhGiaCamBien(h, d, mau, opt)`** · **`tongHopNgay(ketQua)`** · **`amTuKhoUot(T, Tw, P)`** · **`gioiHan(h, d, To, RHo)`**.
 Mọi hàm khác là **nội bộ**: có thể đổi mà không báo.
 
 Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi mạng, không lưu, không chạm màn hình. Giờ luôn do **bên gọi truyền vào** (số ms kiểu `Date.getTime()`, lấy theo giờ của thiết bị / cổng cảm biến, không lấy giờ điện thoại). Lõi trả **mã**, không trả câu; bên gọi tự đổi mã thành câu.
@@ -117,6 +117,17 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.3 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
   `node kiem-loi-chung.js <lõi.js> <golden_v4_3.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
 
+## 6b. Hai hàm thêm ngày 25/12 (14.99)
+- `amTuKhoUot(T, Tw, P = 1013,25 hPa)` → ẩm % từ nhiệt kế khô T và ướt Tw (°C), công thức máy khô–ướt có gió qua bầu ướt, A = 6,53·10⁻⁴ /K (WMO-No.8; ISO 7726 gió ≥ 3–5 m/s). Trả `null` khi Tw > T hoặc số vào sai.
+- `gioiHan(h, d, To, RHo)` → phân rã giới hạn khi nóng:
+  - `twb`: nhiệt kế ướt ngoài;
+  - `gio_co_ich` = min(UGA, gió bão hòa);
+  - `kh`: khí hậu, cảm nhận tốt nhất ở đầu giàn với thiết bị tốt (giàn hiệu suất tốt nhất UGA khi ngoài ≥ 28°C, không hạ quá điểm ẩm 85%, gió có ích tối đa — quy ước "thiết bị tốt");
+  - `chuong`: chuồng chạy hết thiết bị theo hồ sơ, tunnel đủ quạt 50 Hz, giàn nếu đúng luật, đánh giá ở đầu quạt. Mỗi phần có `{ t, rh, gio, gian, cn, mt, lech }`;
+  - `vung_tren`.
+- Ca vàng chuỗi giờ: mã kiểm (sha) không còn gồm số phiên bản lõi, nên thêm hàm không làm đổi ca vàng. Số trong ca giữ nguyên, đã đối chiếu ngày 25/12.
+
 ## 7. Nhật ký đổi
+- **2026-12-25.1** (đổi nhỏ): thêm `amTuKhoUot`, `gioiHan`. Các hàm cũ không đổi; bảng vàng v4.3 và ca vàng chuỗi giờ giữ nguyên số. Công cụ `tools/kiem-loi-chung.js` sửa cách tính mã kiểm ca chuỗi giờ (bỏ `phien_ban`): cần chép lại bản mới kèm `golden_cam_bien_v1.json` mới.
 - **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
 - Chưa làm (b2, chờ thông số YF500): đánh giá chi tiết theo chu kỳ hẹn giờ (T1/T2) và trạng thái quạt đọc từ cảm biến; trung bình nhiệt và đỉnh CO₂ theo từng chu kỳ.

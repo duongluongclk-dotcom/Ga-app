@@ -124,7 +124,7 @@ t('G8: dòng phụ đúng mục đích app (không "phân phối gió" của tab
 t('Nền sáng mặc định (14.94 nguyên tắc 6); chữ nội dung bảng không đơn cách (G5)', () => /--bg:#F4F6F3/.test(HTML()) && /\.lk #ctx,\.lk \.step,\.lk \.kv b,\.lk td,\.lk th,\.lk input,\.lk select\{font-family:var\(--sans\)\}/.test(HTML()));
 t('G1: một mục tiêu duy nhất kèm ẩm dùng để tra; không còn "Mục tiêu (mô hình)"', () => {
   const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
-  return !/Mục tiêu \(mô hình\)/.test(r.html) && /mục tiêu [\d,]+°C \(gà 30 ngày, ẩm \d+%\)/.test(r.html);
+  return !/Mục tiêu \(mô hình\)/.test(r.html) && /mục tiêu [\d,]+°C \(gà 30 ngày, ẩm \d+% đo\)/.test(r.html);
 });
 t('G9: ô "Đang chạy" trống ghi "chưa ghi", không "—"', () => {
   const r = R({ mode: 'toi_thieu', vals: { age: 20, sN: 2, mT: 23, mR: 65, oT: 18, oR: 70 } });
@@ -315,6 +315,63 @@ t('Soát 14.96 v3-N1c: tuổi ±1 — ngoài 22°C, tunnel 1, đo 26°C 🟠: g�
 t('Soát 14.96 v3-N2: gà nóng, đầu giàn ước tính — gà 16 ngày, ngoài 27°C, tunnel 9, 👁 nóng → không bớt quạt làm dự kiến xấu hơn', () => {
   const r = RP({ mode: 'tunnel', vals: { age: 16, sN: 9, mT: 30.9, mR: 65, oT: 27, oR: 60 } }), k = r.duKien;
   return !(r.dbg.N.fam === 'tunnel' && r.dbg.N.n < 9 && k && k.lv && IDX[k.lv.muc] > IDX[r.dbg.muc]); });
+/* ---- 14.99 (anh duyệt 25/12) ---- */
+const S4 = { mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 31.5, mR: 75, oT: 35, oR: 55 } };
+const S5 = { mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, mR: 78, oT: 36, oR: 55 } };
+t('14.99-1: không nhập ẩm → vẫn tính, ghi "ẩm … ước tính", mục tiêu dạng khoảng', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, oT: 34, oR: 55 } });
+  return /id="bangChay"/.test(r.html) && /ước tính, chưa đo/.test(r.html) && /mục tiêu [\d,]+–[\d,]+°C/.test(r.html) && /ước tính, chưa đo/.test(r.share || '');
+});
+t('14.99-1: nhiệt kế khô–ướt 30 / 25 → ẩm 67% (WMO, A = 6,53·10⁻⁴)', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30, mTw: 25, oT: 34, oR: 55 } });
+  return Math.abs(C.amTuKhoUot(30, 25) - 66.8) < 0.3 && /ẩm 67% nhiệt kế khô–ướt/.test(r.html) && C.amTuKhoUot(30, 31) === null;
+});
+t('14.99-1: nhiệt kế ướt cao hơn khô → báo, không tính', () => { const r = RP({ mode: '', vals: { age: 21, mT: 24, mTw: 25, oT: 18, oR: 70 } }); return /Nhiệt kế ướt/.test(r.msg) && !/id="bangChay"/.test(r.html); });
+t('14.99-1: mất mạng, chỉ nhiệt kế ngoài + chọn "nồm ẩm" → tính được, ghi ẩm ngoài ước tính thô', () => {
+  const r = RP({ mode: 'toi_thieu', seg: { segAmNgoai: 'nom' }, vals: { age: 25, sN: 1, sT1: 40, sT2: 260, mT: 23, oT: 20 } });
+  return /id="bangChay"/.test(r.html) && /ước tính thô/.test(r.html);
+});
+t('14.99-1: ẩm ước tính > 80% → không khuyên bật giàn khi chưa đo (đo 80% thì có giàn)', () => {
+  const a = RP({ mode: 'tunnel', vals: { age: 30, sN: 9, mT: 31, oT: 34, oR: 70 } }), b = RP({ mode: 'tunnel', vals: { age: 30, sN: 9, mT: 31, mR: 80, oT: 34, oR: 70 } });
+  return a.lichSu[0].do.rh > 80 && !a.dbg.N.gian && b.dbg.N.gian;
+});
+t('14.99-1: ẩm đo được thì không có khoảng mục tiêu, không "mức chưa chắc"', () => { const r = RP(S5); return !/Mức chưa chắc/.test(r.html) && /ẩm 78% đo/.test(r.html); });
+t('14.99-2: số đạt + gà há mỏ → làm mát 1 nấc, mức 👁 nóng theo gà, hai nhãn "Theo số / Theo gà"', () => {
+  const r = RP({ mode: 'chuyen_tiep', seg: { segGa: 'nong' }, vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  return r.dbg.muc === 'theo_doi' && r.dbg.phia === 'nong' && r.dbg.N.T1 > 150 && /Theo số: Trong mục tiêu · Theo gà: 😮 há mỏ — <b>khác nhau/.test(r.html);
+});
+t('14.99-2: số đạt + gà dồn cục → làm ấm 1 nấc, không ra số dự kiến theo số đo bị nghi', () => {
+  const r = RP({ mode: 'chuyen_tiep', seg: { segGa: 'lanh' }, vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  return r.dbg.phia === 'lanh' && r.dbg.N.T1 < 150 && (!r.duKien || !!r.duKien.khong) && !/xấu hơn/.test(r.html);
+});
+t('14.99-2: số 🔴 nóng + gà rải đều → chỉ 1 nấc (không nhảy số quạt mô hình)', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'dat' }, vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  return r.dbg.N.n === 7;
+});
+t('14.99-2: số lạnh + gà há mỏ (ngược) → không làm ấm; câu kiểm nhiệt kế', () => {
+  const r = RP({ mode: 'toi_thieu', seg: { segGa: 'nong' }, vals: { age: 3, sN: 2, mT: 26, mR: 60, oT: 12, oR: 80 } });
+  return r.dbg.qN >= r.dbg.qS && !r.dbg.N.suoi && /kiểm lại nhiệt kế/.test(r.html);
+});
+t('14.99-2: số đạt + gà 🥵 → mức ít nhất 🟠; số nóng + 🥵 → 🔴', () => {
+  const a = RP({ mode: 'chuyen_tiep', seg: { segGa: 'ratnong' }, vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  const b = RP({ mode: 'tunnel', seg: { segGa: 'ratnong' }, vals: { age: 30, sN: 5, mT: 28.5, mR: 72, oT: 31, oR: 65 } });
+  return IDX[a.dbg.muc] >= 2 && b.dbg.muc === 'khan';
+});
+t('14.99-2: lịch sử lưu hành vi gà và nguồn ẩm', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'nong' }, vals: { age: 30, sN: 6, mT: 30, oT: 33, oR: 60 } });
+  return r.lichSu[0].hanh_vi === 'nong' && r.lichSu[0].am_nguon === 'uoc_tinh';
+});
+t('14.99-3: ghi 9 quạt + giàn mà chuồng nóng hơn tính → không "hết khả năng thiết bị", có "Kiểm 6 điểm" và giới hạn có số', () => {
+  const r = RP(S4);
+  return !/hết khả năng thiết bị|thiết bị đã chạy tối đa|Đang chạy tối đa thiết bị/.test(r.html) && /Kiểm 6 điểm trước khi kết luận/.test(r.html) && /Giới hạn ở đâu: khí hậu/.test(r.html) && !/hết khả năng/.test(r.share || '');
+});
+t('14.99-3: đủ thiết bị, số đo khớp mô hình (S5) → giới hạn khí hậu kèm nhiệt kế ướt, không bắt kiểm 6 điểm', () => {
+  const r = RP(S5); return /nhiệt kế ướt ngoài [\d,]+°C/.test(r.html) && !/Kiểm 6 điểm trước/.test(r.html) && /quản lý đàn/.test(r.html);
+});
+t('14.99-3: lõi gioiHan — làm mát không hạ quá ẩm 85%; cảm nhận khí hậu ≤ chuồng chạy hết', () => {
+  const h = C.house({ W: 14, L: 90, H: 2, N: 12600, fans: { n: 9, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, heater: { kw: 40 } });
+  const g = C.gioiHan(h, 35, 35, 55); return g.kh.rh <= 85.01 && g.kh.cn <= g.chuong.cn + 1e-9 && g.twb > 27 && g.twb < 28.5 && g.kh.t >= g.twb;
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

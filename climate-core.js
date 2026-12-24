@@ -4,7 +4,7 @@
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-24.2';
+const VERSION = '2026-12-25.1';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -521,6 +521,27 @@ function tongHopNgay(ds){ const moi=new Map();
   o.phat_hien_bao=[...ph.values()].map(p=>Object.assign({},p,{ dang_dien_ra:!!(cuoi[p.ma]&&cuoi[p.ma].tu===p.tu_gio) })).sort((a,b)=>a.tu_gio-b.tu_gio);
   return o; }
 
-const API={ VERSION, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+/* ---------- 14.99 (anh duyệt 25/12): ẩm từ nhiệt kế khô–ướt; phân rã giới hạn khi nóng ---------- */
+/* Máy đo khô–ướt có gió thổi qua bầu ướt: e = es(Tw) − A·P·(T − Tw), A = 6,53·10⁻⁴ /K (WMO-No.8, ẩm kế Assmann; ISO 7726: gió ≥ 3–5 m/s);
+   es theo Magnus trên mặt nước (WMO-No.8 phụ lục 4.B). Trả ẩm % (null nếu số vào sai). */
+function amTuKhoUot(T,Tw,P){ if(!isFinite(T)||!isFinite(Tw)||Tw>T+0.05) return null; P=isFinite(P)&&P>500?P:1013.25;
+  const es=t=>6.112*Math.exp(17.62*t/(243.12+t)), e=es(Math.min(Tw,T))-6.53e-4*P*(T-Math.min(Tw,T)); return Math.max(0,Math.min(100,100*e/es(T))); }
+/* Phân rã giới hạn khi nóng (14.99 việc 3):
+   kh = khí hậu: cảm nhận tốt nhất có thể ở đầu giàn với thiết bị tốt (giàn hiệu suất UGA tốt nhất eta15(0) khi ngoài ≥ 28°C,
+        nhưng không hạ quá điểm ẩm 85% của luật giàn; gió tới trần gió có ích min(UGA, gió bão hòa)) — "quy ước: thiết bị tốt" ;
+   chuong = chuồng chạy hết thiết bị theo hồ sơ (tunnel đủ quạt 50 Hz, giàn nếu được phép), đánh giá ở đầu quạt. */
+function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), vcap=Math.min(ugaWind(d),vsat(d));
+  let Tp=To, rhp=RHo, coGian=false;
+  /* làm mát bay hơi đi theo đường nhiệt kế ướt không đổi; dừng ở mức thấp hơn giữa hiệu suất giàn và ẩm 85% (luật giàn) */
+  if(To>=28){ let T2=To-eta15(0)*potential(To,RHo); if(wetbulb(T2,85)>twb){ let lo=T2,hi=To; for(let k=0;k<40;k++){ const m=(lo+hi)/2; if(wetbulb(m,85)>twb) hi=m; else lo=m; } T2=hi; }
+    if(T2<To-0.05){ Tp=T2; rhp=Math.min(85,rhOfCooled(To,RHo,T2)); coGian=true; } }
+  const cnK=feel(Tp,vcap,d), mtK=target(d,rhp);
+  let chuong=null;
+  if(h.fans.n>0){ const gOk=To>=28&&h.pad.area>0, sm=simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:gOk});
+    const useG=gOk&&sm.rh_dau_quat<=85, sm2=useG?sm:simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:false});
+    const cn=feel(sm2.dau_quat,sm2.gio,d), mt=target(d,sm2.rh_dau_quat); chuong={ t:sm2.dau_quat, rh:sm2.rh_dau_quat, gio:sm2.gio, gian:useG, cn, mt, lech:cn-mt }; }
+  return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
+}
+const API={ VERSION, amTuKhoUot, gioiHan, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

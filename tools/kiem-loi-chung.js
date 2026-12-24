@@ -32,7 +32,8 @@ function chayVangCamBien(C, thoiTiet) {
       const s = C.tongHopNgay(ds);
       out[`${mua}_${d}`] = { muc: ds.map(o => o.nhiet && o.nhiet.muc), bao: s.phat_hien_bao.map(p => [p.ma, p.muc, (p.tu_gio - t0) / 6e4, p.keo_dai_phut]),
         trong: Math.round(s.phut.nhiet.trong_muc_tieu), suoi: Math.round(s.suoi_kwh_uoc * 10) / 10,
-        sha: crypto.createHash('sha1').update(JSON.stringify([ds.map(o => [o.nhiet, o.phut, o.phat_hien]), s])).digest('hex').slice(0, 12) };
+        sha: crypto.createHash('sha1').update(JSON.stringify([ds.map(o => [o.nhiet, o.phut, o.phat_hien]), Object.assign({}, s, { phien_ban: undefined })])).digest('hex').slice(0, 12) };
+      /* mã kiểm không gồm số phiên bản lõi: thêm hàm mới (đổi nhỏ) không làm đổi ca vàng (25/12) */
     }
   }
   return out;

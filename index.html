@@ -1529,7 +1529,7 @@ function ngoaiTuThoiTiet(ds,t){ if(!Array.isArray(ds)) return null; const p=ds.f
 // Nối tiếp từ cửa sổ trước qua noi_tiep[ma]; đoạn ước tính phủ cả khung nên đo khoảng cách từ cuối khung (t_het).
 // bao_luc = lần đầu đủ điều kiện báo; bao_luc_khan = lần đầu đủ điều kiện 🔴.
 function chuoiPhatHien(ma, doan, maxGap, toi, truoc, uoc){
-  const ra=[]; let r=null, carry=truoc&&truoc[ma]&&(!!truoc[ma].uoc_tinh===!!uoc)?truoc[ma]:null;
+  const c0=truoc&&truoc[ma], ra=[]; let r=null, carry=c0&&(!!c0.uoc_tinh===!!uoc)&&isFinite(c0.t_cuoi)&&isFinite(c0.gcc)&&isFinite(c0.gkh)?c0:null;
   const dong=dang=>{ ra.push({ ma, muc:r.muc, muc_cuoi:r.muc_cuoi, tu_gio:r.tu, toi_gio:r.cuoi, keo_dai_phut:Math.round((r.cuoi-r.tu)/6e4), so_do:r.dinh, nguong:r.nguong,
     bao:r.bao_luc!=null, bao_luc:r.bao_luc, bao_luc_khan:r.bao_luc_khan, dang_dien_ra:dang, uoc_tinh:!!uoc }); };
   for(const s of doan){
@@ -1537,7 +1537,7 @@ function chuoiPhatHien(ma, doan, maxGap, toi, truoc, uoc){
     const on=!!s.muc&&hang(s.muc)>=1;
     if(r&&(!on||s.t-r.t_cuoi>maxGap)){ dong(false); r=null; }
     if(!on){ carry=null; continue; }
-    if(!r){ r=carry&&s.t-carry.t_cuoi<=maxGap?Object.assign({},carry):{ tu:s.tu, muc:'trong_muc_tieu', dinh:null, gcc:0, gkh:0, bao_luc:null, bao_luc_khan:null, nguong:null }; carry=null; }
+    if(!r){ r=carry&&s.t>=carry.t_cuoi&&s.t-carry.t_cuoi<=maxGap?Object.assign({},carry):{ tu:s.tu, muc:'trong_muc_tieu', dinh:null, gcc:0, gkh:0, bao_luc:null, bao_luc_khan:null, nguong:null }; carry=null; }
     if(hang(s.muc)>hang(r.muc)) r.muc=s.muc;
     r.muc_cuoi=s.muc;
     if(r.dinh==null||s.cuc(s.so_do,r.dinh)) r.dinh=s.so_do;
@@ -1567,30 +1567,35 @@ function danhGiaCamBien(hp,d,mau,opt){ opt=opt||{};
   if(isFinite(opt.tu)) S=S.filter(s=>s.t>=opt.tu); if(isFinite(opt.toi)) S=S.filter(s=>s.t<opt.toi);
   const truoc=opt.noi_tiep||{}, buocCu=truoc._buoc||{};
   // chu kỳ từng chuỗi số: opt.chu_ky_s → trung vị khoảng cách của chính chuỗi đó → chu kỳ cửa sổ trước → 300 s (bản ghi tách trường không làm chu kỳ ngắn lại)
+  // (≥ 2 khoảng mới tin trung vị — lấy trung vị dưới; có chu kỳ cửa sổ trước thì không vượt nó; 1 khoảng → không quá 300 s; mất số dài không làm chu kỳ dài ra)
   const buocOf=(ts,key)=>{ if(opt.chu_ky_s>0) return opt.chu_ky_s*1000; const sp=[]; for(let i=1;i<ts.length;i++) if(ts[i]>ts[i-1]) sp.push(ts[i]-ts[i-1]);
-    sp.sort((a,b2)=>a-b2); return sp.length?sp[Math.floor(sp.length/2)]:buocCu[key]>0?buocCu[key]:300e3; };
+    sp.sort((a,b2)=>a-b2); const cu=isFinite(buocCu[key])&&buocCu[key]>0?buocCu[key]:null;
+    const m=sp.length>=2?sp[Math.floor((sp.length-1)/2)]:sp.length===1?Math.min(sp[0],300e3):null;
+    return m!=null?(cu?Math.min(m,cu):m):cu||300e3; };
   const gapOf=st=>Math.max(3*st,15*60e3), buoc={};
   const tsT=S.filter(s=>s.trong&&s.trong.T!=null).map(s=>s.t), stepT=buocOf(tsT.length?tsT:S.map(s=>s.t),'trong.T');
   const tu=isFinite(opt.tu)?opt.tu:S.length?S[0].t:null, toi=isFinite(opt.toi)?opt.toi:S.length?S[S.length-1].t+stepT:null;
   out.tu_gio=tu; out.toi_gio=toi;
   if(tu==null||toi==null||!(toi>tu)){ ly('thieu_khung_gio'); return out; }
   // cảm biến / cổng đứng: đuôi các bản ghi CÙNG BỘ TRƯỜNG giống hệt kéo dài ≥ 30 phút, đếm nối qua cửa sổ (noi_tiep._dy) → bỏ đúng đoạn đứng
-  const dung=new Set(), dy={}, FS=['T','RH','co2','nh3'];
+  const dung=new Set(), dy={}, FS=['T','RH','co2','nh3'], ksOf=(s,g)=>g+':'+FS.filter(f=>s[g][f]!=null).join(',');
   for(const g of ['trong','ngoai']){ const R0=S.filter(s=>s[g]&&typeof s[g]==='object');
-    const nhom=new Map(); for(const s of R0){ const ks=g+':'+FS.filter(f=>s[g][f]!=null).join(','); if(!nhom.has(ks)) nhom.set(ks,[]); nhom.get(ks).push(s); }
+    const nhom=new Map(); for(const s of R0){ const ks=ksOf(s,g); if(!nhom.has(ks)) nhom.set(ks,[]); nhom.get(ks).push(s); }
     for(const [ks,R] of nhom){ if(ks.endsWith(':')) continue;
       const sig=s=>JSON.stringify(FS.map(f=>s[g][f]??null)), last=sig(R[R.length-1]), mg=gapOf(buocOf(R.map(s=>s.t),'_dy'));
       let j=R.length-1; while(j>0&&sig(R[j-1])===last&&R[j].t-R[j-1].t<=mg) j--;
       const c=truoc._dy&&truoc._dy[ks]; let t0=R[j].t;
-      if(j===0&&c&&c.sig===last&&R[0].t-c.cuoi<=mg) t0=c.tu;
+      if(j===0&&c&&c.sig===last&&R[0].t>=c.cuoi&&R[0].t-c.cuoi<=mg) t0=c.tu;
       dy[ks]={ sig:last, tu:t0, cuoi:R[R.length-1].t };
-      if(R[R.length-1].t-t0>=DUNG_YEN_MS&&(R.length-j>=2||t0<R[j].t)){ for(const s of R.slice(j)) dung.add(g+'@'+s.t); out.chat_luong.push({ truong:g, ly_do:'dung_yen', so_mau:R.length-j }); } } }
+      // bộ trường chỉ có NH₃ đứng ở 0: cảm biến khí ở mức sàn là số thật, không coi là đứng
+      const sanKhi=ks===g+':nh3'&&R[R.length-1][g].nh3===0;
+      if(!sanKhi&&R[R.length-1].t-t0>=DUNG_YEN_MS&&(R.length-j>=2||t0<R[j].t)){ for(const s of R.slice(j)) dung.add(ks+'@'+s.t); out.chat_luong.push({ truong:ks, ly_do:'dung_yen', so_mau:R.length-j }); } } }
   out.noi_tiep._dy=dy;
   // chuỗi số hợp lệ từng trường (đã trừ lệch cảm biến; ẩm kẹp ≤ 100 sau khi trừ)
   const TR={ 'trong.T':['trong','T','T',dT], 'trong.RH':['trong','RH','RH',dR], 'trong.co2':['trong','co2','co2',0], 'trong.nh3':['trong','nh3','nh3',0], 'ngoai.T':['ngoai','T','T',0], 'ngoai.RH':['ngoai','RH','RH',0] };
   const ser={};
   for(const key in TR){ const [g,f,kd,off]=TR[key]; let nd=0; const a=[];
-    for(const s of S){ const v=s[g]&&s[g][f]; if(v==null||dung.has(g+'@'+s.t)) continue;
+    for(const s of S){ const v=s[g]&&s[g][f]; if(v==null||dung.has(ksOf(s,g)+'@'+s.t)) continue;
       let x=v-off; if(f==='RH'&&hopLe(v,'RH')&&x>100) x=100;
       if(hopLe(x,kd)) a.push({ t:s.t, v:x }); else nd++; }
     buoc[key]=buocOf(a.map(x=>x.t),key);
@@ -1621,7 +1626,7 @@ function danhGiaCamBien(hp,d,mau,opt){ opt=opt||{};
   const ttS=S.filter(s=>s.tt!=null).map(s=>({ t:s.t, v:ttHopLe(h,s.tt)?s.tt:null }));
   if(ttS.some(x=>!x.v)) ly('trang_thai_sai');
   const mgTT=gapOf(buocOf(ttS.map(x=>x.t),'_tt')); buoc._tt=buocOf(ttS.map(x=>x.t),'_tt');
-  if(ttS.length) out.noi_tiep._tt=ttS[ttS.length-1]; else if(truoc._tt&&toi-truoc._tt.t<=mgTT) out.noi_tiep._tt=truoc._tt;
+  if(ttS.length){ const x=ttS[ttS.length-1]; out.noi_tiep._tt={ t:x.t, v:x.v?JSON.parse(JSON.stringify(x.v)):null }; } else if(truoc._tt&&toi-truoc._tt.t<=mgTT) out.noi_tiep._tt=truoc._tt;
   const rhA=ser['trong.RH']; if(rhA.length) out.noi_tiep._rh=rhA[rhA.length-1]; else if(truoc._rh&&toi-truoc._rh.t<=gapOf(buoc['trong.RH'])) out.noi_tiep._rh=truoc._rh;
   // gió tối đa của chuồng (đủ quạt 50 Hz); hồ sơ thiếu số quạt / lưu lượng tunnel → không giới hạn (hiệu ứng gió tự kẹp trần 6°C)
   const thieuQuat=h.missing.includes('quat.so_luong')||h.missing.includes('quat.luu_luong_tunnel');
@@ -1631,10 +1636,12 @@ function danhGiaCamBien(hp,d,mau,opt){ opt=opt||{};
   for(const s of dT_){ const ms=s.toi-s.tu; phut.co_so+=ms/6e4;
     const rh=truocDo(ser['trong.RH'],s.t,mgRH,truoc._rh), tt=truocDo(ttS,s.t,mgTT,truoc._tt), ttv=tt&&tt.v;
     const tg1=rh?target(b.d,rh.v):tMin, tg2=rh?target(b.d,rh.v):tMax;
-    const fHi=ttv?feel(s.v,gioTheoTT(h,ttv,k),b.d):s.v, fLo=ttv?fHi:feel(s.v,vMax,b.d);
+    // tunnel mà hồ sơ chưa có lưu lượng quạt → gió chưa biết: tính theo cận như thiếu trạng thái (không dùng lưu lượng mặc định như số thật)
+    const ttGio=ttv&&!(ttv.mode==='tunnel'&&thieuQuat); if(ttv&&!ttGio) ly('thieu_thong_so_quat');
+    const fHi=ttGio?feel(s.v,gioTheoTT(h,ttv,k),b.d):s.v, fLo=ttGio?fHi:feel(s.v,vMax,b.d);
     const hi=fHi-tg1, lo=fLo-tg2; let L=null, lech=null;
-    if(hi<-1){ lech=hi; L=level(hi,b.d,false); if(!ttv) ly('lanh_chua_tru_gio'); if(!rh) ly('thieu_am_trong'); }
-    else if(lo>UP){ lech=lo; L=level(lo,b.d,false); if(!ttv) ly('nong_chua_biet_gio'); if(!rh) ly('thieu_am_trong'); }
+    if(hi<-1){ lech=hi; L=level(hi,b.d,false); if(!ttGio) ly('lanh_chua_tru_gio'); if(!rh) ly('thieu_am_trong'); }
+    else if(lo>UP){ lech=lo; L=level(lo,b.d,false); if(!ttGio) ly('nong_chua_biet_gio'); if(!rh) ly('thieu_am_trong'); }
     else if(lo>=-1&&hi<=UP){ lech=(hi+lo)/2; L=level(lech,b.d,false); }
     else { if(!ttv) ly('thieu_trang_thai_quat'); if(!rh) ly('thieu_am_trong'); }
     if(L){ lechs.push(lech); if(L.muc==='trong_muc_tieu') phut.nhiet.trong_muc_tieu+=ms/6e4; else cong(phut.nhiet[L.phia],L.muc,ms); }
@@ -1673,10 +1680,10 @@ function danhGiaCamBien(hp,d,mau,opt){ opt=opt||{};
   return out; }
 
 // Tổng hợp một ngày từ các kết quả danhGiaCamBien (SmartPoultry lưu kết quả cửa sổ, không lưu mẫu thô).
-// Cùng khung: giữ kết quả đứng sau. Cửa sổ chồng lên cửa sổ trước bị bỏ (ly_do cua_so_chong). Tỉ lệ trong mục tiêu tách số đo và ước tính.
+// Cùng giờ bắt đầu: giữ kết quả đứng sau. Cửa sổ chồng lên cửa sổ trước bị bỏ (ly_do cua_so_chong). Tỉ lệ trong mục tiêu tách số đo và ước tính.
 function tongHopNgay(ds){ const moi=new Map();
-  // cùng khung (cùng tu_gio + toi_gio, ví dụ tính lại khi số đến muộn) → giữ kết quả đứng sau trong danh sách
-  for(const x of (Array.isArray(ds)?ds:[])) if(x&&x.phut&&isFinite(x.tu_gio)&&isFinite(x.toi_gio)) moi.set(x.tu_gio+'|'+x.toi_gio,x);
+  // cùng giờ bắt đầu (ví dụ tính lại khi số đến muộn, khung có thể dài hơn) → giữ kết quả đứng sau trong danh sách
+  for(const x of (Array.isArray(ds)?ds:[])) if(x&&x.phut&&isFinite(x.tu_gio)&&isFinite(x.toi_gio)) moi.set(x.tu_gio,x);
   ds=[...moi.values()].sort((a,b)=>a.tu_gio-b.tu_gio||a.toi_gio-b.toi_gio);
   const z=()=>({ trong_muc_tieu:0, lanh:{theo_doi:0,can_chu_y:0,khan:0}, nong:{theo_doi:0,can_chu_y:0,khan:0}, chua_tinh:0 });
   const o={ phien_ban:VERSION, so_cua_so:0, tu_gio:null, toi_gio:null,

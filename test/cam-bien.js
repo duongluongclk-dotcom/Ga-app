@@ -4,7 +4,7 @@ const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const arg = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const C = require(arg[0] ? path.resolve(arg[0]) : '../climate-core.js');
 const T = [], t = (n, f) => T.push([n, f]);
-const H = C.house({ heater: { kw: 40 } });
+const H = C.house({ heater: { kw: 40 }, fans: { n: 9, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 } });
 const T0 = Date.UTC(2026, 11, 24, 17, 0), M = 60e3;
 // chuỗi mẫu 5 phút; f(i) trả { trong, ngoai, tt }; nhiễu nhỏ để không bị coi là cảm biến đứng
 const chuoi = (n, f, t0 = T0, buoc = 5) => Array.from({ length: n }, (_, i) => Object.assign({ t: t0 + i * buoc * M }, f(i)));
@@ -225,6 +225,34 @@ t('Soát v2 gợi ý: mẫu "chưa tính" giữa chuỗi nóng không làm đứ
   const o = DG(35, m, { tu: T0, toi: T0 + 60 * M }), p = ph(o, 'nhiet_nong');
   const ng = DG(20, [{ t: T0, ngoai: { T: 30, RH: 60 } }, { t: T0 + 1, trong: { T: 22, RH: 65 } }], { tu: T0, toi: T0 + 60 * M, thoi_tiet: [{ t: T0, T: 15, RH: 80 }, { t: T0 + 60 * M, T: 15, RH: 80 }] });
   return p.length === 1 && p[0].bao && p[0].bao_luc === T0 + 35 * M && ng.ngoai.nguon === 'thoi_tiet';
+});
+
+// ---- Soát độc lập vòng 3 (24/12): mỗi ca đỏ trên lõi 7a288f6 ----
+t('Soát v3 Chặn: T/RH và NH₃ bản ghi riêng cùng giờ, NH₃ đứng 0 ppm 40 phút → không mất số nhiệt; gà 5 ngày 🔴 lạnh vẫn báo; NH₃ 0 không bị coi là đứng', () => {
+  const tt = { mode: 'toi_thieu', so_quat: 1 }, Tl = tMT(5) - 4, m = [];
+  for (let i = 0; i < 9; i++) { m.push({ t: T0 + i * 5 * M, trong: { T: Tl + nz(i), RH: 65 }, tt }); m.push({ t: T0 + i * 5 * M, trong: { nh3: 0 } }); }
+  const o = DG(5, m, { tu: T0, toi: T0 + 45 * M });
+  return o.du_so && o.khi.T && ph(o, 'nhiet_lanh').some(p => p.bao) && !o.chat_luong.some(c => c.ly_do === 'dung_yen') && o.khi.nh3 && o.khi.nh3.max === 0;
+});
+t('Soát v3-1: cửa sổ chỉ 2 mẫu cách 40 phút (chu kỳ cửa sổ trước 5 phút) → không suy chu kỳ 40 phút: thieu_so_trong, 1 số 🔴 không thành "🔴 10 phút"', () => {
+  const a = DG(5, chuoi(6, i => ({ trong: { T: 26 + nz(i), RH: 65 } })), { tu: T0 - 30 * M, toi: T0 });
+  const Tl = tMT(5) - 4, b = DG(5, [{ t: T0, trong: { T: Tl, RH: 65 } }, { t: T0 + 40 * M, trong: { T: 26.1, RH: 65 } }], { tu: T0, toi: T0 + 60 * M, noi_tiep: a.noi_tiep });
+  const p = ph(b, 'nhiet_lanh')[0];
+  return b.ly_do.includes('thieu_so_trong') && Math.round(b.phut.co_so) === 10 && p && !p.bao && p.bao_luc_khan == null;
+});
+t('Soát v3-2: hồ sơ chưa có lưu lượng tunnel + tt tunnel 9 quạt → không kết luận "trong mục tiêu" từ lưu lượng mặc định (thieu_thong_so_quat)', () => {
+  const h = C.house({ heater: { kw: 40 }, fans: { n: 9 } }), tt = { mode: 'tunnel', so_quat: 9, hz: 50 };
+  const o = C.danhGiaCamBien(h, 35, chuoi(6, i => ({ trong: { T: 28 + nz(i), RH: 65 }, tt })), { tu: T0, toi: T0 + 30 * M });
+  return !(o.nhiet && o.nhiet.muc === 'trong_muc_tieu') && o.ly_do.includes('thieu_thong_so_quat');
+});
+t('Soát v3 gợi ý: noi_tiep._tt là bản sao (bên gọi sửa đối tượng tt sau đó không làm đổi); dung_yen ghi bộ trường; noi_tiep của cửa sổ SAU không nối vào cửa sổ trước; cùng giờ bắt đầu giữ bản sau', () => {
+  const tt = { mode: 'toi_thieu', so_quat: 1 }, o = DG(20, chuoi(3, i => ({ trong: { T: 22 + nz(i), RH: 65 }, tt })), { tu: T0, toi: T0 + 15 * M });
+  tt.so_quat = 5; const ok1 = o.noi_tiep._tt.v.so_quat === 1;
+  const d = DG(20, chuoi(8, () => ({ trong: { T: 23, RH: 70 } })), { tu: T0, toi: T0 + 40 * M });
+  const f = i => ({ trong: { co2: 3200 + i } }), late = DG(20, chuoi(4, f, T0 + 60 * M), { tu: T0 + 60 * M, toi: T0 + 80 * M });
+  const early = DG(20, chuoi(4, f), { tu: T0, toi: T0 + 20 * M, noi_tiep: late.noi_tiep });
+  const w1 = DG(20, chuoi(4, f), { tu: T0, toi: T0 + 20 * M }), w2 = DG(20, chuoi(6, f), { tu: T0, toi: T0 + 30 * M }), sm = C.tongHopNgay([w1, w2]);
+  return ok1 && d.chat_luong.some(c => c.ly_do === 'dung_yen' && c.truong === 'trong:T,RH') && ph(early, 'co2')[0].tu_gio === T0 && sm.so_cua_so === 1 && Math.round(sm.phut.co2.can_chu_y) === 30 && !sm.ly_do.includes('cua_so_chong');
 });
 
 // ---- Ca vàng chuỗi giờ: thời tiết thực Hà Nội (lứa đông + hè), chỉ thời tiết (ước tính), cửa sổ 60 phút, tuổi 3 / 20 / 35 ----

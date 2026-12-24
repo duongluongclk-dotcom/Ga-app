@@ -21,7 +21,7 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 | `opt.noi_tiep` | `noi_tiep` của cửa sổ liền trước (đếm kéo dài + cảm biến đứng qua cửa sổ). Bên gọi chỉ lưu và truyền lại, không đọc hay sửa bên trong | không |
 | `opt.lech_cam_bien` | `{ T, RH }` = số cảm biến − số Kestrel đo cạnh cảm biến; số dùng = số cảm biến − lệch | không |
 | `opt.k` | hệ số gió tầm gà (mặc định 1) | không |
-| `opt.chu_ky_s` | chu kỳ gửi số (giây). Mặc định tính riêng từng chuỗi số: lấy trung vị khoảng cách của chính chuỗi đó; nếu không có thì lấy chu kỳ của cửa sổ trước; nếu vẫn không có thì 300 s. Các bản ghi tách trường không làm chu kỳ ngắn lại | không |
+| `opt.chu_ky_s` | chu kỳ gửi số (giây). Mặc định tính riêng từng chuỗi số: cần ít nhất 2 khoảng cách mới lấy trung vị (trung vị dưới), và không vượt chu kỳ của cửa sổ trước; chỉ có 1 khoảng thì tối đa 300 s; không có thì lấy chu kỳ cửa sổ trước, rồi mới tới 300 s. Mất số dài không làm chu kỳ dài ra; bản ghi tách trường không làm chu kỳ ngắn lại | không |
 
 **Đầu ra**
 - `phien_ban`, `tuoi`, `tu_gio`, `toi_gio`.
@@ -59,7 +59,10 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
   - Cả hai cận nằm trong vùng: trong mục tiêu.
   - Còn lại: chưa tính (`thieu_trang_thai_quat` / `thieu_am_trong`), không báo.
 - `tt` và ẩm giữ giá trị gần nhất trước đó, tối đa max(3 × chu kỳ, 15 phút), kể cả giá trị của cửa sổ trước (nhờ `noi_tiep`).
-- Hồ sơ thiếu số quạt hoặc lưu lượng tunnel thì cận gió không giới hạn (hiệu ứng gió tự kẹp trần 6°C).
+- Hồ sơ thiếu số quạt hoặc lưu lượng tunnel (`house().missing` có `quat.so_luong` / `quat.luu_luong_tunnel`):
+  - cận gió không giới hạn (hiệu ứng gió tự kẹp trần 6°C);
+  - có `tt` tunnel thì gió vẫn coi là chưa biết, tính theo cận, mã `thieu_thong_so_quat` (không dùng lưu lượng mặc định như số thật).
+  - Muốn tính cảm nhận khi chạy tunnel, hồ sơ phải có số quạt và lưu lượng đo ở mặt quạt.
 - Cảm biến ngoài trời đã cũ mà có thời tiết theo giờ thì dùng thời tiết.
 - `tt` sai (mode lạ, số quạt ngoài 0…số quạt chuồng, Hz ngoài 0–60) thì bỏ qua `tt` đó, ghi `trang_thai_sai`.
 - Không có nhiệt trong chuồng: dùng ước tính theo mô hình. Nếu mô hình cần sưởi mà hồ sơ chưa có kW máy sưởi thì không kết luận (`chua_co_thong_so_suoi`).
@@ -68,7 +71,7 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 Trả về:
 - `so_cua_so`, `tu_gio`, `toi_gio`.
 - `phut`: cộng dồn, thêm `khong_co_cua_so` (khoảng trống giữa các cửa sổ).
-- Hai kết quả cùng khung (cùng `tu_gio` và `toi_gio`, ví dụ tính lại khi số đến muộn) thì giữ kết quả đứng sau trong danh sách. Cửa sổ chồng lên cửa sổ trước thì bỏ, ghi `cua_so_chong` vào `ly_do`.
+- Hai kết quả cùng giờ bắt đầu `tu_gio` (ví dụ tính lại khi số đến muộn, khung có thể dài hơn) thì giữ kết quả đứng sau trong danh sách. Cửa sổ chồng lên cửa sổ trước thì bỏ, ghi `cua_so_chong` vào `ly_do`.
 - `ty_le_trong_muc_tieu {cam_bien, uoc_tinh}`: tính trên số phút đánh giá được, tách riêng số đo và ước tính.
 - `lech {min, max}` (cực trị các mẫu), `khi {T {min, max}, co2_max, nh3_max}`.
 - `suoi_kwh_uoc`: ước tính = kW khuyến cáo × giờ.
@@ -81,12 +84,12 @@ Trả về:
 - **Thang khí** (chốt 22/11): CO₂ 👁 2.500 · 🟠 3.000 · 🔴 3.500 ppm; NH₃ 🟠 10 · 🔴 20 ppm.
 - **Thang ẩm** (gà > 7 ngày): 👁 > ẩm mục tiêu + 5 · 🟠 > ẩm mục tiêu + 10; ẩm mục tiêu tăng từ 60 lên 75% theo tuổi.
 - **Mã phát hiện** `ma`: `nhiet_lanh` · `nhiet_nong` · `co2` · `nh3` · `am_cao`.
-- **Lý do chưa đủ số / phải ước tính / tính theo cận** `ly_do`: `thieu_tuoi` · `khong_co_mau` · `thieu_khung_gio` · `thieu_so_trong` · `thieu_ngoai_troi` · `thieu_trang_thai_quat` · `thieu_am_trong` · `trang_thai_sai` · `lanh_chua_tru_gio` · `nong_chua_biet_gio` · `chua_co_thong_so_suoi`. Riêng `tongHopNgay` thêm `cua_so_chong`.
+- **Lý do chưa đủ số / phải ước tính / tính theo cận** `ly_do`: `thieu_tuoi` · `khong_co_mau` · `thieu_khung_gio` · `thieu_so_trong` · `thieu_ngoai_troi` · `thieu_trang_thai_quat` · `thieu_am_trong` · `trang_thai_sai` · `lanh_chua_tru_gio` · `nong_chua_biet_gio` · `thieu_thong_so_quat` · `chua_co_thong_so_suoi`. Riêng `tongHopNgay` thêm `cua_so_chong`.
 - **Chất lượng số** (`chat_luong.ly_do`):
   - `ngoai_dai` (bỏ mẫu): ngoài dải T −10…55 °C · RH 1…100 % · CO₂ 300…10.000 · NH₃ 0…100 ppm. Ẩm sau khi trừ lệch cảm biến được kẹp ≤ 100.
   - `so_cu` (chỉ đánh dấu): mẫu hợp lệ cuối cùng cách cuối khung quá max(3 × chu kỳ, 15 phút). Số trước đó vẫn dùng cho đoạn của nó, phần đuôi tính `thieu`, chuỗi kết thúc.
-  - `dung_yen` (bỏ đúng đoạn đứng): đuôi các bản ghi có cùng bộ trường giống hệt ở mọi trường từ 30 phút trở lên, đếm nối qua cửa sổ. Bản ghi tách trường (T/RH riêng, CO₂ riêng) được xét theo từng bộ trường.
-  - Trường `truong` của `dung_yen` là tên nhóm.
+  - `dung_yen` (bỏ đúng đoạn đứng): đuôi các bản ghi có cùng bộ trường giống hệt ở mọi trường từ 30 phút trở lên, đếm nối qua cửa sổ. Bản ghi tách trường (T/RH riêng, CO₂ riêng) được xét theo từng bộ trường, và chỉ bỏ bản ghi của bộ trường đứng. Riêng bộ trường chỉ có NH₃ đứng ở 0 thì không coi là đứng (cảm biến khí ở mức sàn).
+  - `truong` của `dung_yen` là bộ trường, ví dụ `trong:T,RH`.
   - Ba dải trên là quy ước 24/12, sẽ chỉnh theo thông số YF500.
   - Trường `truong`: `trong.T|RH|co2|nh3`, `ngoai.T|RH`.
 - **Gợi ý** `goi_y` = `recommend().ghi_chu`:
@@ -114,5 +117,5 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh.
 
 ## 7. Nhật ký đổi
-- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập vòng 1–2: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
+- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
 - Chưa làm (b2, chờ thông số YF500): đánh giá chi tiết theo chu kỳ hẹn giờ (T1/T2) và trạng thái quạt đọc từ cảm biến; trung bình nhiệt và đỉnh CO₂ theo từng chu kỳ.

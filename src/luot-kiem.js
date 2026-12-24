@@ -503,7 +503,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const side = lvT.phia === 'nong' ? 1 : lvT.phia === 'lanh' ? -1 : 0;
 
   /* --- cách chỉnh --- */
-  const S = st ? planFromState(st) : null;
+  /* soát 24/12 v3: cửa vách dưới Hz tối thiểu → tính bước chỉnh từ cùng số quạt đưa lên Hz tối thiểu (quạt dưới mức này không ném được gió,
+     không giữ, không chỉnh 1 nấc từ Hz thấp); bảng vẫn so với trạng thái thật */
+  const S0 = st ? planFromState(st) : null, zMinV = Math.min(50, Math.ceil(h.fmin - 1e-9));
+  const S = S0 && R.duoiFmin ? Object.assign({}, S0, { hz: zMinV }) : S0;
   let N, how = '';
   const khopT = !!(dg && dg.khop && dg.chenh.t != null);
   if (st && khopT && Math.abs(dg.chenh.t) > 0.3 && sim.Q) {
@@ -515,9 +518,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const M = Object.assign(planFromRec(rec, !!p.vfd), { fromModel: true });
   const X = { h, d, To, RHo, meas, floorQ: rec.san.Q, side, rec, recFam: M.fam, S: st ? planFromState(st) : null };
   N = M;
-  /* soát 24/12 v3: cửa vách dưới Hz tối thiểu → không giữ / không chỉnh từ trạng thái đó (quạt không ném được gió), chạy theo bảng mô hình + sàn */
-  if (S && R.duoiFmin) how = `Quạt cửa vách đang dưới ${Math.min(50, Math.ceil(h.fmin - 1e-9))} Hz tối thiểu — chưa chẩn đoán được; chạy theo bảng (mô hình + sàn khí) rồi đo lại.`;
-  else if (S) {
+  if (S) {
     const inZone = lvT.muc === 'trong_muc_tieu' && gas.lv === 0;
     const qS = planQ(S, h), qM = planQ(M, h);
     const lechQuaLon = !!(dg && dg.goi_y.includes('kiem_lai_trang_thai_hoac_so_do'));
@@ -544,6 +545,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         how = (!khopT ? 'Số đo chưa khớp mô hình' : 'Khuyến cáo mô hình ngược chiều số đo') + ` — chỉnh 1 nấc: ${s1.why.join(', ')}, chờ rồi đo lại.`;
       }
     } else N = Object.assign({}, S, { keep: true });
+    if (R.duoiFmin) { if (N.keep) N = Object.assign({}, N, { keep: false }); how = `Quạt cửa vách đang dưới ${zMinV} Hz tối thiểu — trước hết đưa lên ≥ ${zMinV} Hz (tính từ ${S.n} quạt × ${zMinV} Hz)` + (how ? '; ' + how.replace('giữ cách đang chạy (vùng đệm).', 'giữ số quạt.') : '.'); }
     /* sàn chất lượng khí trước nhiệt (luật 3, 12; A2 14.85: giữ ≤ 3.000 ppm): CO₂ đo ≥ 3.000 → lưu lượng đưa CO₂ về 2.800
        (cân bằng khối lượng từ lưu lượng đang chạy; 2.800 = chừa 200 ppm dưới 3.000 — quy ước). 2.500–3.000 chỉ theo dõi. */
     if (meas.co2 != null && meas.co2 >= 3000) {
@@ -565,8 +567,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     const contra = side < 0 ? (M.fam === 'tunnel' || M.gian || M.phun) : M.suoi;
     if (contra) how = 'Bảng mô hình (theo thời tiết ngoài) ngược phía số đo — ghi trạng thái đang chạy (bước 3) để app tính bước chỉnh.';
   }
-  R.N = N; R.S = S; R.how = how;
-  R.rows = rows(S, N, rec);
+  R.N = N; R.S = S0; R.how = how;
+  R.rows = rows(S0, N, rec);
   return R;
 }
 

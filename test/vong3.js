@@ -116,6 +116,47 @@ t('Ẩn tab cũ (anh chốt 24/12): thanh tab chỉ còn Kiểm tra + Hồ sơ; 
   const ts = [...nav.matchAll(/data-t="([^"]+)"/g)].map(m => m[1]);
   return ts.join(',') === 'tab-kiem,tab-chuong' && /repeat\(2,1fr\)!important/.test(html) && /<section id="tab-chuong"[^>]*>\s*<div class="instbanner">/.test(html);
 });
+/* ---- Bước 0 + kết quả 3 tầng (14.94, anh duyệt 24/12) ---- */
+const HTML = () => require('fs').readFileSync(F, 'utf8');
+const vao = r => (r.html.match(/<ol>([\s\S]*?)<\/ol>/) || [])[1] || '';
+t('G7: không còn mảnh SVG lạc sau thẻ biểu tượng (hiện "\'>" đầu trang)', () => !/apple-touch-icon"[^>]*><rect/.test(HTML()) && !/<\/svg>'>/.test(HTML()));
+t('G8: dòng phụ đúng mục đích app (không "phân phối gió" của tab cũ)', () => /Kiểm tra và khuyến cáo theo ngày tuổi gà/.test(HTML()) && !/Thông thoáng · quạt · sưởi · phân phối gió/.test(HTML()));
+t('Nền sáng mặc định (14.94 nguyên tắc 6); chữ nội dung bảng không đơn cách (G5)', () => /--bg:#F4F6F3/.test(HTML()) && /\.lk #ctx,\.lk \.step,\.lk \.kv b,\.lk td,\.lk th,\.lk input,\.lk select\{font-family:var\(--sans\)\}/.test(HTML()));
+t('G1: một mục tiêu duy nhất kèm ẩm dùng để tra; không còn "Mục tiêu (mô hình)"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  return !/Mục tiêu \(mô hình\)/.test(r.html) && /mục tiêu [\d,]+°C \(gà 30 ngày, ẩm \d+%\)/.test(r.html);
+});
+t('G9: ô "Đang chạy" trống ghi "chưa ghi", không "—"', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 20, sN: 2, mT: 23, mR: 65, oT: 18, oR: 70 } });
+  return !/<td>—<\/td>/.test(r.html);
+});
+t('G2: số đo trong vùng, giữ cách đang chạy → tiêu đề "Cách chạy: giữ nguyên", không "Cần chỉnh"', () => {
+  const r = R({ mode: 'chuyen_tiep', vals: { age: 21, sN: 1, sT1: 150, sT2: 150, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  return /Cách chạy: giữ nguyên/.test(r.html) && !/Cần chỉnh/.test(r.html) && /Giữ được|đúng khuyến cáo/.test(r.html);
+});
+t('Tầng 1: 🔴 nóng 30 ngày 6 quạt + giàn → ≤ 4 dòng việc (3 việc + đo lại), có "Quạt:" đổi và câu đo lại; nút Gửi chủ trại trước mục kỹ thuật', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  const li = (vao(r).match(/<li/g) || []).length;
+  return li >= 2 && li <= 4 && /Quạt: /.test(vao(r)) && /đo lại cùng chỗ/.test(vao(r)) && r.html.indexOf('shareBtn') < r.html.indexOf('KỸ THUẬT');
+});
+t('Dự kiến sau chỉnh: 6 → 9 quạt tunnel nóng → cảm nhận dự kiến thấp hơn số đo và không thấp hơn mô hình 9 quạt + độ lệch', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  const k = r.duKien; return !!k && k.cn != null && /Dự kiến sau chỉnh: cảm nhận/.test(r.html) && k.cn < r.dbg.cn - 0.1;
+});
+t('Dự kiến sau chỉnh: đang sưởi → không ra số (ghi "chưa ước tính được")', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 3, sN: 1, sT1: 60, sT2: 540, sSuoi: true, mT: 27, mR: 55, oT: 10, oR: 80 } });
+  return !r.duKien || !!r.duKien.khong;
+});
+t('Thử nhanh số quạt: cảm nhận không tăng khi thêm quạt; gió tăng; có mục trong trang khi nóng', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  const a = r.thu; if (!a || a.length !== 9) return false;
+  for (let i = 1; i < a.length; i++) if (!(a[i].cn <= a[i - 1].cn + 1e-9 && a[i].v >= a[i - 1].v)) return false;
+  return /Thử nhanh số quạt tunnel/.test(r.html) && /id="thuQ"/.test(r.html);
+});
+t('Kết luận 4 ô: chưa ghi trạng thái → nói rõ bảng là mô hình', () => {
+  const r = R({ mode: '', vals: { age: 21, mT: 24.4, mR: 63, oT: 15, oR: 75 } });
+  return /Chưa ghi cách đang chạy/.test(r.html) && /Cách chạy theo mô hình/.test(r.html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

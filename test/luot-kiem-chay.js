@@ -44,6 +44,6 @@ set(sc.vals);
   }
   const box = get('lkBox').innerHTML;
   if (box) msgs.push(box.replace(/<[^>]+>/g, ' '));
-  process.stdout.write(JSON.stringify({ html: get('result').innerHTML, msg: msgs.join(' | '), ctx: get('ctx').textContent, share: ctx.LK && ctx.LK.shareText ? ctx.LK.shareText() : null, dbg: ctx.LK && ctx.LK.debug ? ctx.LK.debug() : null }));
+  process.stdout.write(JSON.stringify({ html: get('result').innerHTML, msg: msgs.join(' | '), ctx: get('ctx').textContent, share: ctx.LK && ctx.LK.shareText ? ctx.LK.shareText() : null, thu: ctx.LK && ctx.LK.thuQuat ? ctx.LK.thuQuat() : null, duKien: ctx.LK && ctx.LK.duKien ? ctx.LK.duKien() : null, dbg: ctx.LK && ctx.LK.debug ? ctx.LK.debug() : null }));
   process.exit(0);
 })();

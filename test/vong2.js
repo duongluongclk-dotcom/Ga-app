@@ -63,7 +63,7 @@ t('C6b tunnel 9 quạt + giàn, ẩm giữa chuồng đo 88% → không khuyên 
 // Chặn 7 — tunnel 0 quạt → NaN → "Trong mục tiêu"
 t('C7 30 ngày, chọn Tunnel 0 quạt, đo 30°C → không được báo "Trong mục tiêu"/NaN', () => {
   const r = R({ mode: 'tunnel', vals: { age: 30, sN: 0, mT: 30, mR: 70, oT: 33, oR: 60 } });
-  return !!r.msg || (!/Trong mục tiêu/.test(r.html) && !/—°C/.test(r.html.split('Cần chỉnh')[0]));
+  return !!r.msg || (!/Trong mục tiêu/.test(r.html) && !/—°C/.test(r.html.split('id="bangChay"')[0]));
 });
 // Nên sửa 1 — vòng CO₂ đi tới tunnel + giữ sưởi
 t('N1 8 ngày, ngoài 10°C, đang sưởi + 3 quạt, CO₂ 3.400 → không Tunnel, không Tunnel + sưởi', () => {

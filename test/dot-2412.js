@@ -46,6 +46,17 @@ t('Chuyển tiếp chạm ½ số quạt (không phải cửa vách) mà vẫn n
   return !(o.muc.muc === 'khan' || o.muc.muc === 'chu_y') || o.ghi_chu.includes('mo_them_gio_qua_gian');
 });
 
+// --- Soát độc lập vòng 1 (24/12): đỏ trên 64a0d2d
+t('Soát 1: cửa vách dưới tần số tối thiểu (1 quạt × 30 Hz, S2) tính theo đường quạt, không kẹp 60 Pa (≈ 10.900 m³/h, không phải 17.800)', () => {
+  const h = H(true), n = 0.6, spec = n * 40700 * fShape(h.Pthrow / n / n) / fShape(30) * 0.94; return Math.abs(C.fanVach(h, 30) - spec) / spec < 0.01;
+});
+t('Soát 1: chuyển tiếp chạm ½ số quạt có gió qua giàn → cửa vách tính theo phần gió qua cửa, ghi chú không nói "cửa đã mở tối đa" (6 quạt biến tần, gà 21 ngày, 24°C/55%)', () => {
+  const o = C.recommend(C.house({ fans: { vfd: true, n: 6 }, heater: { kw: 40 } }), 21, 24, 55);
+  if (!(o.Q_qua_gian > 0)) return true;
+  const dung = C.inlets(C.house({ fans: { vfd: true, n: 6 }, heater: { kw: 40 } }), o.Q_thuc - o.Q_qua_gian);
+  return o.cua.so_cua_mo === dung.so_cua_mo && o.cua.khe_cm === dung.khe_cm && !o.ghi_chu.includes('mo_them_gio_qua_gian');
+});
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

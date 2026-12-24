@@ -199,7 +199,7 @@ const LV_BY = ['trong_muc_tieu', 'theo_doi', 'can_chu_y', 'khan'];
 const NOTE = { thieu_suoi_tang_gio_am_mot_phan: 'Sưởi không giữ nổi mục tiêu nếu tăng gió thải ẩm đủ → chỉ tăng gió tới mức máy sưởi còn giữ được; ẩm chuồng sẽ cao hơn mục tiêu thải ẩm.', quat_toi_thieu_qua_to: '⚙ Quạt tối thiểu quá to so với nhu cầu gà: bật 40 giây trong chu kỳ 10 phút vẫn thừa gió → tốn sưởi, chuồng khô. Quây úm, chạy biến tần nếu có.', so_quat_nguyen_thieu_gio: '⚙ Số quạt làm tròn / Hz tối thiểu làm gió thực thấp hơn nhu cầu > 10% — chuồng sẽ nóng hơn số tính.', so_quat_nguyen_thua_gio: '⚙ Số quạt làm tròn / Hz tối thiểu làm gió thực cao hơn nhu cầu > 10% — chuồng sẽ mát hơn số tính.', kho_ga_con: '👁 Khô: gà ≤ 7 ngày, ẩm < 50% (theo mô hình).', am_cao_do_thoi_tiet: 'Ẩm cao do thời tiết — không do thiếu quạt; quản lý nền, đường nước.', am_cao_do_lam_mat: 'Ẩm cao do giàn/phun (app giữ ≤ 85% giữa chuồng).',
   chua_co_thong_so_suoi: 'Chưa có thông số sưởi — chưa tăng gió thải ẩm; nhập công suất máy sưởi (Hồ sơ chuồng) để app tính.', thieu_suoi_khong_tang_gio_am: 'Sưởi không giữ nổi mục tiêu → giữ gió ở sàn, không tăng gió vì ẩm.',
   thieu_suoi: 'Thiếu sưởi: máy đã chạy hết công suất.', mo_them_gio_qua_gian: 'Cửa vách đã mở tối đa → mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel), thêm quạt, tới khi đầu giàn chạm mục tiêu −2°C.',
-  thieu_cua_vach: 'Cửa vách hết sức chứa.', thieu_cua_vach_so_thiet_ke: 'Chuồng thiếu cửa vách so thiết kế De Heus — gà lớn ngày đông ấm có thể nóng (xem tab Hồ sơ).',
+  thieu_cua_vach: 'Cửa vách hết sức chứa.', nua_quat_them_gio_qua_gian: 'Chuyển tiếp đã tới ½ số quạt → thêm quạt, mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel) tới khi đầu giàn chạm mục tiêu −2°C. Cửa vách mở theo phần gió qua cửa (dòng Cửa vách).', nua_quat_dau_gian_lanh: 'Chuyển tiếp đã tới ½ số quạt; thêm gió qua giàn sẽ làm đầu giàn lạnh dưới mục tiêu −2°C → giữ như bảng, chuồng còn hơi nóng.', thieu_cua_vach_so_thiet_ke: 'Chuồng thiếu cửa vách so thiết kế De Heus — gà lớn ngày đông ấm có thể nóng (xem tab Hồ sơ).',
   dao_dong_khi_vao: 'Giàn hẹn giờ: khí vào dao động > 2°C.', dao_dong_gian_ga_con_lap_phun_suong: 'Gà con: giàn hẹn giờ dao động > 2°C — nên lắp phun sương ngoài trước giàn.',
   ga_con_chay_tunnel_quay_um: 'Gà ≤ 7 ngày chạy tunnel: quây úm, tránh gió lùa thẳng vào gà.' };
 const DIAG = { kiem_lai_trang_thai_hoac_so_do: 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái đang chạy (bước 3) hoặc đo lại.', quat_yeu_ap_cao_gian_ban: 'Gió đo thấp hơn tính > 15% — nghi quạt yếu, áp cao hoặc giàn bẩn (kiểm từng quạt, gió qua giàn).',
@@ -570,7 +570,7 @@ function actionText(R) {
   const lv = R.lv, N = R.N, d = R.d, m = R.meas, out = [];
   const qlShown = qlDanShown(R);
   if (m.co2 != null && m.co2 >= 2500) out.push(m.co2 >= 3000 ? 'CO₂ ≥ 3.000: rút thời gian nghỉ / thêm quạt ngay (xem bảng).' : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
-  if (m.nh3 != null && m.nh3 >= 10) out.push(d <= 14 && m.co2 != null && m.co2 >= 2500 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
+  if (m.nh3 != null && m.nh3 >= 10) out.push(d <= 14 && m.co2 != null && m.co2 >= 3000 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
   const changed = R.rows.filter(r => r.doi);
   if (lv.phia === 'lanh') out.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — chỉnh theo bảng, kiểm gió lùa, chuồng hở.');
   else if (lv.phia === 'nong' && (lv.cham_tran || R.maxed)) out.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlShown ? '; áp dụng quản lý đàn khi nóng.' : '.'));
@@ -620,8 +620,11 @@ function render() {
   if (d <= 7 && mR < 40) notes.push(`🟠 Khô: ẩm ${vn(mR, 0)}% < 40% ở gà ≤ 7 ngày (mốc quy ước).`); else if (d <= 7 && mR < 50) notes.push(`👁 Khô: ẩm ${vn(mR, 0)}% < 50% ở gà ≤ 7 ngày (mốc quy ước).`);
   /* A3 (14.85): mốc ẩm theo ẩm mục tiêu thải ẩm của tuổi — 👁 vượt +5%, 🟠 vượt +10% (quy ước) */
   const rhM = C.bird(d).RHm;
+  /* cách chạy đang ghi: cửa vách dưới tần số tối thiểu → quạt không giữ được áp ném gió (lưu lượng tính ngoại suy đường quạt) */
+  const zMin = Math.min(50, Math.ceil(R.h.fmin - 1e-9));
+  if (R.S && R.S.fam !== 'tunnel' && R.S.n > 0 && (R.S.hz || 50) < zMin) notes.push(`🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: không đủ áp ném gió, gió thực ít (≈ ${vn(planQ(R.S, R.h) / 1000, 0)} nghìn m³/h).`);
   if (d > 7 && mR > rhM + 10) notes.push(`🟠 Ẩm ${vn(mR, 0)}% > ${rhM + 10}% (mục tiêu ${rhM}% + 10).`); else if (d > 7 && mR > rhM + 5) notes.push(`👁 Ẩm ${vn(mR, 0)}% > ${rhM + 5}% (mục tiêu ${rhM}% + 5).`);
-  if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 2500 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
+  if (R.meas.nh3 != null && R.meas.nh3 >= 10) notes.push(d <= 14 && R.meas.co2 != null && R.meas.co2 >= 3000 ? 'NH₃ cao kèm CO₂ cao (úm) → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: nguồn ở nền (nền ướt, máng uống, mật độ) — xử lý nền; tăng gió chỉ pha loãng.');
   if (R.meas.khe != null) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); }
   const thietBi = ['quat_toi_thieu_qua_to', 'so_quat_nguyen_thieu_gio', 'so_quat_nguyen_thua_gio'];   // ghi chú về cách chạy của mô hình: chỉ hiện khi bảng "Nên chạy" là cách đó
   const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat') && !(d > 7 && mR > 75))).map(k => NOTE[k]).filter(Boolean);

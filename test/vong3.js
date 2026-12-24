@@ -87,6 +87,14 @@ t('Tunnel 1 quạt × 30 Hz (biến tần), ngoài 10°C, đo nóng mà đầu g
   const r = R({ prof: Object.assign({}, S2, { vfd: true, fog: true }), mode: 'tunnel', vals: { age: 12, oT: 10, oR: 78, mT: 28.2, mR: 69, sN: 1, sHz: 30, sGian: true, mTf: 28.3, mRf: 69, mTp: 5.4 } });
   return r.dbg.bad.length === 0 && r.dbg.qN <= r.dbg.qS * 1.001;
 });
+t('Soát 24/12: NH₃ 12 + CO₂ 2.700 (dưới 3.000) → không ghi "thiếu thông gió: tăng thời gian bật" khi bảng không tăng gió', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 10, sN: 1, sT1: 60, sT2: 240, sSuoi: true, mT: 27.5, mR: 60, mCO2: 2700, mNH3: 12, oT: 12, oR: 70 } });
+  return !(/thiếu thông gió: tăng thời gian bật/.test(r.html) && r.dbg.qN <= r.dbg.qS * 1.001);
+});
+t('Soát 24/12: cửa vách 1 quạt × 30 Hz (biến tần, gà 25 ngày) → lưu lượng theo đường quạt, dưới sàn → khuyến cáo tăng gió + báo dưới Hz tối thiểu', () => {
+  const r = R({ prof: Object.assign({}, S2, { vfd: true }), mode: 'chuyen_tiep', vals: { age: 25, sN: 1, sHz: 30, mT: 23.5, mR: 68, oT: 15, oR: 70 } });
+  return r.dbg.qS < r.dbg.san && r.dbg.qN >= r.dbg.san * 0.98 && /Hz tối thiểu/.test(r.html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

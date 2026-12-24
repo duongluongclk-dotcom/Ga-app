@@ -47,7 +47,8 @@ function windCurve(c,v){ const e=v<=1?c*v:c*Math.pow(v,0.681); return Math.min(e
 function feel(T,v,d,k=1){ return T-windCurve(bird(d).c,k*v)*rT(T); }
 // Đường đặc tính quạt (hồ sơ 11.12): Multifan 130 cm 3 pha 50 Hz V4D13A0M11036 — 46.700 / 40.700 / 35.000 m³/h @ 0 / 30 / 50 Pa,
 // khớp bậc 2 Q = 46.700 − 149·P − 1,7·P². Quạt của chuồng = đường này co giãn qua 1 điểm người dùng nhập (A1, 14.85).
-const fShape=P=>{ P=clamp(P,0,60); return 46700-149*P-1.7*P*P; };
+// Ngoài 0–50 Pa (vd chạy dưới tần số tối thiểu) là ngoại suy theo cùng đường bậc 2, tới 0 ở ~127 Pa (quạt không còn đẩy được).
+const fShape=P=>Math.max(0,46700-149*Math.max(0,P)-1.7*Math.max(0,P)*Math.max(0,P));
 // Cửa vách giữ áp ném gió (Pthrow) bằng độ mở cửa → lưu lượng 1 quạt ở tần số hz tính theo luật quạt KÈM ÁP:
 // Q(n) = n · Q₅₀Hz(P/n²) × 0,94 khi n < 1 (hồ sơ 11.12–11.13; khớp catalog 80%: 27.000 m³/h @30 Pa). Qmin người dùng nhập = lưu lượng ở 30 Pa.
 function fanVach(h,hz){ const n=clamp(hz/50,0.2,1); return n*h.fans.Qmin*fShape(h.Pthrow/(n*n))/fShape(30)*(n<1?0.94:1); }
@@ -170,7 +171,8 @@ function recommend(hp,d,To,RHo,opt){
         if(gp>UP){
           for(let k=1;k<=120;k++){ const Qt=Qcap+k*0.05*QF; if(Qt>NF*QF) break; const vp=(Qt-Qcap)/(h.A*3600);
             if(feel(To,vp,d)-target(d,RHo)<-2) break; const [Tk,Rk]=mixed(Qt); Qp=Qt-Qcap; T=Tk; R=Rk; g=feel(Tk,0,d)-target(d,Rk); if(g<=UP) break; }
-          if(Qp>0) notes.push('mo_them_gio_qua_gian'); else if(doorCap) notes.push('thieu_cua_vach');
+          if(Qp>0) notes.push(doorCap?'mo_them_gio_qua_gian':'nua_quat_them_gio_qua_gian');
+          else notes.push(doorCap?'thieu_cua_vach':'nua_quat_dau_gian_lanh');      // không thêm được gió qua giàn: đầu giàn sẽ lạnh dưới MT −2
           if(g>UP && doorCap) notes.push('thieu_cua_vach_so_thiet_ke');
         }
         const Qv=Q+Qp, tg=henGio(h,Qv);                               // hẹn giờ theo luật 8 sửa (14.84)
@@ -179,7 +181,7 @@ function recommend(hp,d,To,RHo,opt){
         if(fc){ if(Qd<Qv*0.9) notes.push('so_quat_nguyen_thieu_gio'); else if(Qd>Qv*1.1) notes.push('so_quat_nguyen_thua_gio'); }
         const r={ che_do:'chuyen_tiep', Q:Qv, Q_thuc:Qd, Q_qua_gian:Qp,
           quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fc,
-          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Qd),
+          gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Math.max(1,Qd-Qp)),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
         if(R>b.RHm+5 && d>7) notes.push('am_cao_do_thoi_tiet');
         return r;

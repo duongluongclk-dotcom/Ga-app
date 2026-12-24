@@ -111,6 +111,11 @@ t('Soát 24/12 v3: cửa vách 3 × 35 Hz (dưới 41 Hz tối thiểu), số đ
   const b = R({ prof: V, mode: 'chuyen_tiep', vals: { age: 25, sN: 3, sHz: 35, mT: 20, mR: 68, oT: 12, oR: 70 } });
   return ok(a.dbg.N) && !a.dbg.N.keep && ok(b.dbg.N) && /Hz tối thiểu/.test(a.share || '') ;
 });
+t('Ẩn tab cũ (anh chốt 24/12): thanh tab chỉ còn Kiểm tra + Hồ sơ; không còn nút Nhập / Vận hành / Phân phối / Thiết kế', () => {
+  const html = require('fs').readFileSync(F, 'utf8'), nav = (html.match(/<nav class="tabbar">([\s\S]*?)<\/nav>/) || [])[1] || '';
+  const ts = [...nav.matchAll(/data-t="([^"]+)"/g)].map(m => m[1]);
+  return ts.join(',') === 'tab-kiem,tab-chuong' && /repeat\(2,1fr\)!important/.test(html) && /<section id="tab-chuong"[^>]*>\s*<div class="instbanner">/.test(html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -206,7 +206,7 @@
 #lkBanner.on{display:block}
 body.lkmode .agebar,body.lkmode #ageAuto{display:none}
 .lk #ctx{margin:-2px 0 10px}
-nav.tabbar{grid-template-columns:repeat(6,1fr)!important}
+nav.tabbar{grid-template-columns:repeat(2,1fr)!important}
 </style>
 </head>
 <body>
@@ -275,6 +275,7 @@ nav.tabbar{grid-template-columns:repeat(6,1fr)!important}
 </section>
   <!-- ============ TAB: HỒ SƠ CHUỒNG ============ -->
   <section id="tab-chuong" class="panel lk">
+  <div class="instbanner">📲 <b>Cài ra màn hình chính:</b> mở bằng Safari/Chrome → nút Chia sẻ → <b>“Thêm vào MH chính”</b> để dùng như app, chạy offline.</div>
  <div class="card"><p class="step">Hồ sơ chuồng (lưu trên máy này)</p>
   <div class="f"><label>Chọn hồ sơ</label><select id="selEdit"></select></div>
   <div class="row2"><button class="btn alt" id="newBtn">+ Chuồng mới</button><button class="btn alt" id="delBtn">Xóa hồ sơ</button></div>
@@ -285,7 +286,6 @@ nav.tabbar{grid-template-columns:repeat(6,1fr)!important}
 </section>
   <!-- ============ TAB: NHẬP ============ -->
   <section id="tab-input" class="panel">
-    <div class="instbanner">📲 <b>Cài ra màn hình chính:</b> mở bằng Safari/Chrome → nút Chia sẻ → <b>“Thêm vào MH chính”</b> để dùng như app, chạy offline.</div>
 
     <details class="acc" open><summary>Chuồng & đàn gà</summary><div class="body">
       <div class="row2">
@@ -473,10 +473,6 @@ nav.tabbar{grid-template-columns:repeat(6,1fr)!important}
 <nav class="tabbar">
   <button class="on" data-t="tab-kiem"><span class="i">🔎</span>Kiểm tra</button>
   <button data-t="tab-chuong"><span class="i">🏠</span>Hồ sơ</button>
-  <button data-t="tab-input"><span class="i">📝</span>Nhập</button>
-  <button data-t="tab-run"><span class="i">⚙️</span>Vận hành</button>
-  <button data-t="tab-dist"><span class="i">💨</span>Phân phối</button>
-  <button data-t="tab-design"><span class="i">📐</span>Thiết kế</button>
 </nav>
 <script>
 
@@ -1515,7 +1511,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-24.1';
+const APP_VERSION = '2026-12-24.2';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

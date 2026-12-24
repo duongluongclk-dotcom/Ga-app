@@ -6,7 +6,7 @@
 - Sau await: dùng giá trị chụp lúc bấm + vé, không đọc lại chuồng/hồ sơ đang mở.
 - Chữ từ dữ liệu luôn qua esc() trước khi vào innerHTML. Hộp hỏi / câu báo lớp trên cùng.
 - Chú thích // chỉ trên dòng riêng hoặc sau câu lệnh đã đóng (tools/kiem-chu-thich.js chặn).
-- localStorage cho cấu hình, kèm số phiên bản cấu trúc; KHÔNG lưu thời tiết (luôn lấy GPS thời gian thực qua Open-Meteo).
+- localStorage cho cấu hình, kèm số phiên bản cấu trúc; KHÔNG lưu thời tiết (luôn lấy GPS thời gian thực qua Open-Meteo). Ngoại lệ duy nhất (anh duyệt 24/12, 14.96): lịch sử lượt kiểm `khga_v2_lich_su` (tóm tắt, 30 lượt/chuồng, kèm số ngoài "lúc đo") — chỉ để xem lại / xuất file, phần tính (`compute`) không bao giờ đọc.
 - Bộ giữ app (sw.js) đổi tên CACHE mỗi lần phát hành; hiện số phiên bản trong app.
 - Khoá kết quả trước khi đổi công thức; đổi công thức mà ca kịch bản vàng đổi thì giải thích từng ca, anh Dương duyệt mốc mới.
 Bề mặt lõi cho SmartPoultry + bộ mã + quy ước đổi phiên bản: `HOP-DONG-LOI.md` — đổi lõi phải cập nhật hợp đồng (nhật ký đổi).

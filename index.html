@@ -1766,7 +1766,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-24.3';
+const APP_VERSION = '2026-12-24.4';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1774,7 +1774,8 @@ const vn = (x, n = 1) => x == null || !isFinite(x) ? '—' : (+x).toLocaleString
 const num = id => { const e = $(id); if (!e) return null; const v = String(e.value ?? '').trim(); if (v === '') return null; const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
 const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
-/* ---------- Lưu trữ: cấu hình có số phiên bản cấu trúc; KHÔNG lưu thời tiết, KHÔNG lưu số đo ---------- */
+/* ---------- Lưu trữ: cấu hình có số phiên bản cấu trúc; KHÔNG lưu thời tiết để tính.
+   Ngoại lệ anh duyệt 24/12 (14.96 điểm 4): lịch sử lượt kiểm (tóm tắt, 30 lượt / chuồng) kèm số ngoài lúc đo — chỉ để xem lại, không bao giờ dùng để tính ---------- */
 const SCHEMA = 1;
 const LS = {
   get(k, d) { try { const s = localStorage.getItem(k); return s ? JSON.parse(s) : d; } catch (e) { return d; } },
@@ -1791,6 +1792,11 @@ function loadProfiles() {
 const saveProfiles = () => { if (typeof profsLocked !== 'undefined' && profsLocked) { say('Hồ sơ trên máy này do bản app mới hơn lưu — bản này không ghi đè. Mở bản app mới nhất.'); return; } LS.set(K_PROF, { schema: SCHEMA, profs }); };
 function loadLast() { const raw = LS.get(K_LAST, null); if (raw && raw.schema === SCHEMA) return raw.data || {}; if (raw && typeof raw === 'object' && !('schema' in raw)) return raw; return {}; }
 const saveLastAll = all => LS.set(K_LAST, { schema: SCHEMA, data: all });
+const K_HIST = 'khga_v2_lich_su', HIST_MAX = 30;
+function loadHist() { const raw = LS.get(K_HIST, null); return raw && raw.schema === SCHEMA && raw.data && typeof raw.data === 'object' ? raw.data : {}; }
+const histOf = id => (loadHist()[id] || []).filter(x => x && typeof x.t === 'number');
+function addHist(id, rec) { const all = loadHist(); all[id] = [rec, ...(all[id] || [])].slice(0, HIST_MAX); LS.set(K_HIST, { schema: SCHEMA, data: all }); }
+function clearHist(id) { const all = loadHist(); delete all[id]; LS.set(K_HIST, { schema: SCHEMA, data: all }); }
 
 /* ---------- Hộp báo / hộp hỏi ở lớp trên cùng (xếp hàng, không che nhau) ---------- */
 const LK = { lastMsg: null };
@@ -2043,16 +2049,58 @@ function hardCheck(P, X) {
   }
   if (P.suoi && (P.fam === 'tunnel' || P.gian || P.phun)) bad.push('suoi_khi_lam_mat');
   if (P.fam === 'tunnel') {
-    const v = Q / (h.A * 3600);
-    /* nhiệt đầu giàn: số đo nếu có; không chạy giàn/phun thì chính là nhiệt ngoài; chạy giàn mà chưa đo thì theo mô hình (bỏ qua khi mô hình lệch quá xa) */
-    const cool = P.gian || P.phun, modelTp = X.rec.khi && X.rec.khi.dau_gian != null ? X.rec.khi.dau_gian : To;
-    const Tp = meas.dau_gian != null && !(cool && !(S0cool(X))) ? meas.dau_gian : (cool ? (X.skipDauGian ? null : modelTp) : To);
-    if (Tp != null && C.feel(Tp, v, d) - C.target(d, cool ? Math.max(RHo, 80) : RHo) < -2) bad.push('dau_gian_lanh');
+    /* luật 6 đầu giàn; gà nóng / trong vùng mà hai đầu không cùng đạt → chonQuatLuat6 cân lại (14.96) */
+    const g = dauGian(P, X);
+    if (g.lech != null && g.lech < -2) bad.push('dau_gian_lanh');
   }
   if (d < 10 && P.fam === 'tunnel' && side <= 0 && !(X.recFam === 'tunnel')) bad.push('ga_con_tunnel');
   return bad;
 }
 const okPlan = (P, X) => hardCheck(P, X).length === 0;
+/* nhiệt đầu giàn: số đo nếu có; không chạy giàn/phun thì chính là nhiệt ngoài; chạy giàn mà chưa đo thì theo mô hình (bỏ qua khi mô hình lệch quá xa).
+   Trả cảm nhận đầu giàn − mục tiêu và nguồn số (đo / ước tính) */
+function dauGian(P, X) {
+  const { h, d, To, RHo, meas } = X, v = planQ(P, h) / (h.A * 3600);
+  const cool = P.gian || P.phun, modelTp = X.rec.khi && X.rec.khi.dau_gian != null ? X.rec.khi.dau_gian : To;
+  const dung = meas.dau_gian != null && !(cool && !(S0cool(X)));
+  const Tp = dung ? meas.dau_gian : (cool ? (X.skipDauGian ? null : modelTp) : To);
+  if (Tp == null) return { lech: null, do: false };
+  return { lech: C.feel(Tp, v, d) - C.target(d, cool ? Math.max(RHo, 80) : RHo), do: dung, Tp, v };
+}
+const sameRun = (P, Q) => ['fam', 'n', 'hz', 'T1', 'T2'].every(k => (P[k] ?? null) === (Q[k] ?? null)) && !!P.gian === !!Q.gian && !!P.phun === !!Q.phun && !!P.suoi === !!Q.suoi;
+/* Luật 6 hai đầu (14.96, quy ước anh duyệt 24/12): gà nóng / trong vùng, có tunnel trong cuộc (đang chạy hoặc bảng) —
+   so cách đã chọn (đạt luật 6 đầu giàn) với các số quạt tunnel bỏ qua điều kiện đầu giàn: mỗi cách tính phần vượt
+   ở đầu giàn (dưới MT−2) và ở vị trí đánh giá (ngoài −1…vùng trên, dự báo đã ghép số đo); chọn phần vượt lớn nhất nhỏ nhất.
+   Đầu giàn chưa đo (suy từ nhiệt ngoài / mô hình) chỉ là ước tính → không chặn cứng, app nhắc đo bằng Kestrel. */
+function chonQuatLuat6(R, X, N, S) {
+  const h = X.h, d = X.d;
+  if (!N || X.side < 0 || !(h.fans.n > 0)) return null;
+  const goc = N.fam === 'tunnel' ? N : S && S.fam === 'tunnel' ? S : null; if (!goc) return null;
+  /* số đo lệch dự báo quá lớn / chưa ghép được số đo với mô hình → không cân bằng số dự báo */
+  if (X.skipDauGian) return null;
+  const nn = neo(R), up = C.upperBand(d);
+  if (S && !nn) return null;
+  const danhGia = P => {
+    const g = P.fam === 'tunnel' ? dauGian(P, X) : { lech: null }, b = duBao(R, P, nn); if (!b) return null;
+    const vg = g.lech == null ? 0 : Math.max(0, -2 - g.lech), f = b.cn - b.mt, vq = Math.max(0, f - up, -1 - f);
+    return { P, g, f, xau: Math.max(vg, vq) };
+  };
+  const eN = danhGia(N); if (!eN) return null;
+  const ds = [];
+  for (let n = 1; n <= h.fans.n; n++) {
+    const P = Object.assign({}, goc, { n, keep: false, fromModel: false });
+    if (hardCheck(P, X).every(k => k === 'dau_gian_lanh')) { const e = danhGia(P); if (e) ds.push(e); }
+  }
+  const gan = e => (S && sameRun(e.P, S) ? -1 : Math.abs(e.P.n - (goc.n || 1)));
+  ds.sort((a, b) => (a.xau - b.xau > 0.05 ? 1 : b.xau - a.xau > 0.05 ? -1 : gan(a) - gan(b)));
+  const tot = ds[0];
+  R.l6dbg = { N: [N.fam, N.n, +eN.xau.toFixed(2), eN.g.lech != null ? +eN.g.lech.toFixed(1) : null, +eN.f.toFixed(1)], ds: ds.map(e => [e.P.n, +e.xau.toFixed(2), +e.g.lech.toFixed(1), +e.f.toFixed(1)]) };
+  const l6 = e => e.g && e.g.lech != null && e.g.lech < -2;
+  /* chỉ cân lại khi luật 6 đầu giàn là chỗ vướng: cách đã chọn lạnh đầu giàn, hoặc cách tốt hơn bị luật 6 chặn */
+  if (!l6(eN) && !(tot && l6(tot))) return null;
+  if (tot && eN.xau - tot.xau > 0.05) return { P: tot.P, g: tot.g, f: tot.f, doi: true, canhBao: l6(tot) };
+  return l6(eN) ? { P: N, g: eN.g, f: eN.f, doi: false, canhBao: true } : null;
+}
 /* số đo đầu giàn lấy lúc đang chạy giàn/phun hay không (để biết số đo dùng được cho cách chạy có/không giàn) */
 const S0cool = X => !!(X.S && (X.S.gian || X.S.phun));
 
@@ -2202,6 +2250,8 @@ async function calc() {
   try {
     const R = compute(p, h, d, To, RHo, src, st, meas, isQuick);
     R.before = before; before = null; lastRes = R;
+    R.truoc = histOf(actId)[0] || null; R.chuongId = actId;
+    addHist(actId, banGhi(R));
     if (!isQuick) saveLast({ date: Date.now(), age: d, state: st }); else saveLast(Object.assign({}, lastOf(actId) || {}, { date: Date.now(), age: d }));
     if (R.eta != null && src === 'kestrel') { p.eta_gian = { gia_tri: +R.eta.toFixed(3), ngay: new Date().toLocaleDateString('vi-VN') }; saveProfiles(); }
     if (R.heSoQuat != null) { p.he_so_quat = { gia_tri: +R.heSoQuat.toFixed(3), ngay: new Date().toLocaleDateString('vi-VN') }; saveProfiles(); }
@@ -2270,6 +2320,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
      không giữ, không chỉnh 1 nấc từ Hz thấp); bảng vẫn so với trạng thái thật */
   const S0 = st ? planFromState(st) : null, zMinV = Math.min(50, Math.ceil(h.fmin - 1e-9));
   const S = S0 && R.duoiFmin ? Object.assign({}, S0, { hz: zMinV }) : S0;
+  R.S = S0;
   let N, how = '';
   const khopT = !!(dg && dg.khop && dg.chenh.t != null);
   if (st && khopT && Math.abs(dg.chenh.t) > 0.3 && sim.Q) {
@@ -2303,6 +2354,11 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         : (qM <= qS * 1.02 && !(M.gian || M.phun) && !(M.fam === 'tunnel' && S.fam !== 'tunnel'));
       if (cons && khopT && okPlan(M, X)) N = M;
       else if (cons && M.fam !== S.fam && okPlan(M, X)) { N = M; how = 'Đổi chế độ theo mô hình (cùng phía với số đo) — chờ rồi đo lại.'; }
+      /* G3 (14.96, anh duyệt 24/12): 🔴 nóng, mô hình cùng chiều số đo, không nghi nhập sai → chạy ngay theo mô hình, không chỉnh từng nấc */
+      else if (side > 0 && LV[lvT.muc][2] >= 3 && S.fam === 'tunnel' && M.fam === 'tunnel' && qM > qS * 1.001 && !M.suoi && (() => {
+        /* lấy số quạt / Hz của mô hình; làm mát lấy cách nào mát hơn (giàn liên tục đang chạy không đổi sang hẹn giờ) */
+        const matM = (M.gian || M.phun) && (lamMatLienTuc(M) || !(S.gian || S.phun)), P = Object.assign({}, S, { n: M.n, hz: M.hz, keep: false, fromModel: false }, matM ? { gian: M.gian, phun: M.phun, gianInfo: M.gianInfo } : {});
+        if (!okPlan(P, X)) return false; N = P; return true; })()) how = 'Khẩn nóng, mô hình cùng chiều số đo — chạy ngay số quạt theo mô hình (không chỉnh từng nấc), chờ 5 phút rồi đo lại.';
       else {
         const s1 = stepPlan(S, side, X);
         N = s1.P; R.maxed = !!s1.max;
@@ -2310,6 +2366,14 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       }
     } else N = Object.assign({}, S, { keep: true });
     if (R.duoiFmin) { if (N.keep) N = Object.assign({}, N, { keep: false }); how = `Quạt cửa vách đang dưới ${zMinV} Hz tối thiểu — trước hết đưa lên ≥ ${zMinV} Hz (tính từ ${S.n} quạt × ${zMinV} Hz)` + (how ? '; ' + how.replace('giữ cách đang chạy (vùng đệm).', 'giữ số quạt.') : '.'); }
+    /* luật 6 hai đầu (14.96): gà không lạnh, đầu giàn dưới MT−2 → chọn số quạt có phần vượt lớn nhất nhỏ nhất */
+    { const c = chonQuatLuat6(R, X, N, S);
+      if (c) {
+        if (c.canhBao) { R.l6 = { lech: c.g.lech, do: c.g.do, f: c.f, n: c.P.n }; if (!c.doi) N = Object.assign({}, N, { l6: true }); }
+        if (c.doi) { const giu = S && S.fam === 'tunnel' && c.P.n === S.n && sameRun(c.P, S); N = Object.assign({}, giu ? Object.assign({}, S, { keep: true }) : c.P, { l6: !!c.canhBao }); }
+        if (c.canhBao) how = `Luật 6 hai đầu: đầu giàn ${c.g.do ? 'đo được' : 'ước tính'} lạnh hơn mục tiêu ${vn(-c.g.lech)}°C (cho phép 2°C), còn bớt quạt thì cuối chuồng nóng hơn — ${c.doi ? 'chọn' : 'giữ'} tunnel ${c.P.n} quạt: phần vượt lớn nhất của hai đầu nhỏ nhất (quy ước 14.96).`;
+        else if (c.doi) how = `Chọn tunnel ${c.P.n} quạt — cách tránh luật 6 làm cuối chuồng nóng hơn (quy ước 14.96).`;
+      } }
     /* sàn chất lượng khí trước nhiệt (luật 3, 12; A2 14.85: giữ ≤ 3.000 ppm): CO₂ đo ≥ 3.000 → lưu lượng đưa CO₂ về 2.800
        (cân bằng khối lượng từ lưu lượng đang chạy; 2.800 = chừa 200 ppm dưới 3.000 — quy ước). 2.500–3.000 chỉ theo dõi. */
     if (meas.co2 != null && meas.co2 >= 3000) {
@@ -2320,7 +2384,22 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         N = P; how = `CO₂ ${vn(meas.co2, 0)} ppm → tăng thông gió tới ~${vn(qNeed / 1000, 0)} nghìn m³/h${N.suoi ? ', sưởi giữ nhiệt' : ''}${maxed ? ' (chưa đạt trong ràng buộc — kiểm quạt, cửa vách)' : ''}.`;
       }
     }
-    if (!okPlan(N, X)) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
+    /* 14.96: gà đang nóng, tunnel đang chạy chỉ vướng luật 6 đầu giàn mà chưa cân được bằng số dự báo (số đo lệch mô hình quá xa)
+       → không bớt làm mát / không về chuyển tiếp; giữ cách đang chạy kèm cảnh báo, đo đầu giàn */
+    if (side > 0 && S && S.fam === 'tunnel' && !N.l6 && (!okPlan(N, X) || N.fam !== 'tunnel' || planQ(N, h) < planQ(S, h) * 0.999)) {
+      /* luật 7 (giàn) vẫn giữ: vi phạm giàn thì tắt giàn trước, rồi mới xét luật 6 */
+      const b0 = hardCheck(S, X), tatGian = b0.some(k => k.startsWith('gian_') || k === 'khong_co_phun');
+      const Sx = tatGian ? Object.assign({}, S, { gian: false, phun: false, gianInfo: null }) : S, sBad = hardCheck(Sx, X);
+      /* chỉ giữ khi phần vượt đầu giàn (vật lý: khí vào = khí ngoài) không lớn hơn phần nóng đo được — về chuyển tiếp mất gió thì phần nóng không nhỏ đi;
+         đầu giàn vượt nhiều hơn (ngoài rất lạnh) thì vẫn về chuyển tiếp như luật 6 */
+      const g = dauGian(Sx, X), vg = g.lech == null ? 0 : Math.max(0, -2 - g.lech), vn0 = Math.max(0, lech - up);
+      if (sBad.length && sBad.every(k => k === 'dau_gian_lanh') && vg <= vn0) {
+        N = Object.assign({}, Sx, { keep: !tatGian, l6: true }); R.l6 = { lech: g.lech, do: g.do, n: Sx.n };
+        how = (lechQuaLon ? 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3). ' : '') + (tatGian ? 'Tắt giàn / phun (luật 7). ' : '') + `Gà đang nóng: giữ ${Sx.n} quạt tunnel, không bớt gió — đầu giàn ${g.do ? 'đo được' : 'ước tính'} lạnh hơn mục tiêu ${vn(-g.lech)}°C (luật 6 hai đầu, quy ước 14.96).`;
+      }
+    }
+    /* cách đã cân theo luật 6 hai đầu (N.l6): đầu giàn lạnh là chấp nhận có cảnh báo, không sửa lại */
+    if (!hardCheck(N, X).every(k => k === 'dau_gian_lanh' && N.l6)) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
     /* dòng cửa vách cho cách chạy không lấy từ mô hình: tính theo đúng lưu lượng của cách đó */
     if (!N.fromModel && N.fam !== 'tunnel') N.cua = C.inlets(h, (N.T1 && N.T2 != null) ? planQ(Object.assign({}, N, { T1: null, T2: null }), h) : Math.max(planQ(N, h), 1));
   } else {
@@ -2351,6 +2430,7 @@ function viec(R) {
   const changed = R.rows.filter(r => r.doi), maxedHot = lv.phia === 'nong' && toiDa(R), luat6 = lv.phia === 'nong' && !!R.S && R.maxed && !toiDa(R);
   if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
+  if (R.l6 && lv.phia !== 'lanh') kiem.push(R.l6.do ? `Đầu giàn lạnh hơn mục tiêu ${vn(-R.l6.lech)}°C nhưng bớt quạt thì cuối chuồng nóng hơn — giữ ${R.l6.n} quạt, xem gà đầu giàn có dồn tụm không.` : `Đo nhiệt và gió ở đầu giàn bằng Kestrel (tầm lưng gà): app ước tính đầu giàn lạnh hơn mục tiêu ${vn(-R.l6.lech)}°C.`);
   else if (luat6) kiem.push('Không còn bước chỉnh qua được ràng buộc (luật 6: gió ngoài mát làm gà đầu giàn lạnh) — đo nhiệt đầu giàn để chắc; đây là giới hạn khí hậu, không phải thiếu quạt.');
   const cho = Math.max(1, 3 - khi.length - kiem.length);
   const doi = changed.length <= cho ? changed.map(r => ({ t: `${r.name}: ${r.nen}.`, doi: true }))
@@ -2436,6 +2516,31 @@ function thuQuatHtml(R, n) {
    <div class="hint">${n} quạt × ${vn(hz, 0)} Hz · ${esc(matTxt)}. Mục tiêu ${vn(x.mt)}°C ở ẩm ${vn(x.rh, 0)}%${x.v > cw + 1e-9 ? ` · gió vượt mức Cobb ${vn(cw, 2)} m/s cho gà ${R.d} ngày (chỉ dùng khi cảm nhận vượt vùng trên)` : ''}${uw != null && x.v > uw + 1e-9 ? ` · vượt trần gió có ích UGA ${vn(uw, 1)} m/s` : ''}${nb < nMax ? ` · từ ${nb} quạt trở lên cảm nhận giảm thêm < 0,2°C` : ''}.</div>
    <div class="hint">${x.ghep ? 'Đã ghép số đo (giữ độ lệch đo − dự báo của tunnel đang chạy; quy ước).' : (R.S ? 'Theo mô hình, chưa ghép số đo (đang chạy cửa vách, không so được vị trí đầu quạt).' : 'Theo mô hình, chưa ghép số đo (chưa ghi trạng thái).')}</div>`;
 }
+/* Bản ghi lịch sử lượt kiểm (tóm tắt; số ngoài lúc đo chỉ để xem lại) */
+function banGhi(R) {
+  const m = R.meas, r1 = x => x == null || !isFinite(x) ? null : Math.round(x * 10) / 10;
+  return { t: Date.now(), tuoi: R.d, luot: R.quick ? 'nhanh' : 'du', muc: R.lv.muc, phia: R.lv.phia || null, cn: r1(R.cn), mt: r1(R.mt), am_mt: r1(R.rhMt),
+    do: { t: r1(m.t), rh: r1(m.rh), dau_quat: r1(m.dau_quat), dau_gian: r1(m.dau_gian), co2: m.co2 ?? null, nh3: m.nh3 ?? null },
+    ngoai_luc_do: { t: r1(R.To), rh: r1(R.RHo), nguon: R.src },
+    dang: R.S ? R.rows.map(r => `${r.name}: ${r.dang ?? 'chưa ghi'}`).join(' | ') : 'chưa ghi', nen: R.rows.map(r => `${r.name}: ${r.nen}`).join(' | '),
+    viec: viec(R).map(x => x.t), app: APP_VERSION };
+}
+const ngayGio = t => { const x = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${p2(x.getHours())}:${p2(x.getMinutes())} ${p2(x.getDate())}/${p2(x.getMonth() + 1)}`; };
+const mucChu = r => (LV[r.muc] ? LV[r.muc][0] : '') + (r.phia === 'nong' ? ' nóng' : r.phia === 'lanh' ? ' lạnh' : '');
+function lichSuHtml(id) {
+  const ds = histOf(id);
+  if (!ds.length) return '<div class="hint">Chưa có lượt kiểm nào được lưu cho chuồng này.</div>';
+  return '<table><tr><th>Lúc</th><th>Tuổi</th><th>Mức</th><th>Cảm nhận / MT</th><th>Ngoài lúc đo</th></tr>' +
+    ds.slice(0, 10).map(r => `<tr><td>${esc(ngayGio(r.t))}</td><td>${esc(String(r.tuoi))}</td><td>${esc(mucChu(r))}</td><td>${vn(r.cn)} / ${vn(r.mt)}°C</td><td>${vn(r.ngoai_luc_do && r.ngoai_luc_do.t)}°C · ${vn(r.ngoai_luc_do && r.ngoai_luc_do.rh, 0)}%</td></tr>`).join('') +
+    `</table><div class="hint">${ds.length} lượt đã lưu trên máy này (giữ ${HIST_MAX} lượt gần nhất). Số ngoài trời là số lúc đo — chỉ để xem lại, không dùng để tính. Trình duyệt có thể xóa dữ liệu web khi dọn bộ nhớ: nên xuất file định kỳ.</div>`;
+}
+function xuatCSV(id) {
+  const ds = histOf(id), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['luc', 'tuoi', 'luot', 'muc', 'phia', 'cam_nhan', 'muc_tieu', 'am_muc_tieu', 'do_t', 'do_rh', 'dau_quat', 'dau_gian', 'co2', 'nh3', 'ngoai_t_luc_do', 'ngoai_rh_luc_do', 'nguon_ngoai', 'dang_chay', 'nen_chay', 'viec_can_lam', 'app'];
+  const rows = ds.map(r => [new Date(r.t).toISOString(), r.tuoi, r.luot, r.muc, r.phia, r.cn, r.mt, r.am_mt, r.do.t, r.do.rh, r.do.dau_quat, r.do.dau_gian, r.do.co2, r.do.nh3, r.ngoai_luc_do.t, r.ngoai_luc_do.rh, r.ngoai_luc_do.nguon, r.dang, r.nen, (r.viec || []).join(' / '), r.app].map(q).join(','));
+  return '\ufeff' + [head.join(','), ...rows].join('\n');
+}
+LK.lichSu = id => histOf(id ?? actId); LK.xuatCSV = id => xuatCSV(id ?? actId);
 function render() {
   const R = lastRes, rec = R.rec, lv = R.lv, [lt, cls] = LV[lv.muc];
   const phia = lv.phia === 'nong' ? ' · nóng' : lv.phia === 'lanh' ? ' · lạnh' : '';
@@ -2453,6 +2558,7 @@ function render() {
   if (iDk >= 2 && (iDk > iNay || (dk.lv.phia && lv.phia && dk.lv.phia !== lv.phia))) h += `<div class="du">⚠ Dự kiến sau chỉnh gà ${esc(lvChu(dk.lv))} — xấu hơn hiện tại${lv.muc === 'trong_muc_tieu' ? ' (sửa này để đạt ràng buộc, xem "Vì sao")' : ''}: chỉnh rồi đo lại ngay; nếu xấu đi thì quay về cách cũ và báo kỹ thuật.</div>`;
   if (R.how && LV[lv.muc][2] >= 2 && !R.N.fromModel) h += `<div class="hint">${esc(R.how)}</div>`;
   if (toiDa(R) && lv.phia === 'nong') h += '<div class="du">Giới hạn: thiết bị đã chạy tối đa — còn nóng là do khí hậu / thiết bị / hạ tầng.</div>';
+  if (R.truoc && !R.before) h += `<div class="hint">Lần kiểm trước (${esc(ngayGio(R.truoc.t))}, gà ${esc(String(R.truoc.tuoi))} ngày): ${esc(mucChu(R.truoc))} · cảm nhận ${vn(R.truoc.cn)} / mục tiêu ${vn(R.truoc.mt)}°C.</div>`;
   if (R.before) {
     const b = R.before, samePos = b.pos === R.pos;
     h += `<div class="du">Trước chỉnh: ${LV[b.lv.muc][0]} (${vn(b.lv.lech)}°C) → sau chỉnh: ${lt} (${vn(lv.lech)}°C)${samePos ? '' : ' — ⚠ hai lần tính ở vị trí khác nhau, đo cùng vị trí để so đúng'}</div>`;
@@ -2487,6 +2593,7 @@ function render() {
   /* Lưu ý */
   const notes = [...R.gasNotes];
   const d = R.d, mR = R.meas.rh;
+  if (R.l6) notes.push(`Giới hạn ở luật 6: ngoài mát mà chuồng sinh nhiệt → đầu giàn lạnh, cuối chuồng nóng; không số quạt nào đạt cả hai đầu.${R.dg && R.dg.chenh && R.dg.chenh.t != null && R.dg.chenh.t > 1.5 ? ` Chuồng nóng hơn mô hình ${vn(R.dg.chenh.t)}°C — kiểm mái nắng / cách nhiệt.` : ''}`);
   if (d <= 7 && mR < 40) notes.push(`🟠 Khô: ẩm ${vn(mR, 0)}% < 40% ở gà ≤ 7 ngày (mốc quy ước).`); else if (d <= 7 && mR < 50) notes.push(`👁 Khô: ẩm ${vn(mR, 0)}% < 50% ở gà ≤ 7 ngày (mốc quy ước).`);
   /* A3 (14.85): mốc ẩm theo ẩm mục tiêu thải ẩm của tuổi — 👁 vượt +5%, 🟠 vượt +10% (quy ước) */
   const rhM = C.bird(d).RHm;
@@ -2505,6 +2612,7 @@ function render() {
   if (qlDanShown(R)) h += `<details class="sec" open><summary>Quản lý đàn khi nóng</summary><div class="in">${QLDAN.map(t => `<div class="note">${esc(t)}</div>`).join('')}</div></details>`;
   if (R.lv.phia === 'nong' && R.h.fans.n > 0 && !R.quick && (R.N.fam === 'tunnel' || (R.S && R.S.fam === 'tunnel'))) { const n0 = R.N.fam === 'tunnel' ? R.N.n : Math.max(1, R.S && R.S.fam === 'tunnel' ? R.S.n : 1);
     h += `<details class="sec"><summary>Thử nhanh số quạt tunnel</summary><div class="in"><label>Số quạt: <b id="thuN">${n0}</b> / ${R.h.fans.n}</label><input type="range" id="thuQ" min="1" max="${R.h.fans.n}" step="1" value="${n0}"><div id="thuOut">${thuQuatHtml(R, n0)}</div></div></details>`; }
+  h += `<details class="sec"><summary>Lịch sử chuồng này (${histOf(R.chuongId).length} lượt)</summary><div class="in" id="lsIn">${lichSuHtml(R.chuongId)}<div class="row2"><button class="btn alt" id="lsCsv">Xuất file CSV</button><button class="btn alt" id="lsXoa">Xóa lịch sử chuồng này</button></div></div></details>`;
   /* Tầng 3 — chi tiết */
   const miss = missText(R.h);
   h += `<details class="sec"><summary>Chi tiết tính toán</summary><div class="in">
@@ -2523,6 +2631,9 @@ function render() {
     say('Chỉnh theo khuyến cáo, chờ ≥ 10 phút (tunnel ≥ 5 phút), ghi lại trạng thái mới rồi đo lại đúng các vị trí cũ và bấm Tính.');
   };
   $('shareBtn').onclick = share;
+  const idLs = R.chuongId;
+  if ($('lsCsv')) $('lsCsv').onclick = () => { try { const b = new Blob([xuatCSV(idLs)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lich-su-luot-kiem.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (e) { say('Không xuất được file trên máy này.'); } };
+  if ($('lsXoa')) $('lsXoa').onclick = async () => { if (await ask('Xóa toàn bộ lịch sử lượt kiểm của chuồng này trên máy? Không lấy lại được.')) { clearHist(idLs); if ($('lsIn')) $('lsIn').innerHTML = lichSuHtml(idLs); } };
   const tq = $('thuQ');
   if (tq) tq.oninput = () => { const n = +tq.value; $('thuN').textContent = n; $('thuOut').innerHTML = thuQuatHtml(R, n); };
 }
@@ -2542,7 +2653,7 @@ function shareText(R) {
 LK.shareText = () => lastRes && shareText(lastRes);
 LK.thuQuat = () => lastRes && lastRes.lv.phia === 'nong' ? Array.from({ length: lastRes.h.fans.n }, (_, i) => thuQuat(lastRes, i + 1)) : null;
 LK.duKien = () => lastRes && duKien(lastRes);
-LK.debug = () => lastRes && { cn: lastRes.cn, mt: lastRes.mt, S: lastRes.S, N: lastRes.N, muc: lastRes.lv.muc, phia: lastRes.lv.phia, qS: lastRes.S ? planQ(lastRes.S, lastRes.h) : null, qN: planQ(lastRes.N, lastRes.h), san: lastRes.rec.san.Q, bad: hardCheck(lastRes.N, { h: lastRes.h, d: lastRes.d, To: lastRes.To, RHo: lastRes.RHo, meas: lastRes.meas, floorQ: lastRes.rec.san.Q, side: 0, rec: lastRes.rec, recFam: famOf(lastRes.rec.che_do), S: lastRes.S, skipDauGian: lastRes.skipDauGian }) };
+LK.debug = () => lastRes && { l6dbg: lastRes.l6dbg, how: lastRes.how, cn: lastRes.cn, mt: lastRes.mt, S: lastRes.S, N: lastRes.N, muc: lastRes.lv.muc, phia: lastRes.lv.phia, qS: lastRes.S ? planQ(lastRes.S, lastRes.h) : null, qN: planQ(lastRes.N, lastRes.h), san: lastRes.rec.san.Q, bad: hardCheck(lastRes.N, { h: lastRes.h, d: lastRes.d, To: lastRes.To, RHo: lastRes.RHo, meas: lastRes.meas, floorQ: lastRes.rec.san.Q, side: 0, rec: lastRes.rec, recFam: famOf(lastRes.rec.che_do), S: lastRes.S, skipDauGian: lastRes.skipDauGian }) };
 function share() {
   const txt = shareText(lastRes);
   if (navigator.share) navigator.share({ text: txt }).catch(() => {});

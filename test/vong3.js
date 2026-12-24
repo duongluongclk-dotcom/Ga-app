@@ -223,6 +223,41 @@ t('Soát UI v3-3: tunnel 5 quạt, số đo lệch dự báo quá lớn (🔴 n�
   const r = RP({ mode: 'tunnel', vals: { age: 40, sN: 5, mT: 31.7, mR: 70, oT: 26, oR: 60 } });
   return (r.thu || []).every(x => !x.lv || x.lv.muc !== 'trong_muc_tieu') && !/<b>Trong mục tiêu<\/b>/.test(r.html.split('id="thuOut"')[1] || '');
 });
+/* ---- 14.96 anh duyệt 24/12 ---- */
+t('14.96 luật 6 hai đầu: gà 12 ngày, ngoài 29°C, tunnel 2 quạt, đang trong mục tiêu → giữ 2 quạt (không bớt), nhắc đo đầu giàn bằng Kestrel', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 12, sN: 2, mT: 29.9, mR: 59, mTf: 30.4, mRf: 58, oT: 29, oR: 60 } });
+  return r.dbg.N.fam === 'tunnel' && r.dbg.N.n === 2 && /Đo nhiệt và gió ở đầu giàn bằng Kestrel/.test(vao(r)) && !/xấu hơn/.test(r.html);
+});
+t('14.96 luật 6 hai đầu: gà 20 ngày, ngoài 24°C, tunnel 2 quạt, đo nóng → không bớt còn 1 quạt (phần vượt lớn nhất nhỏ nhất = 2 quạt)', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 20, sN: 2, mT: 28, mR: 70, oT: 24, oR: 70 } });
+  return r.dbg.N.fam === 'tunnel' && r.dbg.N.n >= 2 && /Luật 6 hai đầu/.test(r.html) && /Giới hạn ở luật 6/.test(r.html);
+});
+t('14.96 luật 6 hai đầu: đầu giàn ĐO 25°C → câu việc nói đầu giàn đo được lạnh, giữ quạt, xem gà dồn tụm', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 20, sN: 2, mT: 28, mR: 70, mTp: 25, oT: 24, oR: 70 } });
+  return r.dbg.N.n >= 2 && /Đầu giàn lạnh hơn mục tiêu [\d,]+°C nhưng bớt quạt/.test(vao(r));
+});
+t('14.96 G3: 🔴 nóng 30 ngày 6 quạt + giàn, mô hình cùng chiều → nhảy thẳng số quạt mô hình (9), giàn vẫn chạy liên tục', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 } });
+  const R2 = rowsOf(r.html); return r.dbg.N.n === 9 && /Bơm giàn chạy/.test(R2['Giàn / phun'].nen) && !/nghỉ/.test(R2['Giàn / phun'].nen) && /chạy ngay số quạt theo mô hình/.test(r.html);
+});
+t('14.96 G3: 🟠 nóng, số đo chưa khớp → vẫn chỉnh 1 nấc', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 5, mT: 28.5, mR: 72, oT: 31, oR: 65 } });
+  return r.dbg.muc === 'can_chu_y' && r.dbg.N.n === 6;
+});
+t('14.96 G3: 🔴 mà số đo lệch dự báo quá lớn (nghi nhập sai) → vẫn 1 nấc', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 4, mT: 29, mR: 70, oT: 32, oR: 60 } });
+  return r.dbg.muc === 'khan' && r.dbg.N.n === 5;
+});
+t('14.96 lịch sử: 2 lượt (đo lại) → lưu 2 bản ghi mới nhất trước, có số ngoài "lúc đo", xuất CSV có tiêu đề; trang có mục lịch sử', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 30.5, mR: 72, mTf: 31.2, mRf: 70, oT: 34, oR: 55 }, redo: { mT: 29.8, mR: 74 } });
+  const ls = r.lichSu || [];
+  return ls.length === 2 && ls[0].do.t === 29.8 && ls[1].do.t === 30.5 && ls[0].ngoai_luc_do.t === 34 && /^\ufeffluc,tuoi,/.test(r.csv || '') && (r.csv.split('\n').length === 3) && /Lịch sử chuồng này \(2 lượt\)/.test(r.html);
+});
+t('14.96 lịch sử: số ngoài lưu chỉ để xem — phần tính không đọc lịch sử (khóa lịch sử chỉ đọc trong histOf)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'luot-kiem.js'), 'utf8');
+  const fn = src.slice(src.indexOf('function compute('), src.indexOf('const hetTB'));
+  return fn.length > 1000 && !/histOf|loadHist|K_HIST/.test(fn);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

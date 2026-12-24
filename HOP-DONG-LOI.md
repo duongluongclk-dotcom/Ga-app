@@ -21,13 +21,13 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 | `opt.noi_tiep` | `noi_tiep` của cửa sổ liền trước (đếm kéo dài + cảm biến đứng qua cửa sổ). Bên gọi chỉ lưu và truyền lại, không đọc hay sửa bên trong | không |
 | `opt.lech_cam_bien` | `{ T, RH }` = số cảm biến − số Kestrel đo cạnh cảm biến; số dùng = số cảm biến − lệch | không |
 | `opt.k` | hệ số gió tầm gà (mặc định 1) | không |
-| `opt.chu_ky_s` | chu kỳ gửi số (giây); mặc định lấy trung vị khoảng cách mẫu, không có thì 300 | không |
+| `opt.chu_ky_s` | chu kỳ gửi số (giây). Mặc định tính riêng từng chuỗi số: lấy trung vị khoảng cách của chính chuỗi đó; nếu không có thì lấy chu kỳ của cửa sổ trước; nếu vẫn không có thì 300 s. Các bản ghi tách trường không làm chu kỳ ngắn lại | không |
 
 **Đầu ra**
 - `phien_ban`, `tuoi`, `tu_gio`, `toi_gio`.
 - `uoc_tinh`: true khi không có số nhiệt + ẩm trong chuồng; nhiệt khi đó lấy từ mô hình, coi như chạy đúng khuyến cáo.
 - `du_so`: false khi không đánh giá được nhiệt; lý do nằm trong `ly_do`.
-- `ly_do[]`, `chat_luong[] {truong, ly_do, so_mau}`.
+- `ly_do[]`, `chat_luong[] {truong, ly_do, so_mau}`. `thieu_so_trong` khi phần không có số nhiệt trong chuồng dài ít nhất 1 chu kỳ.
 - `khi {T, RH, co2, nh3}`: mỗi trường là `{tb, min, max}` hoặc null.
 - `ngoai {T, RH, nguon: 'cam_bien'|'thoi_tiet'}` hoặc null.
 - `nhiet {muc, phia, lech, lech_tb, lech_min, lech_max, co_so: 'cam_bien'|'mo_hinh'}` hoặc null.
@@ -36,7 +36,9 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
 - `goi_y[]`, `noi_tiep`: lưu lại để truyền vào cửa sổ sau.
 
 **Phát hiện** `{ ma, muc, muc_cuoi, tu_gio, toi_gio, keo_dai_phut, so_do, nguong, bao, bao_luc, bao_luc_khan, dang_dien_ra, uoc_tinh }`
-- Một chuỗi kéo dài khi mức còn ≥ 👁 và hai mẫu liền nhau cách không quá max(3 × chu kỳ, 15 phút).
+- Một chuỗi kéo dài khi mức còn ≥ 👁 và hai mẫu tính được liền nhau cách không quá max(3 × chu kỳ của chuỗi đó, 15 phút).
+- Mẫu nhiệt "chưa tính" (hai cận chưa kết luận) không làm đứt chuỗi và không cộng vào thời gian kéo dài.
+- Thời gian ≥ 🟠 / ≥ 🔴 cộng dồn liên tục; tụt dưới mức đó thì đếm lại từ 0.
 - `muc` là mức cao nhất trong chuỗi, `muc_cuoi` là mức ở mẫu cuối.
 - `uoc_tinh` của khí độc và ẩm luôn false (luôn là số đo).
 - `so_do` là đỉnh của chuỗi (nhiệt: độ lệch °C; khí: ppm; ẩm: %).
@@ -56,14 +58,17 @@ Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi 
   - Cận dưới > vùng trên: **nóng ít nhất** ở mức đó (`nong_chua_biet_gio`; ví dụ mất điện mùa hè).
   - Cả hai cận nằm trong vùng: trong mục tiêu.
   - Còn lại: chưa tính (`thieu_trang_thai_quat` / `thieu_am_trong`), không báo.
-- `tt` và ẩm giữ giá trị gần nhất trước đó, tối đa max(3 × chu kỳ, 15 phút).
+- `tt` và ẩm giữ giá trị gần nhất trước đó, tối đa max(3 × chu kỳ, 15 phút), kể cả giá trị của cửa sổ trước (nhờ `noi_tiep`).
+- Hồ sơ thiếu số quạt hoặc lưu lượng tunnel thì cận gió không giới hạn (hiệu ứng gió tự kẹp trần 6°C).
+- Cảm biến ngoài trời đã cũ mà có thời tiết theo giờ thì dùng thời tiết.
 - `tt` sai (mode lạ, số quạt ngoài 0…số quạt chuồng, Hz ngoài 0–60) thì bỏ qua `tt` đó, ghi `trang_thai_sai`.
 - Không có nhiệt trong chuồng: dùng ước tính theo mô hình. Nếu mô hình cần sưởi mà hồ sơ chưa có kW máy sưởi thì không kết luận (`chua_co_thong_so_suoi`).
 
 ## 3. `tongHopNgay(ketQua[])` — tổng hợp từ các kết quả cửa sổ
 Trả về:
 - `so_cua_so`, `tu_gio`, `toi_gio`.
-- `phut`: cộng dồn, thêm `khong_co_cua_so` (khoảng trống giữa các cửa sổ). Cửa sổ trùng hoặc chồng lên cửa sổ trước thì bỏ, ghi `cua_so_chong` vào `ly_do`.
+- `phut`: cộng dồn, thêm `khong_co_cua_so` (khoảng trống giữa các cửa sổ).
+- Hai kết quả cùng khung (cùng `tu_gio` và `toi_gio`, ví dụ tính lại khi số đến muộn) thì giữ kết quả đứng sau trong danh sách. Cửa sổ chồng lên cửa sổ trước thì bỏ, ghi `cua_so_chong` vào `ly_do`.
 - `ty_le_trong_muc_tieu {cam_bien, uoc_tinh}`: tính trên số phút đánh giá được, tách riêng số đo và ước tính.
 - `lech {min, max}` (cực trị các mẫu), `khi {T {min, max}, co2_max, nh3_max}`.
 - `suoi_kwh_uoc`: ước tính = kW khuyến cáo × giờ.
@@ -80,7 +85,7 @@ Trả về:
 - **Chất lượng số** (`chat_luong.ly_do`):
   - `ngoai_dai` (bỏ mẫu): ngoài dải T −10…55 °C · RH 1…100 % · CO₂ 300…10.000 · NH₃ 0…100 ppm. Ẩm sau khi trừ lệch cảm biến được kẹp ≤ 100.
   - `so_cu` (chỉ đánh dấu): mẫu hợp lệ cuối cùng cách cuối khung quá max(3 × chu kỳ, 15 phút). Số trước đó vẫn dùng cho đoạn của nó, phần đuôi tính `thieu`, chuỗi kết thúc.
-  - `dung_yen` (bỏ đúng đoạn đứng): đuôi bản ghi của nhóm (`trong` / `ngoai`) giống hệt ở mọi trường từ 30 phút trở lên, đếm nối qua cửa sổ.
+  - `dung_yen` (bỏ đúng đoạn đứng): đuôi các bản ghi có cùng bộ trường giống hệt ở mọi trường từ 30 phút trở lên, đếm nối qua cửa sổ. Bản ghi tách trường (T/RH riêng, CO₂ riêng) được xét theo từng bộ trường.
   - Trường `truong` của `dung_yen` là tên nhóm.
   - Ba dải trên là quy ước 24/12, sẽ chỉnh theo thông số YF500.
   - Trường `truong`: `trong.T|RH|co2|nh3`, `ngoai.T|RH`.
@@ -109,5 +114,5 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh.
 
 ## 7. Nhật ký đổi
-- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập vòng 1: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
+- **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập vòng 1–2: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
 - Chưa làm (b2, chờ thông số YF500): đánh giá chi tiết theo chu kỳ hẹn giờ (T1/T2) và trạng thái quạt đọc từ cảm biến; trung bình nhiệt và đỉnh CO₂ theo từng chu kỳ.

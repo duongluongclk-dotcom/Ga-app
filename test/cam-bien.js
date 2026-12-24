@@ -191,10 +191,40 @@ t('Soát gợi ý: chỉ thời tiết, nhà chưa có kW sưởi mà mô hình 
   const o = C.danhGiaCamBien(C.house({}), 3, [], { tu: T0, toi: T0 + 60 * M, thoi_tiet: [{ t: T0, T: 10, RH: 80 }, { t: T0 + 60 * M, T: 10, RH: 80 }] });
   return o.nhiet === null && !o.du_so && o.ly_do.includes('chua_co_thong_so_suoi') && Math.round(o.phut.nhiet.chua_tinh) === 60;
 });
-t('Soát gợi ý: tongHopNgay bỏ cửa sổ trùng / chồng (cua_so_chong); tỉ lệ trong mục tiêu tách số đo và ước tính; lệch lấy cực trị', () => {
+t('Soát gợi ý: tongHopNgay cùng khung giữ bản sau, cửa sổ chồng bỏ (cua_so_chong); tỉ lệ trong mục tiêu tách số đo và ước tính; lệch lấy cực trị', () => {
   const a = DG(20, chuoi(12, i => ({ trong: { T: tMT(20) + (i < 6 ? 0 : -2.5), RH: 65 }, tt: { mode: 'toi_thieu', so_quat: 1 } })), { tu: T0, toi: T0 + 60 * M });
-  const s = C.tongHopNgay([a, a]);
-  return s.so_cua_so === 1 && s.ly_do.includes('cua_so_chong') && Math.round(s.phut.co_so) === 60 && s.ty_le_trong_muc_tieu.cam_bien === 0.5 && s.ty_le_trong_muc_tieu.uoc_tinh === null && s.lech.min < -2.4;
+  const b = DG(20, chuoi(6, i => ({ trong: { T: tMT(20), RH: 65 + i }, tt: { mode: 'toi_thieu', so_quat: 1 } }), T0 + 30 * M), { tu: T0 + 30 * M, toi: T0 + 90 * M });
+  const s0 = C.tongHopNgay([a, a]), s = C.tongHopNgay([a, b]);
+  return s0.so_cua_so === 1 && !s0.ly_do.includes('cua_so_chong') && s.so_cua_so === 1 && s.ly_do.includes('cua_so_chong') && Math.round(s.phut.co_so) === 60 && s.ty_le_trong_muc_tieu.cam_bien === 0.5 && s.ty_le_trong_muc_tieu.uoc_tinh === null && s.lech.min < -2.4;
+});
+
+// ---- Soát độc lập vòng 2 (24/12): mỗi ca đỏ trên lõi 713dbe8 ----
+t('Soát v2-1: tt gửi 10 phút/lần lệch pha T, cửa sổ 30 phút, gà 35 ngày 🟠 nóng 90 phút → báo (ẩm và tt giữ qua ranh cửa sổ)', () => {
+  const tt = { mode: 'tunnel', so_quat: 3, hz: 50 }, v = C.tunQ(H, 3, 50) / (H.A * 3600);
+  let Tn = tMT(35) + 3; for (let i = 0; i < 40 && C.feel(Tn, v, 35) - C.target(35, 65) < 2.5; i++) Tn += 0.1;
+  let nt = {}, bao = false;
+  for (let w = 0; w < 3; w++) { const t0 = T0 + w * 30 * M, m = [];
+    for (let i = 0; i < 6; i++) { const x = { t: t0 + i * 5 * M, trong: { T: Tn + nz(i) / 10, RH: 65 } }; if (i % 2 === 1) x.tt = tt; m.push(x); }
+    const o = DG(35, m, { tu: t0, toi: t0 + 30 * M, noi_tiep: nt }); nt = o.noi_tiep; if (ph(o, 'nhiet_nong').some(p => p.bao)) bao = true; }
+  return bao;
+});
+t('Soát v2-2: T/RH 5 phút/lần, CO₂ bản ghi riêng lệch 1 phút → chu kỳ theo từng chuỗi: không thieu_so_trong, co_so 30, CO₂ 3.200 báo trong cửa sổ', () => {
+  const m = []; for (let i = 0; i < 6; i++) { m.push({ t: T0 + i * 5 * M, trong: { T: 22 + nz(i), RH: 65 } }); m.push({ t: T0 + i * 5 * M + 60e3, trong: { co2: 3200 + i } }); }
+  const o = DG(20, m, { tu: T0, toi: T0 + 31 * M });
+  return !o.ly_do.includes('thieu_so_trong') && Math.round(o.phut.co_so) === 30 && ph(o, 'co2').some(p => p.bao);
+});
+t('Soát v2-3: cổng treo lặp số cũ 40 phút, bản ghi T/RH và CO₂ riêng → dung_yen theo từng bộ trường, không kết luận "trong mục tiêu"', () => {
+  const tt = { mode: 'toi_thieu', so_quat: 1 }, m = [];
+  for (let i = 0; i < 8; i++) { m.push({ t: T0 + i * 5 * M, trong: { T: tMT(20), RH: 65 }, tt }); m.push({ t: T0 + i * 5 * M + 30e3, trong: { co2: 1500 } }); }
+  const o = DG(20, m, { tu: T0, toi: T0 + 40 * M });
+  return o.chat_luong.some(c => c.ly_do === 'dung_yen') && !(o.nhiet && o.nhiet.muc === 'trong_muc_tieu');
+});
+t('Soát v2 gợi ý: mẫu "chưa tính" giữa chuỗi nóng không làm đứt chuỗi, không cộng thời gian; cảm biến ngoài cũ + có thời tiết → dùng thời tiết', () => {
+  const v = C.tunQ(H, 9, 50) / (H.A * 3600); let Th = 25; while (C.feel(Th, v, 35) - C.target(35, 65) < 2.6) Th += 0.05;
+  const m = chuoi(12, i => ({ trong: { T: i === 5 ? tMT(35) + 1.5 : Th + nz(i), RH: 65 } }));
+  const o = DG(35, m, { tu: T0, toi: T0 + 60 * M }), p = ph(o, 'nhiet_nong');
+  const ng = DG(20, [{ t: T0, ngoai: { T: 30, RH: 60 } }, { t: T0 + 1, trong: { T: 22, RH: 65 } }], { tu: T0, toi: T0 + 60 * M, thoi_tiet: [{ t: T0, T: 15, RH: 80 }, { t: T0 + 60 * M, T: 15, RH: 80 }] });
+  return p.length === 1 && p[0].bao && p[0].bao_luc === T0 + 35 * M && ng.ngoai.nguon === 'thoi_tiet';
 });
 
 // ---- Ca vàng chuỗi giờ: thời tiết thực Hà Nội (lứa đông + hè), chỉ thời tiết (ước tính), cửa sổ 60 phút, tuổi 3 / 20 / 35 ----

@@ -1,11 +1,11 @@
-// Kiểm lõi dùng chung (Ga-app ↔ SmartPoultry): VERSION + mã kiểm sha256 + bảng vàng v4.3 + ca vàng chuỗi giờ golden_cam_bien_v1.
+// Kiểm lõi dùng chung (Ga-app ↔ SmartPoultry): VERSION + mã kiểm sha256 + bảng vàng v4.4 + ca vàng chuỗi giờ golden_cam_bien_v1.
 // SmartPoultry chạy được độc lập, không cần kho Ga-app:
-//   node kiem-loi-chung.js <lõi.js> <golden_v4_3.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>
+//   node kiem-loi-chung.js <lõi.js> <golden_v4_4.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>
 // Trong kho Ga-app: node tools/kiem-loi-chung.js (lấy đường dẫn mặc định). Thoát mã 0 khi đạt hết.
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
-// Bảng vàng v4.3: 24 ca recommend(), sai số Q ±max(1, 0,5%), gió / lệch ±0,006, mức đúng hệt
+// Bảng vàng v4.4: 24 ca recommend(), sai số Q ±max(1, 0,5%), gió / lệch ±0,006, mức đúng hệt
 function kiemV43(C, gold) {
   const loi = [];
   gold.forEach((g, i) => {
@@ -49,12 +49,12 @@ module.exports = { kiemV43, chayVangCamBien, kiemCamBien };
 
 if (require.main === module) {
   const R = p => path.join(__dirname, '..', p), a = process.argv.slice(2);
-  const f = { core: a[0] || R('climate-core.js'), v43: a[1] || R('test/fixtures/golden_v4_3.json'), cb: a[2] || R('test/fixtures/golden_cam_bien_v1.json'),
+  const f = { core: a[0] || R('climate-core.js'), v43: a[1] || R('test/fixtures/golden_v4_4.json'), cb: a[2] || R('test/fixtures/golden_cam_bien_v1.json'),
     dong: a[3] || R('test/fixtures/thoi-tiet-ha-noi-dong-2026.json'), he: a[4] || R('test/fixtures/thoi-tiet-ha-noi-he-2026.json') };
   const src = fs.readFileSync(f.core, 'utf8'), C = require(path.resolve(f.core)), J = p => JSON.parse(fs.readFileSync(p, 'utf8'));
   console.log(`Lõi ${C.VERSION} · sha256 ${crypto.createHash('sha256').update(src).digest('hex').slice(0, 16)}`);
   const l1 = kiemV43(C, J(f.v43)), l2 = kiemCamBien(C, J(f.cb), { dong: J(f.dong), he: J(f.he) });
-  console.log(`Bảng vàng v4.3: ${l1.length ? 'ĐỎ\n  ' + l1.join('\n  ') : 'xanh (24 ca)'}`);
+  console.log(`Bảng vàng v4.4: ${l1.length ? 'ĐỎ\n  ' + l1.join('\n  ') : 'xanh (24 ca)'}`);
   console.log(`Ca vàng chuỗi giờ: ${l2.length ? 'ĐỎ\n  ' + l2.join('\n  ') : 'xanh (6 ca)'}`);
   process.exit(l1.length || l2.length ? 1 : 0);
 }

@@ -36,6 +36,34 @@ t('B1-8 bất biến: CO₂ ≥ 3.000 hoặc NH₃ ≥ 20 thì lưu lượng đ�
     ['chuyen_tiep', 8, 42, 18, 5, 3200], ['tunnel', 3, 22, 21, 27, 3900], ['toi_thieu', 2, 35, 19, 8, null], ['tunnel', 6, 26, 27, 20, null]];
   return ca.every(([mode, n, age, mT, oT, co2]) => { const r = R({ mode, vals: Object.assign({ age, sN: n, mT, mR: 72, oT, oR: 80 }, co2 ? { mCO2: co2 } : { mNH3: 24 }) }); return r.dbg.qN >= r.dbg.qS * 0.999; }); });
 
+/* ---- B2: giàn hẹn giờ khi ẩm 85–90% (luật 7 sửa) ---- */
+const gi = r => r.dbg.N.gian ? (r.dbg.N.gianInfo || {}) : null;
+t('B2-1 35 ngày, ngoài 34°C/60%, 9 quạt + giàn liên tục, đo 30°C/86% → giữ giàn, chuyển hẹn giờ (không tắt giàn làm gà nóng thêm ~5°C)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, mR: 86, oT: 34, oR: 60 } }); const g = gi(r);
+  return g && g.kieu === 'gian_hen_gio' && g.doAm && /hẹn giờ theo ẩm đo/.test(r.dbg.how); });
+t('B2-2 35 ngày, ngoài 33°C/70%, giàn liên tục, đo 89% → giàn hẹn giờ; nghỉ > 30 phút hiện "bật khi mặt giàn đã khô"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30.5, mR: 89, oT: 33, oR: 70 } }); const g = gi(r);
+  return g && g.kieu === 'gian_hen_gio' && (g.nghi_phut <= 30 || /mặt giàn đã khô/.test(txt(r))); });
+t('B2-3 ngoài 30°C/88%, giàn liên tục, đo 93% (> 90%) → tắt giàn', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 29.5, mR: 93, oT: 30, oR: 88 } }); return !r.dbg.N.gian; });
+t('B2-4 đêm ngoài 27°C/90% (< 28°C), giàn đang chạy, đo 92% → tắt giàn', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 27.5, mR: 92, oT: 27, oR: 90 } }); return !r.dbg.N.gian; });
+t('B2-5 lõi: 4 ca nóng ẩm 32°C/80% của bảng vàng → giàn hẹn giờ ẩm 85–90% (ghi chú gian_hen_gio_am_cao), không có giàn liên tục ở ẩm > 85%', () => {
+  const g = require('./fixtures/golden_v4_3.json'); return [5, 9, 13, 17].every(i => { const c = g[i].case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
+    return o.gian && o.gian.kieu === 'gian_hen_gio' && o.gian.am_85_90 && o.ghi_chu.includes('gian_hen_gio_am_cao') && Math.max(o.khi.rh_giua, o.khi.rh_dau_quat) <= 90 + 1e-6; }); });
+t('B2-6 lõi: quét 25–45 ngày × 28–38°C × 50–95% → ẩm > 85% chỉ khi giàn hẹn giờ (không liên tục), luôn ≤ 90%; ngoài < 28°C không giàn', () => {
+  const h = C.house({ fans: { vfd: false }, heater: { kw: 40 } });
+  for (let d = 25; d <= 45; d += 5) for (let T = 26; T <= 38; T += 2) for (let RH = 50; RH <= 95; RH += 5) { const o = C.recommend(h, d, T, RH); if (!o.gian || o.gian.kieu === 'phun_suong') continue;
+    const am = Math.max(o.khi.rh_giua, o.khi.rh_dau_quat); if (T < 28) return false; if (am > 90 + 1e-6) return false; if (am > 85 + 1e-6 && o.gian.kieu !== 'gian_hen_gio') return false; }
+  return true; });
+t('B2-7 lõi: gianTheoPhi cùng công thức với recommend (φ khuyến cáo → cùng nhiệt / ẩm đầu quạt, cùng lịch nghỉ)', () => {
+  const h = C.house({ fans: { vfd: false }, heater: { kw: 40 } }), o = C.recommend(h, 42, 32, 80), g = C.gianTheoPhi(h, 42, 32, 80, o.Q, o.gian.phi);
+  return Math.abs(g.Tf - o.khi.dau_quat) < 1e-9 && Math.abs(g.Rf - o.khi.rh_dau_quat) < 1e-9 && g.lich.nghi_phut === o.gian.nghi_phut; });
+t('B2-8 lõi gioiHan: phần khí hậu (giàn lý tưởng) ≤ 90% và không bao giờ kém hơn phần chuồng (kể cả khi chuồng dùng giàn hẹn giờ 85–90%)', () => {
+  const h = C.house({ heater: { kw: 40 } });
+  for (let d = 25; d <= 45; d += 5) for (let T = 28; T <= 38; T += 1) for (let RH = 50; RH <= 95; RH += 5) { const g = C.gioiHan(h, d, T, RH); if (g.kh.rh > 90 + 1e-6 || (g.chuong && g.kh.lech > g.chuong.lech + 1e-6)) return false; }
+  return true; });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

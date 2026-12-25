@@ -30,7 +30,7 @@ for (const f of ['sw.js', 'climate-core.js']) {
   ok(r.status === 0, `Cú pháp ${f}`, r.stderr);
 }
 const { check } = require(R('tools/kiem-chu-thich.js'));
-const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js'].flatMap(f => check(R(f)));
+const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js'].flatMap(f => check(R(f)));
 ok(cmt.length === 0, 'Chú thích // không nuốt mã', cmt.slice(0, 5).join(' | '));
 const kb = Buffer.byteLength(html) / 1024;
 ok(kb <= 900, `Kích thước index.html ${kb.toFixed(0)} KB ≤ 900 KB`);
@@ -64,8 +64,8 @@ lock.forEach((a, i) => {
 ok(diff.length === 0, `${cells - diff.length}/${cells} ô khối cũ giống bản khoá`, diff.slice(0, 8).join(', '));
 
 // 4. Bảng kịch bản vàng v4
-console.log('4. Bảng kịch bản vàng v4.3 (24 ca)');
-const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_3.json'), 'utf8'));
+console.log('4. Bảng kịch bản vàng v4.4 (24 ca; v4.3 giữ đối chiếu)');
+const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_4.json'), 'utf8'));
 gold.forEach((g, i) => {
   const c = g.case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
   const errs = [];

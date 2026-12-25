@@ -4,7 +4,7 @@
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-25.1';
+const VERSION = '2026-12-25.2';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -200,12 +200,12 @@ function recommend(hp,d,To,RHo,opt){
   const cap=Math.min(d>=29?h.vmax:Math.min(ugaWind(d),vsat(d)),h.vmax), vn=Math.max(Math.min(cobbWind(d),cap),VMIN);
   const key=x=>[Math.max(x.gfan,UP),x.v]; const better=(x,y)=>!y||key(x)[0]<key(y)[0]||(key(x)[0]===key(y)[0]&&key(x)[1]<key(y)[1]);
   const pmin=v=>{ const vpad=v*h.A/h.pad.area; const [tp,td]=drying(vpad,pot); return phiAvg(1,td,tp,td); };
-  function search(vlo,vhi,pads){ let bb=null;
+  function search(vlo,vhi,pads,rhMax=85){ let bb=null;
     for(let j=Math.round(vlo*100);j<=Math.round(vhi*100);j++){ const v=Math.max(j/100,VMIN); if(v>vhi+1e-9&&v>VMIN) break;
       let plist;
       if(FOG) plist=pads.length===1&&pads[0]===0?[0]:[0,...Array.from({length:20},(_,k)=>+(h.fog.phiMax*(k+1)/20).toFixed(3))];
       else { const pm=pmin(v); plist=[...new Set([...pads.filter(p=>p===0||p>=pm), ...(pads.length>1||pads[0]!==0?[+pm.toFixed(3)]:[])])].sort((a,b)=>a-b); }
-      for(const phi of plist){ const r=tun(v,phi); if(r.gin<-2) continue; if(phi>0&&Math.max(r.Ri,r.Rf)>85) continue; if(r.gfan<=UP) return r; if(better(r,bb)) bb=r; } }
+      for(const phi of plist){ const r=tun(v,phi); if(r.gin<-2) continue; const rm=Math.max(r.Ri,r.Rf); if(phi>0&&rm>85&&(rm>rhMax||phi>=0.999)) continue; if(r.gfan<=UP) return r; if(better(r,bb)) bb=r; } }
     return bb; }
   const PADS=[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0];
   let padok=To>=28, best=null; const r1=search(0.05,vn,[0]);
@@ -216,6 +216,12 @@ function recommend(hp,d,To,RHo,opt){
     best=cs.reduce((a,x)=>better(x,a)?x:a,null);
     if(best.gfan>UP){ const o=trans(false); if(o) return useTrans(o); }
     if(d>=29&&best.gfan>UP){ const r=search(h.vmax,h.vmax,padok?[0,...PADS]:[0]); if(r) best=r; }
+    // luật 7 sửa (14.102, anh duyệt 25/12): ẩm chuồng 85–90% (ẩm ngoài cao, trời nóng ≥ 28°C) → giàn chỉ hẹn giờ ON/OFF, khi mát hơn
+    // cách tốt nhất giữ ≤ 85% ít nhất 1°C (quy ước, bù rủi ro nền ướt); > 90% không giàn (MSU P2774: 85–90% gà khó thải nhiệt hô hấp).
+    // Trần 90% là quy ước. Không áp cho phun sương gà con (φ mịn, tự giữ được ≤ 85%).
+    if(padok&&!FOG&&best.gfan>UP){ const c9=[search(0.05,vn,PADS,90),search(0.05,cap,PADS,90)]; if(d>=29) c9.push(search(h.vmax,h.vmax,PADS,90));
+      const b9=c9.filter(x=>x&&x.phi>0).reduce((a,x)=>better(x,a)?x:a,null);
+      if(b9&&Math.max(best.gfan,UP)-Math.max(b9.gfan,UP)>=1-1e-9){ best=b9; best.am85=true; } }
     // Tunnel vẫn vượt vùng trên vì thêm gió sẽ làm đầu giàn lạnh hơn MT−2 (ngoài lạnh) → so với chuyển tiếp
     // ở sức chứa cửa vách (+ gió qua giàn, 14.75), chọn cách mát hơn tại chỗ tính mức (luật 5, 6, 8; đệm 0,5°C)
     if(best.gfan>UP && tun(cap,0).gin<-2){ const o=trans(true); if(o && o.lech<best.gfan-0.5) return useTrans(o); }
@@ -226,6 +232,8 @@ function recommend(hp,d,To,RHo,opt){
     if(best.phi>=0.999) gian={ kieu:'gian_lien_tuc', phi:1, nghi_toi_da_phut:Math.round(tp) };
     else { let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>best.phi) lo=x; else hi=x; }
       const sw=(1-phiEnd(lo,tp,td))*eta15(vpad)*pot; gian={ kieu:'gian_hen_gio', phi:best.phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round(sw*10)/10 };
+      if(best.am85){ gian.am_85_90=true; out.ghi_chu.push('gian_hen_gio_am_cao'); }
+      if(lo>30) gian.bat_khi_kho=true;                                 // giàn khô chậm (ẩm cao): bật 1 phút khi mặt giàn đã khô
       if(sw>2) out.ghi_chu.push(d<10?'dao_dong_gian_ga_con_lap_phun_suong':'dao_dong_khi_vao'); } }
   const cham=best.gfan>UP;
   Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), Q_thuc:fansQ(h,fansCont(h,Q,false),false), gio:v, gian, suoi_kw:0,
@@ -287,6 +295,17 @@ function simulate(hp,d,To,RHo,st){ const h=hp.A?hp:house(hp), b=bird(d), NB=h.N,
   const Q=Math.max(1,n*fanVach(h,hz)*frac);
   if(st.suoi) return { mode:st.mode, Q, gio:0, t:null, rh:null, suoi:true };   // đang sưởi: nhiệt do máy giữ → chỉ so ẩm theo nhiệt đo
   const Ti=To+Qb/(CP*Q+h.U*h.Aenv); return { mode:st.mode, Q, gio:0, t:Ti, rh:Math.min(100,RHof(Ti,ahO+H*NB/Q)) }; }
+/* Giàn hẹn giờ theo φ (14.102): tunnel Q m³/h, giàn chạy trung bình φ (0…1) — cùng công thức tun() của recommend.
+   Trả khí đầu giàn / giữa / đầu quạt, lệch theo mục tiêu, φ nhỏ nhất làm được (bật 1 phút, nghỉ tới khi giàn khô hẳn) và lịch bật/nghỉ. */
+function gianTheoPhi(hp,d,To,RHo,Q,phi){ const h=hp.A?hp:house(hp), b=bird(d), NB=h.N, H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24, Qb=NB*qsBird(b.m,cobbT(d,60)), ahO=AH(To,RHo);
+  Q=Math.max(1,Q); const v=Q/(h.A*3600), pot=potential(To,RHo), vpad=Q/3600/Math.max(1e-9,h.pad.area), [tp,td]=drying(vpad,pot), pmin=phiAvg(1,td,tp,td);
+  let Tp=To, ahp=ahO; if(phi>0){ Tp=To-phi*eta15(vpad)*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
+  const Rp=Math.min(100,RHof(Tp,ahp)), Tf=Tp+Qb/(CP*Q), Rf=Math.min(100,RHof(Tf,ahp+H*NB/Q)), Ti=Tp+0.5*Qb/(CP*Q), Ri=Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q));
+  let lich=null;
+  if(phi>=0.999) lich={ kieu:'gian_lien_tuc', phi:1, nghi_toi_da_phut:Math.round(tp) };
+  else if(phi>0){ let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>phi) lo=x; else hi=x; }
+    lich={ kieu:'gian_hen_gio', phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round((1-phiEnd(lo,tp,td))*eta15(vpad)*pot*10)/10 }; if(lo>30) lich.bat_khi_kho=true; }
+  return { v, Tp, Ti, Ri, Tf, Rf, gin:feel(Tp,v,d)-target(d,Rp), gap:feel(Ti,v,d)-target(d,Ri), gfan:feel(Tf,v,d)-target(d,Rf), phi_min:pmin, lich }; }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
 
 /* ---------- Ghép số đo – mô hình (14.66–14.70) ---------- */
@@ -533,8 +552,11 @@ function amTuKhoUot(T,Tw,P){ if(!isFinite(T)||!isFinite(Tw)||Tw>T+0.05) return n
 function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), vcap=Math.min(ugaWind(d),vsat(d));
   let Tp=To, rhp=RHo, coGian=false;
   /* làm mát bay hơi đi theo đường nhiệt kế ướt không đổi; dừng ở mức thấp hơn giữa hiệu suất giàn và ẩm 85% (luật giàn) */
-  if(To>=28){ let T2=To-eta15(0)*potential(To,RHo); if(wetbulb(T2,85)>twb){ let lo=T2,hi=To; for(let k=0;k<40;k++){ const m=(lo+hi)/2; if(wetbulb(m,85)>twb) hi=m; else lo=m; } T2=hi; }
-    if(T2<To-0.05){ Tp=T2; rhp=Math.min(85,rhOfCooled(To,RHo,T2)); coGian=true; } }
+  /* luật 7 sửa (14.102): tới 90% khi mát hơn cách dừng ở 85% ít nhất 1°C (quy ước, như recommend) */
+  const dung=L=>{ let T2=To-eta15(0)*potential(To,RHo); if(wetbulb(T2,L)>twb){ let lo=T2,hi=To; for(let k=0;k<40;k++){ const m=(lo+hi)/2; if(wetbulb(m,L)>twb) hi=m; else lo=m; } T2=hi; } return T2; };
+  if(To>=28){ let T2=dung(85), L=85; const T9=dung(90);
+    if(T9<T2-0.05){ const l85=feel(T2,vcap,d)-target(d,Math.min(85,rhOfCooled(To,RHo,T2))), l90=feel(T9,vcap,d)-target(d,Math.min(90,rhOfCooled(To,RHo,T9))); if(l85-l90>=1-1e-9){ T2=T9; L=90; } }
+    if(T2<To-0.05){ Tp=T2; rhp=Math.min(L,rhOfCooled(To,RHo,T2)); coGian=true; } }
   const cnK=feel(Tp,vcap,d), mtK=target(d,rhp);
   let chuong=null;
   if(h.fans.n>0){ const gOk=To>=28&&h.pad.area>0&&d>=25, sm=simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:gOk});
@@ -545,6 +567,6 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
-const API={ VERSION, amTuKhoUot, gioiHan, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+const API={ VERSION, amTuKhoUot, gioiHan, gianTheoPhi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

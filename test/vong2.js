@@ -56,9 +56,10 @@ t('C6a ngoài 26°C, tunnel 6 quạt + giàn, đo trong vùng → phải tắt g
   const r = R({ mode: 'tunnel', vals: { age: 30, sN: 6, sGian: true, mT: 25, mR: 78, oT: 26, oR: 75 } });
   return !/Bơm giàn chạy/.test(rowsOf(r.html)['Giàn / phun'].nen);
 });
-t('C6b tunnel 9 quạt + giàn, ẩm giữa chuồng đo 88% → không khuyên giữ bơm giàn', () => {
+t('C6b tunnel 9 quạt + giàn, ẩm giữa chuồng đo 88% → không khuyên giữ bơm giàn liên tục (luật 7 sửa 14.102: chỉ hẹn giờ hoặc tắt)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 30, sN: 9, sGian: true, mT: 31, mR: 88, mTf: 32, mRf: 88, oT: 34, oR: 55 } });
-  return !/Bơm giàn chạy/.test(rowsOf(r.html)['Giàn / phun'].nen);
+  const nen = rowsOf(r.html)['Giàn / phun'].nen;
+  return nen === 'Tắt' || /nghỉ \d+ phút|mặt giàn đã khô/.test(nen);
 });
 // Chặn 7 — tunnel 0 quạt → NaN → "Trong mục tiêu"
 t('C7 30 ngày, chọn Tunnel 0 quạt, đo 30°C → không được báo "Trong mục tiêu"/NaN', () => {

@@ -1,6 +1,6 @@
 # Hợp đồng lõi `climate-core.js` (dùng chung Ga-app ↔ SmartPoultry)
 
-Bản hợp đồng **1** · lõi **2026-12-25.1** · lập 24/12/2026, sửa 25/12/2026. Kho công khai: không có số liệu trại thật.
+Bản hợp đồng **1** · lõi **2026-12-25.2** · lập 24/12/2026, sửa 25/12/2026. Kho công khai: không có số liệu trại thật.
 
 ## 1. Bề mặt ổn định (SmartPoultry được gọi)
 `VERSION` · `house(p)` · `bird(d)` · `target(d, rh)` · `feel(T, v, d)` · `level(lech, d)` · `recommend(h, d, To, RHo)` · **`danhGiaCamBien(h, d, mau, opt)`** · **`tongHopNgay(ketQua)`** · **`amTuKhoUot(T, Tw, P)`** · **`gioiHan(h, d, To, RHo)`**.
@@ -113,9 +113,9 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 ## 6. Đổi phiên bản
 - **Đổi lớn**: đổi tên hay kiểu trường, đổi ý nghĩa mã, bỏ mã. Phải ghi rõ trong VERSION và mục 7 dưới đây.
 - **Đổi nhỏ**: thêm trường tùy chọn, thêm mã mới.
-- Mỗi lần đổi đều chạy lại bảng vàng v4.3 (`test/fixtures/golden_v4_3.json`) và ca vàng chuỗi giờ (`test/fixtures/golden_cam_bien_v1.json`).
-- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.3 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
-  `node kiem-loi-chung.js <lõi.js> <golden_v4_3.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
+- Mỗi lần đổi đều chạy lại bảng vàng v4.4 (`test/fixtures/golden_v4_4.json`; v4.3 giữ để đối chiếu) và ca vàng chuỗi giờ (`test/fixtures/golden_cam_bien_v1.json`).
+- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.4 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
+  `node kiem-loi-chung.js <lõi.js> <golden_v4_4.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
 
 ## 6b. Hai hàm thêm ngày 25/12 (14.99)
 - `amTuKhoUot(T, Tw, P = 1013,25 hPa)` → ẩm % từ nhiệt kế khô T và ướt Tw (°C), công thức máy khô–ướt có gió qua bầu ướt, A = 6,53·10⁻⁴ /K (WMO-No.8; ISO 7726 gió ≥ 3–5 m/s). Trả `null` khi Tw > T + 0,05°C (sai số đọc) hoặc số vào sai; Tw lớn hơn T trong 0,05°C coi như Tw = T.
@@ -127,7 +127,14 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
   - `vung_tren`.
 - Ca vàng chuỗi giờ: mã kiểm (sha) không còn gồm số phiên bản lõi, nên thêm hàm không làm đổi ca vàng. Số trong ca giữ nguyên, đã đối chiếu ngày 25/12.
 
+## 6c. Luật giàn sửa và hàm thêm ngày 25/12 (14.102)
+- **Luật 7 sửa** (anh Dương duyệt 25/12): ẩm chuồng ≤ 85% như cũ. 85–90% (ngoài ≥ 28°C): giàn **chỉ hẹn giờ** (không liên tục), khi đầu quạt mát hơn cách tốt nhất giữ ≤ 85% ít nhất 1°C (quy ước). Trên 90% không giàn. Không áp cho phun sương gà con.
+- `recommend`: `gian` thêm trường tùy chọn `am_85_90: true` (giàn hẹn giờ trong dải 85–90%) và `bat_khi_kho: true` (nghỉ > 30 phút: bật 1 phút khi mặt giàn đã khô). Mã ghi chú mới `gian_hen_gio_am_cao`.
+- `gianTheoPhi(h, d, To, RHo, Q, phi)` → khí tunnel với giàn chạy trung bình φ (cùng công thức `recommend`): `{ v, Tp, Ti, Ri, Tf, Rf, gin, gap, gfan, phi_min, lich }`; `lich` = `null` (φ = 0), `gian_lien_tuc` hoặc `gian_hen_gio` (như `recommend`).
+- `gioiHan`: phần khí hậu dùng trần 90% khi mát hơn ≥ 1°C (với giàn lý tưởng điều này hầu như không xảy ra — vẫn dừng ở 85%).
+
 ## 7. Nhật ký đổi
+- **2026-12-25.2** (đổi luật, có trường / mã mới): luật 7 sửa (giàn hẹn giờ khi ẩm 85–90%), thêm `gianTheoPhi`. Bảng vàng **v4.4**: đổi 4/24 ca — các ca nóng ẩm 32°C/80% (#6 10 ngày, #10 20 ngày, #14 30 ngày, #18 42 ngày) từ "tunnel không giàn" sang "tunnel + giàn hẹn giờ", lệch giảm 1,6–2,0°C (#6 từ 🔴 xuống 👁). 20 ca còn lại và ca vàng chuỗi giờ giữ nguyên số. Lứa hè mô phỏng: 118 giờ đổi, không giờ nào nóng hơn.
 - **2026-12-25.1** (đổi nhỏ): thêm `amTuKhoUot`, `gioiHan`. Các hàm cũ không đổi; bảng vàng v4.3 và ca vàng chuỗi giờ giữ nguyên số. Công cụ `tools/kiem-loi-chung.js` sửa cách tính mã kiểm ca chuỗi giờ (bỏ `phien_ban`): cần chép lại bản mới kèm `golden_cam_bien_v1.json` mới.
 - **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.
 - Chưa làm (b2, chờ thông số YF500): đánh giá chi tiết theo chu kỳ hẹn giờ (T1/T2) và trạng thái quạt đọc từ cảm biến; trung bình nhiệt và đỉnh CO₂ theo từng chu kỳ.

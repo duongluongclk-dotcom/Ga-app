@@ -599,6 +599,8 @@ function duBaoNeoGian(P, X) {
   const dR = (meas.rh ?? rS.Ri) - rS.Ri;
   return { lech: C.feel(Tf, rP.v, d) - C.target(d, Rf), gin: rP.gin, am: Math.min(100, Math.max(Rf, rP.Ri + dR)) };
 }
+/* Câu giới hạn khi giữ giàn (soát giàn gà con v3): gà < 10 ngày có thể lắp phun sương ngoài; gà lớn hơn chỉnh mịn bằng số đoạn giàn ướt (hồ sơ 14.20) */
+const gioiHanGianTxt = d => `Giữ giàn — giới hạn thiết bị: giàn chạy ngắn nhất vẫn làm gà lạnh, tắt thì nóng hơn. Đối chiếu ngưỡng bộ điều khiển với bảng (đang đặt thấp hơn thì nâng lên); ${d < 10 ? 'lắp phun sương ngoài trước giàn (làm mát mịn hơn) để chỉnh được nhỏ hơn' : 'chỉnh mịn bằng khóa bớt đoạn giàn ướt'}. Không bật sưởi khi giàn đang chạy.`;
 /* Nấc làm ấm khi gà lạnh mà đang chạy tunnel + giàn, ngoài ≥ 28°C (soát giàn gà con v1): so "giảm giàn" (φ nhỏ hơn, ngưỡng bơm cao hơn),
    "bớt 1 quạt, giữ giàn", "tắt giàn" bằng phần lệch lớn nhất của dự báo neo số đo (dưới −1, trên vùng trên, đầu giàn dưới MT − 2);
    chênh ≤ 0,05°C thì lấy theo thứ tự đó (thay đổi nhỏ trước). Trả { P, why } hoặc null. */
@@ -620,8 +622,9 @@ function namAmGian(base, X) {
   const hop = ds.filter(c => hardCheck(c.P, X).every(k => k === 'gian_khi_lanh' && c.P.gian));
   /* so với giữ cách đang chạy (soát giàn gà con v2): không nấc nào tốt hơn hiện tại quá 0,05°C → giữ, báo giới hạn thiết bị (tránh bật / tắt giàn qua lại) */
   const xNay = diem(base);
-  if (xNay != null && (!hop.length || Math.min(...hop.map(c => c.x)) >= xNay - 0.05))
-    return { P: Object.assign({}, base, { giamGianLanh: true }), why: ['giữ giàn — giới hạn thiết bị: giàn chạy ngắn nhất vẫn hơi lạnh, tắt thì nóng hơn; nâng ngưỡng bật bơm, hoặc lắp phun sương ngoài trước giàn (mịn hơn)'], max: true };
+  /* chỉ giữ khi cách đang chạy không vướng luật nào khác ngoài "không giàn khi lạnh" (soát giàn gà con v3: vd luật gà nhỏ thì phải tắt) */
+  if (xNay != null && hardCheck(base, X).every(k => k === 'gian_khi_lanh') && (!hop.length || Math.min(...hop.map(c => c.x)) >= xNay - 0.05))
+    return { P: Object.assign({}, base, { giamGianLanh: true, gioiHanGian: true }), why: [gioiHanGianTxt(X.d)], max: true };
   if (!hop.length) return null;
   const xMin = Math.min(...hop.map(c => c.x)), c = hop.find(c => c.x <= xMin + 0.05);
   return { P: c.P.gian ? Object.assign({}, c.P, { giamGianLanh: true }) : c.P, why: c.why };
@@ -933,7 +936,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       else {
         const s1 = stepPlan(S, side, X);
         N = s1.P; R.maxed = !!s1.max; R.capHit = !!s1.capHit && side > 0;
-        how = (!khopT ? 'Số đo chưa khớp mô hình' : 'Khuyến cáo mô hình ngược chiều số đo') + ` — chỉnh 1 nấc: ${s1.why.join(', ')}, chờ rồi đo lại.`;
+        how = N.gioiHanGian ? `Không còn nấc làm ấm tốt hơn cách đang chạy (dự báo neo số đo). ${s1.why.join(' ')}`
+          : (!khopT ? 'Số đo chưa khớp mô hình' : 'Khuyến cáo mô hình ngược chiều số đo') + ` — chỉnh 1 nấc: ${s1.why.join(', ')}, chờ rồi đo lại.`;
       }
     } else N = Object.assign({}, S, { keep: true });
     if (R.duoiFmin) { if (N.keep) N = Object.assign({}, N, { keep: false }); how = `Quạt cửa vách đang dưới ${zMinV} Hz tối thiểu — trước hết đưa lên ≥ ${zMinV} Hz (tính từ ${S.n} quạt × ${zMinV} Hz)` + (how ? '; ' + how.replace('giữ cách đang chạy (vùng đệm).', 'giữ số quạt.') : '.'); }
@@ -1138,6 +1142,8 @@ function viec(R) {
   if (K && K.chanDoan) kiem.push('Lưu lượng đang chạy theo tính toán đủ giữ CO₂ dưới 3.000 mà đo vẫn cao → quạt thực cấp ít hơn khai báo: kiểm quạt bẩn / dây curoa chùng, cửa vách kẹt đóng, hẹn giờ có chạy không, máy sưởi rò khói.');
   const changed = R.rows.filter(r => r.doi), maxedHot = lv.phia === 'nong' && toiDa(R), luat6 = lv.phia === 'nong' && !!R.S && R.maxed && !toiDa(R) && !R.canKiem && !(R.ga && !R.ga.khop) && R.luat6Thuc;
   if (R.giuSuoi && lv.phia === 'lanh') kiem.push('Tính theo thời tiết thì không cần sưởi mà gà vẫn lạnh → giữ sưởi; kiểm gió lùa, chuồng hở, nhiệt kế (tầm lưng gà, không gần sưởi).');
+  else if (lv.phia === 'lanh' && N.gioiHanGian && N.gian) kiem.push(gioiHanGianTxt(d));
+  else if (lv.phia === 'lanh' && (N.gian || N.phun)) kiem.push('Gà lạnh khi đang làm mát: chỉnh giàn / phun theo bảng; không bật sưởi khi giàn / phun đang chạy (luật 8); kiểm gió lùa.');
   else if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
   if (R.meas.rhUoc && R.meas.rh > 80 && (N.gian || N.phun || (R.S && (R.S.gian || R.S.phun)) || (lv.phia === 'nong' && R.To >= 28 && R.h.pad.area > 0))) kiem.push(`Ẩm chưa đo (ước tính ~${vn(R.meas.rh, 0)}%) gần trần 85% của luật giàn — đo nhiệt kế khô–ướt: 85–90% bơm giàn chỉ bật / tắt theo nhiệt (không liên tục), trên 90% tắt giàn.`);

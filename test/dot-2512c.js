@@ -132,6 +132,11 @@ t('Soát giàn gà con v1 Nên sửa: bơm theo nhiệt, gà 👁 lạnh (16 / 1
 t('Soát giàn gà con v2: chỉ còn nấc tắt giàn mà dự kiến xấu hơn hiện tại (8 ngày 36°C/40%, 12 ngày 33°C/40%, 1 quạt + giàn theo nhiệt, gà hơi lạnh) → không tắt giàn, báo giới hạn', () =>
   [{ age: 8, sN: 1, sGian: true, sGianNhiet: true, mT: 28.6, mR: 68, mTf: 29.3, mRf: 67, oT: 36, oR: 40 }, { age: 12, sN: 1, sGian: true, sGianNhiet: true, mT: 26.2, mR: 68, mTf: 27.3, mRf: 67, oT: 33, oR: 40 }]
     .every(v => { const x = txt(R({ mode: 'tunnel', vals: v })); return !/Dự kiến sau chỉnh: [^→]*→[^.]*xấu hơn hiện tại/.test(x) && !/Dự kiến sau chỉnh[^.]*nóng[^.]*— xấu hơn/.test(x); }));
+t('Soát giàn gà con v3: bảng tắt giàn theo luật gà nhỏ (2 ngày 36°C/40%, gà 🟠 lạnh) → không kèm câu "giữ giàn — giới hạn thiết bị"', () => {
+  const x = txt(R({ mode: 'tunnel', vals: { age: 2, sN: 1, sGian: true, sGianNhiet: true, mT: 30.5, mR: 67, mTf: 30.8, mRf: 66, oT: 36, oR: 40 } })); return !(/Giàn \/ phun: Tắt/.test(x) && /Giữ giàn — giới hạn thiết bị/.test(x)); });
+t('Soát giàn gà con v3: giữ giàn vì giới hạn (3 ngày 36°C/45%, 🟠 lạnh) → tin gửi có câu giới hạn, không bảo "kiểm sưởi"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 3, sN: 1, sGian: true, sGianNhiet: true, mT: 30.1, mR: 70, mTf: 30.5, mRf: 69, oT: 36, oR: 45 } });
+  return !r.dbg.N.gian || r.dbg.phia !== 'lanh' || (/giới hạn thiết bị/.test(r.share || '') && !/kiểm sưởi/.test(r.share || '') && !/chỉnh 1 nấc: Giữ giàn/i.test(r.dbg.how || '')); });
 t('Hai lượt nối tiếp: gà 3 ngày 36°C/45%, giàn liên tục làm gà lạnh → làm theo bảng (bơm theo nhiệt) → lượt 2 số đo = mô hình cách mới: không quay lại liên tục, không tắt giàn', () => {
   const s1 = C.simulate(H, 3, 36, 45, { mode: 'tunnel', so_quat: 1, hz: 50, gian: true });
   const r1 = R({ mode: 'tunnel', vals: { age: 3, sN: 1, sGian: true, mT: +s1.t.toFixed(1), mR: Math.round(s1.rh), mTf: +s1.dau_quat.toFixed(1), mRf: Math.round(s1.rh_dau_quat), oT: 36, oR: 45 } }), N1 = r1.dbg.N;

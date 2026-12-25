@@ -160,6 +160,8 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | R-K5 | Đầu giàn quá lạnh: so "giữ giàn, bớt quạt" với "tắt giàn"; lệch lớn chỉ bớt 1 quạt; chênh ≤ 0,05°C coi như bằng | hồi tố |
 | R-K6 | Gà có dấu hiệu nóng, gió đã ở trần → giữ giàn đang chạy | hồi tố |
 | R-K7 | Chẩn đoán quạt thực yếu khi lưu lượng đang chạy ≥ 1,25 × sàn mà CO₂ ≥ 3.000 | hồi tố |
+| R-K8 | Luật giàn gà < 25 ngày (khí > MT + 2,8°C) ở lượt kiểm xét trên khí **không giàn**, như lõi: giàn đang chạy thì nhiệt / ẩm đo + phần giàn làm mát theo mô hình (`khongGian`) | 14.110 (anh duyệt 25/12) |
+| R-K9 | Gà lạnh khi đang chạy tunnel + giàn, ngoài ≥ 28°C: so "giảm giàn" / "bớt 1 quạt, giữ giàn" / "tắt giàn" / **giữ cách đang chạy** bằng phần lệch lớn nhất của dự báo neo số đo; không nấc nào tốt hơn hiện tại > 0,05°C thì giữ và báo giới hạn thiết bị (`namAmGian`) | 14.110 (anh duyệt 25/12) |
 
 ## L. Cảm biến (`danhGiaCamBien`, quy ước 24/12)
 

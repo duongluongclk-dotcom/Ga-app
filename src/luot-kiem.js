@@ -141,7 +141,7 @@ function getState() {
   if (!mode) return null;
   const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
-  /* D1 (soát 14.109 v2): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết nên mô phỏng như liên tục (quy ước, phía ẩm cao) */
+  /* D1 (soát 14.109 v2–v3): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết → φ bộ điều nhiệt đặt đúng (phiGian) */
   s.gian_nhiet = s.gian && mode === 'tunnel' && !!$('sGianNhiet').checked;
   s.gian_nghi = s.gian && mode === 'tunnel' && !s.gian_nhiet ? num('sGianNghi') : null;
   if (s.gian_nghi != null && !(s.gian_nghi >= 1 && s.gian_nghi <= 240)) return { err: 'Bước 3: phút nghỉ của giàn hẹn giờ phải trong 1–240 (trống nếu giàn chạy liên tục).' };
@@ -414,7 +414,8 @@ const S0cool = X => !!(X.S && (X.S.gian || X.S.phun));
 function phiGian(P) {
   if (!P || !P.gian || P.phun || !P.gianInfo || P.gianInfo.kieu !== 'gian_hen_gio') return undefined;
   if (P.gianInfo.phi != null) return P.gianInfo.phi;
-  if (P.gianInfo.theo_nhiet) return undefined;   // bơm theo nhiệt của trại: φ thực chưa biết → mô phỏng như liên tục (quy ước)
+  /* bơm theo nhiệt của trại: φ thực chưa biết → φ của bộ điều nhiệt đặt đúng ngưỡng (lõi phiTheoNhiet; soát 14.109 v3 Chặn: trước mô phỏng như liên tục) */
+  if (P.gianInfo.theo_nhiet) return CTX && CTX.d ? C.phiTheoNhiet(CTX.h, CTX.d, CTX.To, CTX.RHo, planQ(P, CTX.h)) : undefined;
   return CTX ? C.phiTuNghi(CTX.h, planQ(P, CTX.h), CTX.To, CTX.RHo, P.gianInfo.nghi_phut) : undefined;
 }
 /* bối cảnh lượt tính đang chạy (chuồng, thời tiết) cho phiGian — đặt ở đầu compute */
@@ -432,7 +433,8 @@ function lechNhiet(X) {
 function neoNguong(l, ln) {
   if (!l || l.bat_khi_c == null || !ln) return l;
   const r1 = (x, b) => x == null ? x : Math.round((x + b) * 10) / 10;
-  return Object.assign({}, l, { bat_khi_c: r1(l.bat_khi_c, ln.bT), tat_khi_c: Math.ceil((l.tat_khi_c + ln.bT) * 10 - 1e-9) / 10,
+  const tat = Math.ceil((l.tat_khi_c + ln.bT) * 10 - 1e-9) / 10;   // giữ nguyên dải bật − tắt của lõi (soát 14.109 v3 gợi ý)
+  return Object.assign({}, l, { bat_khi_c: Math.round((tat + (l.bat_khi_c - l.tat_khi_c)) * 10) / 10, tat_khi_c: tat,
     tat_dau_gian_c: ln.bG == null ? l.tat_dau_gian_c : r1(l.tat_dau_gian_c, ln.bG), neo_nhiet: Math.round(ln.bT * 10) / 10 });
 }
 /* Mọi cách chạy có giàn bật / tắt trong bảng (kể cả giữ cách đang chạy theo đồng hồ, bảng mô hình) đều ghi ngưỡng bơm theo nhiệt, neo số đo (soát 14.109 v2) */
@@ -721,7 +723,7 @@ LK.calc = calc;
 
 function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const R = { p, h, d, To, RHo, src, st, meas, quick: isQuick, notes: [], wxAt: src === 'open_meteo' && wx ? wx.at : null };
-  CTX = { h, To, RHo };
+  CTX = { h, To, RHo, d };
   let rec = C.recommend(h, d, To, RHo);
   /* cửa vách chạy dưới tần số tối thiểu: quạt không giữ được áp ném gió → điểm làm việc không tính tin được
      (đường quạt ngoại suy có thể ra ~0) → không dự báo, không chẩn đoán theo trạng thái này; chỉ báo 🟠 và khuyến cáo theo mô hình + sàn */
@@ -783,7 +785,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const mt = C.target(d, RHl), cn = C.feel(Tl, v, d), lech = cn - mt, up = C.upperBand(d);
   /* "đã hết khả năng thiết bị" chỉ khi mô hình chạm trần VÀ (chưa ghi trạng thái hoặc trại đang chạy tối đa) */
   /* giàn hẹn giờ chưa phải tối đa, trừ khi ẩm đo > 85% (luật 7 sửa chỉ cho hẹn giờ) — soát 14.102 v2 C2 */
-  const gianMax = st && ((st.gian && (!st.gian_nghi || (!meas.rhUoc && meas.rh > 85))) || st.phun);
+  const gianMax = st && ((st.gian && ((!st.gian_nghi && !st.gian_nhiet) || (!meas.rhUoc && meas.rh > 85))) || st.phun);
   const atMax = st ? (st.mode === 'tunnel' && st.so_quat >= h.fans.n && (st.hz || 50) >= 48 && (gianMax || To < 28)) : true;
   const capHot = lech > up && !!rec.cham_tran && famOf(rec.che_do) !== 'toi_thieu' && atMax;
   const lvT = C.level(lech, d, capHot);

@@ -1580,6 +1580,14 @@ function gianTheoPhi(hp,d,To,RHo,Q,phi){ const h=hp.A?hp:house(hp), b=bird(d), N
     const TpU=To-eta15(vpad)*pot, RpU=Math.min(100,RHof(TpU,AH(TpU,rhOfCooled(To,RHo,TpU)))), ginU=feel(TpU,v,d)-target(d,RpU);
     Object.assign(lich, nguongBom({ Tf, sw, TfUot:TpU+dQ, TfKho:To+dQ, amMax:85, TpUot:TpU, TpMin:ginU<-2?tpToiThieu(d,To,RHo,v):null })); }
   return { v, Tp, Ti, Ri, Tf, Rf, gin:feel(Tp,v,d)-target(d,Rp), gap:feel(Ti,v,d)-target(d,Ri), gfan:feel(Tf,v,d)-target(d,Rf), phi_min:pmin, lich }; }
+/* φ trung bình khi trại bơm bật / tắt theo nhiệt (D1, soát 14.109 v3): bộ điều nhiệt làm mát vừa đủ đưa đầu quạt về vùng trên,
+   nhưng bị chặn bởi ẩm chuồng 85% và đầu giàn ≥ MT − 2 (điều kiện tắt). φ = min(φ cần theo nhiệt, φ lớn nhất còn giữ ẩm / đầu giàn),
+   không dưới φ nhỏ nhất của mô hình khô (bật ngắn nhất); lưới 0,05. Quy ước: giả định bộ điều khiển đặt đúng ngưỡng khuyến cáo. */
+function phiTheoNhiet(hp,d,To,RHo,Q){ const h=hp.A?hp:house(hp), up=upperBand(d), r0=gianTheoPhi(h,d,To,RHo,Q,0), pm=r0.phi_min;
+  if(r0.gfan<=up) return pm; let can=1, gioi=pm;
+  for(let k=Math.ceil(pm*20-1e-9);k<=20;k++){ const phi=Math.max(pm,k/20), r=gianTheoPhi(h,d,To,RHo,Q,phi);
+    if(Math.max(r.Ri,r.Rf)<=85&&r.gin>=-2) gioi=phi; if(can===1&&r.gfan<=up) can=phi; }
+  return Math.max(pm,Math.min(can,gioi)); }
 /* φ trung bình của giàn hẹn giờ bật 1 phút / nghỉ nghi_phut (cùng mô hình khô của recommend) — để mô phỏng trạng thái giàn hẹn giờ (14.102) */
 function phiTuNghi(hp,Q,To,RHo,nghi){ const h=hp.A?hp:house(hp); if(!(nghi>0)) return 1; const [tp,td]=drying(Math.max(1,Q)/3600/Math.max(1e-9,h.pad.area),potential(To,RHo)); return phiAvg(1,nghi,tp,td); }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
@@ -1850,7 +1858,7 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
-const API={ VERSION, amTuKhoUot, gioiHan, phanLoaiGioiHan, nguongBom, tpToiThieu, COBB_AP, ON_MIN, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+const API={ VERSION, amTuKhoUot, gioiHan, phanLoaiGioiHan, nguongBom, tpToiThieu, phiTheoNhiet, COBB_AP, ON_MIN, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);
 </script>
@@ -1997,7 +2005,7 @@ function getState() {
   if (!mode) return null;
   const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
-  /* D1 (soát 14.109 v2): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết nên mô phỏng như liên tục (quy ước, phía ẩm cao) */
+  /* D1 (soát 14.109 v2–v3): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết → φ bộ điều nhiệt đặt đúng (phiGian) */
   s.gian_nhiet = s.gian && mode === 'tunnel' && !!$('sGianNhiet').checked;
   s.gian_nghi = s.gian && mode === 'tunnel' && !s.gian_nhiet ? num('sGianNghi') : null;
   if (s.gian_nghi != null && !(s.gian_nghi >= 1 && s.gian_nghi <= 240)) return { err: 'Bước 3: phút nghỉ của giàn hẹn giờ phải trong 1–240 (trống nếu giàn chạy liên tục).' };
@@ -2270,7 +2278,8 @@ const S0cool = X => !!(X.S && (X.S.gian || X.S.phun));
 function phiGian(P) {
   if (!P || !P.gian || P.phun || !P.gianInfo || P.gianInfo.kieu !== 'gian_hen_gio') return undefined;
   if (P.gianInfo.phi != null) return P.gianInfo.phi;
-  if (P.gianInfo.theo_nhiet) return undefined;   // bơm theo nhiệt của trại: φ thực chưa biết → mô phỏng như liên tục (quy ước)
+  /* bơm theo nhiệt của trại: φ thực chưa biết → φ của bộ điều nhiệt đặt đúng ngưỡng (lõi phiTheoNhiet; soát 14.109 v3 Chặn: trước mô phỏng như liên tục) */
+  if (P.gianInfo.theo_nhiet) return CTX && CTX.d ? C.phiTheoNhiet(CTX.h, CTX.d, CTX.To, CTX.RHo, planQ(P, CTX.h)) : undefined;
   return CTX ? C.phiTuNghi(CTX.h, planQ(P, CTX.h), CTX.To, CTX.RHo, P.gianInfo.nghi_phut) : undefined;
 }
 /* bối cảnh lượt tính đang chạy (chuồng, thời tiết) cho phiGian — đặt ở đầu compute */
@@ -2288,7 +2297,8 @@ function lechNhiet(X) {
 function neoNguong(l, ln) {
   if (!l || l.bat_khi_c == null || !ln) return l;
   const r1 = (x, b) => x == null ? x : Math.round((x + b) * 10) / 10;
-  return Object.assign({}, l, { bat_khi_c: r1(l.bat_khi_c, ln.bT), tat_khi_c: Math.ceil((l.tat_khi_c + ln.bT) * 10 - 1e-9) / 10,
+  const tat = Math.ceil((l.tat_khi_c + ln.bT) * 10 - 1e-9) / 10;   // giữ nguyên dải bật − tắt của lõi (soát 14.109 v3 gợi ý)
+  return Object.assign({}, l, { bat_khi_c: Math.round((tat + (l.bat_khi_c - l.tat_khi_c)) * 10) / 10, tat_khi_c: tat,
     tat_dau_gian_c: ln.bG == null ? l.tat_dau_gian_c : r1(l.tat_dau_gian_c, ln.bG), neo_nhiet: Math.round(ln.bT * 10) / 10 });
 }
 /* Mọi cách chạy có giàn bật / tắt trong bảng (kể cả giữ cách đang chạy theo đồng hồ, bảng mô hình) đều ghi ngưỡng bơm theo nhiệt, neo số đo (soát 14.109 v2) */
@@ -2577,7 +2587,7 @@ LK.calc = calc;
 
 function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const R = { p, h, d, To, RHo, src, st, meas, quick: isQuick, notes: [], wxAt: src === 'open_meteo' && wx ? wx.at : null };
-  CTX = { h, To, RHo };
+  CTX = { h, To, RHo, d };
   let rec = C.recommend(h, d, To, RHo);
   /* cửa vách chạy dưới tần số tối thiểu: quạt không giữ được áp ném gió → điểm làm việc không tính tin được
      (đường quạt ngoại suy có thể ra ~0) → không dự báo, không chẩn đoán theo trạng thái này; chỉ báo 🟠 và khuyến cáo theo mô hình + sàn */
@@ -2639,7 +2649,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const mt = C.target(d, RHl), cn = C.feel(Tl, v, d), lech = cn - mt, up = C.upperBand(d);
   /* "đã hết khả năng thiết bị" chỉ khi mô hình chạm trần VÀ (chưa ghi trạng thái hoặc trại đang chạy tối đa) */
   /* giàn hẹn giờ chưa phải tối đa, trừ khi ẩm đo > 85% (luật 7 sửa chỉ cho hẹn giờ) — soát 14.102 v2 C2 */
-  const gianMax = st && ((st.gian && (!st.gian_nghi || (!meas.rhUoc && meas.rh > 85))) || st.phun);
+  const gianMax = st && ((st.gian && ((!st.gian_nghi && !st.gian_nhiet) || (!meas.rhUoc && meas.rh > 85))) || st.phun);
   const atMax = st ? (st.mode === 'tunnel' && st.so_quat >= h.fans.n && (st.hz || 50) >= 48 && (gianMax || To < 28)) : true;
   const capHot = lech > up && !!rec.cham_tran && famOf(rec.che_do) !== 'toi_thieu' && atMax;
   const lvT = C.level(lech, d, capHot);

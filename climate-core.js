@@ -335,6 +335,14 @@ function gianTheoPhi(hp,d,To,RHo,Q,phi){ const h=hp.A?hp:house(hp), b=bird(d), N
     const TpU=To-eta15(vpad)*pot, RpU=Math.min(100,RHof(TpU,AH(TpU,rhOfCooled(To,RHo,TpU)))), ginU=feel(TpU,v,d)-target(d,RpU);
     Object.assign(lich, nguongBom({ Tf, sw, TfUot:TpU+dQ, TfKho:To+dQ, amMax:85, TpUot:TpU, TpMin:ginU<-2?tpToiThieu(d,To,RHo,v):null })); }
   return { v, Tp, Ti, Ri, Tf, Rf, gin:feel(Tp,v,d)-target(d,Rp), gap:feel(Ti,v,d)-target(d,Ri), gfan:feel(Tf,v,d)-target(d,Rf), phi_min:pmin, lich }; }
+/* φ trung bình khi trại bơm bật / tắt theo nhiệt (D1, soát 14.109 v3): bộ điều nhiệt làm mát vừa đủ đưa đầu quạt về vùng trên,
+   nhưng bị chặn bởi ẩm chuồng 85% và đầu giàn ≥ MT − 2 (điều kiện tắt). φ = min(φ cần theo nhiệt, φ lớn nhất còn giữ ẩm / đầu giàn),
+   không dưới φ nhỏ nhất của mô hình khô (bật ngắn nhất); lưới 0,05. Quy ước: giả định bộ điều khiển đặt đúng ngưỡng khuyến cáo. */
+function phiTheoNhiet(hp,d,To,RHo,Q){ const h=hp.A?hp:house(hp), up=upperBand(d), r0=gianTheoPhi(h,d,To,RHo,Q,0), pm=r0.phi_min;
+  if(r0.gfan<=up) return pm; let can=1, gioi=pm;
+  for(let k=Math.ceil(pm*20-1e-9);k<=20;k++){ const phi=Math.max(pm,k/20), r=gianTheoPhi(h,d,To,RHo,Q,phi);
+    if(Math.max(r.Ri,r.Rf)<=85&&r.gin>=-2) gioi=phi; if(can===1&&r.gfan<=up) can=phi; }
+  return Math.max(pm,Math.min(can,gioi)); }
 /* φ trung bình của giàn hẹn giờ bật 1 phút / nghỉ nghi_phut (cùng mô hình khô của recommend) — để mô phỏng trạng thái giàn hẹn giờ (14.102) */
 function phiTuNghi(hp,Q,To,RHo,nghi){ const h=hp.A?hp:house(hp); if(!(nghi>0)) return 1; const [tp,td]=drying(Math.max(1,Q)/3600/Math.max(1e-9,h.pad.area),potential(To,RHo)); return phiAvg(1,nghi,tp,td); }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
@@ -605,6 +613,6 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
-const API={ VERSION, amTuKhoUot, gioiHan, phanLoaiGioiHan, nguongBom, tpToiThieu, COBB_AP, ON_MIN, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+const API={ VERSION, amTuKhoUot, gioiHan, phanLoaiGioiHan, nguongBom, tpToiThieu, phiTheoNhiet, COBB_AP, ON_MIN, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

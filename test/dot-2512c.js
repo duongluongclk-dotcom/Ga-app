@@ -89,6 +89,17 @@ t('D1 bước 3: bơm theo nhiệt không neo ngưỡng theo lệch đo (lệch 
   const v = dungMoHinh(35, 34, 60), a = R({ mode: 'tunnel', vals: v }).dbg.N.gianInfo, b = R({ mode: 'tunnel', vals: Object.assign({}, v, { mT: v.mT + 1, mTf: v.mTf + 1 }) }).dbg.N.gianInfo;
   return !!a && !!b && a.neo_nhiet == null && b.neo_nhiet == null; });
 
+t('D1 bước 3 (soát 14.109 v3 Chặn): 30 ngày 33°C/70%, trại bơm theo nhiệt như app khuyên, đo 31,1°C/83% → không khuyên giàn liên tục (liên tục thật ~90%)', () => {
+  const d = 30, To = 33, R0 = 70, o = C.recommend(H, d, To, R0), thuc = C.simulate(H, d, To, R0, { mode: 'tunnel', so_quat: 9, hz: 50, gian: true, gian_phi: o.gian.phi });
+  const r = R({ mode: 'tunnel', vals: { age: d, sN: 9, sGian: true, sGianNhiet: true, mT: +thuc.t.toFixed(1), mR: Math.round(thuc.rh), mTf: +thuc.dau_quat.toFixed(1), mRf: Math.round(thuc.rh_dau_quat), oT: To, oR: R0 } });
+  const N = r.dbg.N; return N.gian && N.gianInfo && N.gianInfo.kieu === 'gian_hen_gio' && !/Bơm giàn chạy \(liên tục/.test(r.html); });
+t('D1 lõi: phiTheoNhiet — φ trong [φ nhỏ nhất, 1], không vượt φ giữ ẩm ≤ 85%, bằng φ nhỏ nhất khi không cần làm mát', () => {
+  for (const [d, To, R0] of [[30, 33, 70], [35, 34, 60], [21, 33, 65], [42, 29, 85]]) { const o = C.recommend(H, d, To, R0), Q = o.Q, p = C.phiTheoNhiet(H, d, To, R0, Q), r = C.gianTheoPhi(H, d, To, R0, Q, p), pm = r.phi_min;
+    if (!(p >= pm - 1e-9 && p <= 1)) return false; if (p > pm + 1e-9 && Math.max(r.Ri, r.Rf) > 85 + 1e-6 && r.gfan > C.upperBand(d)) { const r2 = C.gianTheoPhi(H, d, To, R0, Q, pm); if (Math.max(r2.Ri, r2.Rf) <= 85) return false; } }
+  const mat = C.gianTheoPhi(H, 35, 28, 60, 342000, 0); return C.phiTheoNhiet(H, 35, 28, 60, 342000) === mat.phi_min || mat.gfan > C.upperBand(35); });
+t('D1 bước 3: trại bơm theo nhiệt → bảng hiện ngưỡng khuyến cáo để đối chiếu bộ điều khiển (không chỉ "theo nhiệt")', () => {
+  const r = R({ mode: 'tunnel', vals: dungMoHinh(35, 34, 60) }), m = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/); return !!m && /bật khi khí đầu quạt ≥/.test(m[2]); });
+
 /* ---- D3: ẩm ngoài > 75% chỉ cảnh báo ---- */
 t('D3 lõi: chạy giàn khi ẩm ngoài > 75% → ghi chú gian_am_ngoai_75; ẩm ngoài ≤ 75% thì không', () => {
   const a = C.recommend(H, 35, 32, 80), b = C.recommend(H, 35, 34, 60);

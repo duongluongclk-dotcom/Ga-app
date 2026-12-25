@@ -147,7 +147,7 @@ Anh Dương duyệt 25/12 sau khi chạy số thật ở mục 14.108.
   - `tat_khi_c`: tắt khi khí đầu quạt ≤ số này = nhiệt lúc giàn ướt hẳn + 0,5°C làm tròn lên (quy ước = sai số nhiệt kế, để ngưỡng luôn tới được);
   - `tat_khi_am`: hoặc tắt khi ẩm chuồng ≥ 85% (90% khi `am_85_90`);
   - `tat_dau_gian_c` (chỉ khi giàn ướt hẳn làm đầu giàn lạnh quá MT − 2): hoặc tắt khi khí đầu giàn ≤ số này (luật 6).
-  `phi`, `nghi_phut`, `dao_dong_c` giữ nguyên ý nghĩa (mô hình, để hình dung). Hàm mới `nguongBom({ Tf, sw, TfUot, TfKho, amMax, TpUot, TpMin })`, `tpToiThieu(d, To, RHo, v)`. Lượt kiểm dời các ngưỡng nhiệt theo lệch nhiệt đo − mô hình (kẹp ±3°C).
+  `phi`, `nghi_phut`, `dao_dong_c` giữ nguyên ý nghĩa (mô hình, để hình dung). Hàm mới `nguongBom({ Tf, sw, TfUot, TfKho, amMax, TpUot, TpMin })`, `tpToiThieu(d, To, RHo, v)`, `phiTheoNhiet(h, d, To, RHo, Q)` (φ trung bình khi trại bơm theo nhiệt với ngưỡng đặt đúng: làm mát vừa đủ về vùng trên, chặn bởi ẩm 85% và đầu giàn; quy ước — dùng khi chưa biết φ thật). Lượt kiểm dời các ngưỡng nhiệt theo lệch nhiệt đo − mô hình (kẹp ±3°C).
 - **D3** mã ghi chú mới `gian_am_ngoai_75`: có giàn (không phải phun sương) khi ẩm ngoài > 75%. Chỉ cảnh báo, không đổi lựa chọn.
 - **Tách giới hạn** hàm mới `phanLoaiGioiHan(vuot, kh, ch)` → `'khi_hau' | 'chuong' | null`. `vuot` = cảm nhận − mục tiêu − vùng trên ở chỗ tính mức; `kh`, `ch` = phần khí hậu / phần chuồng thêm vào (từ `gioiHan`, `ch` = `null` khi thiếu thông số). Trả `null` khi không vượt hoặc khi `kh + ch` thiếu hơn phần vượt quá 1,5°C. Chỉ dùng khi thiết bị đang chạy tối đa (hoặc đúng cách mô hình đã chạm trần). Lượt kiểm dùng hàm này để không báo 🔴 vận hành; mức gà vẫn giữ nguyên trong `muc`.
 - Hằng mới xuất ra: `COBB_AP`, `ON_MIN` (45).

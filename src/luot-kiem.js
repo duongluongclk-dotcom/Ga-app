@@ -299,7 +299,7 @@ function rows(S, N, rec) {
     quat: (a, b) => a.n === b.n && Math.abs((a.hz || 50) - (b.hz || 50)) <= 2 && (!!a.T1 === !!b.T1) && (!a.T1 || (Math.abs(a.T1 - b.T1) <= 15 && Math.abs((a.T2 || 0) - (b.T2 || 0)) <= 15)),
     /* giàn liên tục ≠ giàn hẹn giờ; hai hẹn giờ lệch > 10 phút nghỉ là đổi (soát 14.102 v1 C1) */
     /* D1 (soát 14.109 v2): đang chạy bơm theo đồng hồ (trạng thái không có ngưỡng) mà bảng ghi bật / tắt theo nhiệt → là một việc chỉnh */
-    gian: (a, b) => !!a.gian === !!b.gian && !!a.phun === !!b.phun && kieuGian(a) === kieuGian(b) && (kieuGian(a) !== 'hg' || (a.gianInfo.theo_nhiet ? (b.gianInfo.theo_nhiet || b.gianInfo.bat_khi_c != null) : (Math.abs((a.gianInfo.nghi_phut || 0) - (b.gianInfo.nghi_phut || 0)) <= 10 && !(b.gianInfo.bat_khi_c != null && a.gianInfo.bat_khi_c == null)))),
+    gian: (a, b) => !!a.gian === !!b.gian && !!a.phun === !!b.phun && kieuGian(a) === kieuGian(b) && (kieuGian(a) !== 'hg' || (a.gianInfo.theo_nhiet ? ((b.gianInfo.theo_nhiet || b.gianInfo.bat_khi_c != null) && !b.gianInfo.chinhNguong) : (Math.abs((a.gianInfo.nghi_phut || 0) - (b.gianInfo.nghi_phut || 0)) <= 10 && !(b.gianInfo.bat_khi_c != null && a.gianInfo.bat_khi_c == null)))),
     suoi: (a, b) => !!a.suoi === !!b.suoi,
     cua: (a, b) => { if (b.fam === 'tunnel') return !a.cuaMo; if (a.cuaMo == null || !b.cua || !b.cua.so_cua_mo) return true; return a.cuaMo === b.cua.so_cua_mo; }
   };
@@ -562,6 +562,7 @@ function stepPlan(S, dir, X, opt) {
     /* đã ở trần gió mà bật giàn ngay số quạt này làm đầu giàn quá lạnh (luật 6) → bật giàn, bớt quạt tới khi đầu giàn đạt (như lõi: gió trước hay giàn trước theo cách mát hơn) — B5 14.104 */
     if (capHit && base.fam === 'tunnel' && !base.gian && !base.phun && !(d < 10 && h.fog.co) && base.n > 1) for (let k = base.n - 1; k >= 1; k--) add(`bật bơm giàn, giảm còn ${k} quạt (đầu giàn không quá lạnh)`, { gian: true, n: k });
   } else {
+    { const nn = namAmGian(base, X); if (nn) return { P: nn.P, why: [nn.why], capHit }; }
     /* gà lạnh vì giàn chạy nhiều mà tắt hẳn giàn thì đầu quạt vượt vùng trên (trưa nóng) → nấc nhỏ hơn: giảm giàn (được qua luật "không giàn khi lạnh") */
     { const gg = giamGian(base, X); if (gg) { const r0 = C.gianTheoPhi(h, d, To, X.RHo, planQ(base, h), 0);
       { const ac = r0.gfan > C.upperBand(d); add('giảm giàn: bơm bật / tắt theo nhiệt (tắt hẳn thì quá nóng)', Object.assign({ gian: true, phun: false, gianInfo: gg.gianInfo, allowCold: ac }, ac ? { giamGianLanh: true } : {})); } } }
@@ -587,6 +588,39 @@ function stepPlan(S, dir, X, opt) {
   const fb = ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}), X);
   const changed = planQ(fb, h) !== planQ(S, h) || fb.suoi !== S.suoi || fb.T1 !== S.T1;
   return { P: fb, why: [changed ? (dir > 0 ? 'đưa về sàn khí / luật 8, tắt sưởi' : 'đưa về sàn khí / luật 8') : (dir > 0 ? (capHit ? `gió đã ở trần có ích theo tuổi (~${vn(tranGio(h, d), 2)} m/s) — thêm quạt không mát thêm` : 'đã hết cách tăng làm mát trong ràng buộc') : 'đã ở mức gió sàn — kiểm sưởi, gió lùa, chuồng hở')], max: !changed, capHit };
+}
+/* Dự báo neo số đo cho cách P so với cách đang chạy S (tunnel): nhiệt / ẩm đầu quạt đo + chênh mô hình (P − S), cảm nhận − mục tiêu ở đầu quạt;
+   đầu giàn theo mô hình (như dauGian). Trả { lech, gin } hoặc null (soát giàn gà con v1, 25/12) */
+function duBaoNeoGian(P, X) {
+  const { h, d, To, RHo, meas } = X, S = X.S;
+  if (!S || S.fam !== 'tunnel' || P.fam !== 'tunnel' || meas.t == null) return null;
+  const rS = C.gianTheoPhi(h, d, To, RHo, planQ(S, h), S.gian && !S.phun ? (phiGian(S) ?? 1) : 0), rP = C.gianTheoPhi(h, d, To, RHo, planQ(P, h), P.gian && !P.phun ? (phiGian(P) ?? 1) : 0);
+  const Tf = (meas.dau_quat ?? (meas.t + rS.Tf - rS.Ti)) + rP.Tf - rS.Tf, Rf = Math.max(1, Math.min(100, (meas.rh_dau_quat ?? meas.rh ?? rS.Rf) + rP.Rf - rS.Rf));
+  const dR = (meas.rh ?? rS.Ri) - rS.Ri;
+  return { lech: C.feel(Tf, rP.v, d) - C.target(d, Rf), gin: rP.gin, am: Math.min(100, Math.max(Rf, rP.Ri + dR)) };
+}
+/* Nấc làm ấm khi gà lạnh mà đang chạy tunnel + giàn, ngoài ≥ 28°C (soát giàn gà con v1): so "giảm giàn" (φ nhỏ hơn, ngưỡng bơm cao hơn),
+   "bớt 1 quạt, giữ giàn", "tắt giàn" bằng phần lệch lớn nhất của dự báo neo số đo (dưới −1, trên vùng trên, đầu giàn dưới MT − 2);
+   chênh ≤ 0,05°C thì lấy theo thứ tự đó (thay đổi nhỏ trước). Trả { P, why } hoặc null. */
+function namAmGian(base, X) {
+  if (!base || base.fam !== 'tunnel' || !base.gian || base.phun || X.To < 28 || !X.S || X.S.fam !== 'tunnel') return null;
+  const up = C.upperBand(X.d), diem = P => { const b = duBaoNeoGian(P, X); return b ? Math.max(0, b.lech - up, -1 - b.lech, -2 - b.gin) : null; };
+  const ds = [], phi0 = phiGian(base) ?? 1, Q = planQ(base, X.h), pm = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, Q, 0).phi_min;
+  /* giảm giàn: φ trên lưới 0,05 từ φ nhỏ nhất tới dưới φ đang chạy; lấy φ có dự báo tốt nhất */
+  let tot = null;
+  for (let k = Math.ceil(pm * 20 - 1e-9); k / 20 < phi0 - 0.01; k++) { const phi = Math.max(pm, k / 20), l = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, Q, phi).lich;
+    if (!l || l.kieu !== 'gian_hen_gio') continue;
+    /* ẩm dự báo neo số đo ≤ 85% → đánh dấu đã tính theo ẩm đo (như gianDo) để qua luật ẩm đo của hardCheck */
+    const P0 = Object.assign({}, base, { gianInfo: Object.assign({}, l, { phi, chinhNguong: true }) }), b0 = duBaoNeoGian(P0, X);
+    const P = b0 && !X.meas.rhUoc && b0.am <= 85 ? Object.assign({}, P0, { gianInfo: Object.assign({}, P0.gianInfo, { doAm: true, qDo: Q, am: b0.am }) }) : P0, x = diem(P);
+    if (x != null && (!tot || x < tot.x - 1e-9)) tot = { P, x }; }
+  if (tot) ds.push({ P: tot.P, x: tot.x, why: 'giảm giàn: bơm bật / tắt theo nhiệt ở ngưỡng cao hơn' });
+  if (base.n > 1) { const P = ensureFloor(Object.assign({}, base, { n: base.n - 1 }), X); if (P.n === base.n - 1) { const x = diem(P); if (x != null) ds.push({ P, x, why: 'bớt 1 quạt, giữ giàn' }); } }
+  { const P = Object.assign({}, base, { gian: false, phun: false, gianInfo: null }), x = diem(P); if (x != null) ds.push({ P, x, why: 'tắt giàn / phun' }); }
+  const hop = ds.filter(c => hardCheck(c.P, X).every(k => k === 'gian_khi_lanh' && c.P.gian));
+  if (!hop.length) return null;
+  const xMin = Math.min(...hop.map(c => c.x)), c = hop.find(c => c.x <= xMin + 0.05);
+  return { P: c.P.gian ? Object.assign({}, c.P, { giamGianLanh: true }) : c.P, why: c.why };
 }
 /* Giảm giàn thay vì tắt hẳn (anh duyệt sửa 25/12, lỗi gà con giữa trưa nóng): giàn đang chạy nhiều hơn mức bộ điều nhiệt cần
    (liên tục, hoặc φ lớn hơn) → bơm bật / tắt theo nhiệt ở φ của bộ điều nhiệt đặt đúng (lõi phiTheoNhiet: chặn ẩm 85% và đầu giàn ≥ MT − 2).

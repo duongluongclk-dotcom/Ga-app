@@ -1,0 +1,46 @@
+// Đợt 25/12 chiều (hồ sơ 14.104, anh duyệt 25/12): B4 không tắt sưởi khi gà lạnh, B9 nhãn hẹn giờ, B5 trần gió có ích dùng chung với lõi, B3′ không bỏ tunnel khi cửa vách nóng hơn.
+// Chạy: node test/dot-2512b.js
+const { run } = require('./luot-kiem.js');
+const C = require('../climate-core.js');
+const F = require('path').join(__dirname, '../index.html');
+const S2 = { trai: 'Trại mẫu', ten: 'S2', W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, kw: 40, inl_n: 20, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10 };
+const R = (sc, p) => run(F, Object.assign({ prof: Object.assign({}, S2, p || {}) }, sc));
+const T = [], t = (n, f) => T.push([n, f]);
+const txt = r => r.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const H = C.house({ W: 14, L: 90, H: 2, N: 12600, fans: { n: 9, vfd: false, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, heater: { kw: 40 } });
+/* số quạt tối đa ở trần gió có ích (không biến tần) theo cách làm tròn của lõi */
+const nTran = d => { const cap = Math.min(d >= 29 ? H.vmax : Math.min(C.ugaWind(d), C.vsat(d)), H.vmax), Qc = cap * H.A * 3600; let lo = 0, hi = 9; for (let i = 0; i < 40; i++) { const x = (lo + hi) / 2; if (C.tunQ(H, x, 50) >= Qc) hi = x; else lo = x; } return Math.max(1, Math.round(hi)); };
+
+/* ---- B4: gà lạnh, đang sưởi → không tắt sưởi ---- */
+t('B4-1 35 ngày, ngoài 8°C, tối thiểu 2 quạt + sưởi, đo 16°C (🟠 lạnh) → giữ sưởi', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 35, sN: 2, sSuoi: true, mT: 16, mR: 70, oT: 8, oR: 75 } }); return r.dbg.phia === 'lanh' && r.dbg.N.suoi; });
+t('B4-2 42 ngày, ngoài 11°C, 1 quạt + sưởi, đo 15°C → giữ sưởi, nhắc kiểm gió lùa / chuồng hở', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 42, sN: 1, sSuoi: true, mT: 15, mR: 70, oT: 11, oR: 75 } }); return r.dbg.N.suoi && /gió lùa/.test(txt(r)); });
+t('B4-3 bất biến: gà lạnh (theo số) và đang sưởi → bảng không tắt sưởi (8 ca)', () => {
+  const ca = [[28, 11, 18, 2], [35, 8, 16, 2], [21, 14, 21, 2], [42, 11, 15, 1], [14, 20, 24, 1], [10, 22, 26, 2], [28, 16, 19, 3], [7, 18, 27, 1]];
+  return ca.every(([age, oT, mT, sN]) => { const r = R({ mode: 'toi_thieu', vals: { age, sN, sSuoi: true, mT, mR: 70, oT, oR: 75 } }); return r.dbg.phia !== 'lanh' || r.dbg.N.suoi; }); });
+/* ---- B9 ---- */
+t('B9 mô hình chạy 1 quạt hẹn giờ (lõi gọi chuyển tiếp) → bảng ghi Thông gió tối thiểu', () => {
+  const r = R({ mode: '', vals: { age: 21, mT: 25, mR: 70, oT: 11, oR: 75 } }); return r.dbg.N.T1 != null ? r.dbg.N.fam === 'toi_thieu' : true; });
+/* ---- B5: trần gió có ích ---- */
+t('B5-1 12 ngày, tunnel 3, ngoài 32°C, đo 36°C (🔴) → không thêm quạt thứ 4 (1,73 m/s > trần 1,33)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 12, sN: 3, mT: 36, mR: 60, oT: 32, oR: 60 } }); return r.dbg.N.fam !== 'tunnel' || r.dbg.N.n <= 3; });
+t('B5-2 18 ngày, tunnel 4, ngoài 33°C, đo 35°C → không 5 quạt (2,12 m/s > trần 1,64)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 18, sN: 4, mT: 35, mR: 60, oT: 33, oR: 60 } }); return r.dbg.N.n <= 4; });
+t('B5-3 bất biến: gà < 29 ngày nóng → số quạt tunnel khuyên không vượt số quạt ở trần (làm tròn như lõi) trừ khi đang chạy nhiều hơn (12 ca)', () => {
+  const ca = [[10, 2, 30, 34], [12, 2, 31, 35], [14, 3, 33, 36], [16, 3, 32, 35], [18, 3, 33, 35.5], [20, 4, 33, 35], [22, 4, 34, 36], [24, 5, 34, 35], [12, 3, 32, 36], [18, 4, 33, 35], [26, 5, 35, 36], [8, 1, 30, 35]];
+  return ca.every(([age, sN, oT, mT]) => { const r = R({ mode: 'tunnel', vals: { age, sN, mT, mR: 60, oT, oR: 60 } }); return r.dbg.N.fam !== 'tunnel' || r.dbg.N.n <= Math.max(nTran(age), sN); }); });
+t('B5-4 đã ở trần mà gà nóng, ngoài ≥ 28°C → bật giàn (không đứng yên "hết cách")', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 12, sN: 3, mT: 36, mR: 60, oT: 32, oR: 60 } }); return r.dbg.N.gian; });
+/* ---- B3′ ---- */
+t('B3′-1 11 ngày, tunnel 1, ngoài 24°C/65%, đo 31°C/55% (🟠) → giữ tunnel (về cửa vách gà giữa nóng thêm nhiều hơn phần đầu giàn lạnh)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 11, sN: 1, mT: 31, mR: 55, oT: 24, oR: 65 } }); return r.dbg.N.fam === 'tunnel'; });
+t('B3′-2 14 ngày, tunnel 2, ngoài 24°C, đo 30°C → giữ tunnel', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 14, sN: 2, mT: 30, mR: 75, oT: 24, oR: 75 } }); return r.dbg.N.fam === 'tunnel'; });
+t('B3′-3 11 ngày, tunnel 1, ngoài 22°C, đo 29°C (đầu giàn lạnh hơn nhiều) → về cửa vách, câu nói rõ lý do, không "đã hết cách"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 11, sN: 1, mT: 29, mR: 75, oT: 22, oR: 75 } });
+  return r.dbg.N.fam !== 'tunnel' && /nóng thêm khi về cửa vách/.test(r.dbg.how) && !/đã hết cách/.test(r.dbg.how); });
+
+function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
+module.exports = { runAll, T };
+if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

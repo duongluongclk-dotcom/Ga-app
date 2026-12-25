@@ -35,30 +35,49 @@ t('D6 không ngoại suy: hẹp 8 m giữ 20 Pa; rộng 20 m giữ trần 37 Pa 
 t('D6 tần số tối thiểu cửa vách S2 = 50·√(29/50) ≈ 38,1 Hz', () => Math.abs(C.house({}).fmin - 50 * Math.sqrt(29 / 50)) < 1e-9);
 
 /* ---- D1: bơm giàn bật / tắt theo nhiệt đầu quạt ---- */
-t('D1 lõi: giàn hẹn giờ có ngưỡng bật > tắt, dải ≥ 1°C (làm tròn 0,1), nằm giữa nhiệt đầu quạt giàn ướt hẳn và giàn khô (quét tuổi × nóng)', () => {
+t('D1 lõi: giàn hẹn giờ có ngưỡng bật > tắt, dải ≥ 1°C (chỉ hẹp hơn khi giàn khô chỉ nóng hơn ít, nhưng ≥ 0,5°C), nằm giữa nhiệt đầu quạt giàn ướt hẳn và giàn khô (quét tuổi × nóng)', () => {
   let n = 0;
   for (const d of [3, 12, 21, 28, 35, 42]) for (const To of [29, 31, 33, 35, 37]) for (const R0 of [45, 60, 75, 85]) {
     const o = C.recommend(H, d, To, R0), g = o.gian; if (!g || g.kieu !== 'gian_hen_gio') continue; n++;
-    if (!(g.bat_khi_c > g.tat_khi_c) || g.bat_khi_c - g.tat_khi_c < 0.95) return false;
     const tun = phi => C.gianTheoPhi(H, d, To, R0, o.Q, phi).Tf;   // cùng lưu lượng mô hình
+    if (!(g.bat_khi_c > g.tat_khi_c) || g.bat_khi_c - g.tat_khi_c < Math.max(0.45, Math.min(0.95, tun(0) - 0.1 - g.tat_khi_c - 0.05))) return false;
     if (g.tat_khi_c < tun(1) - 0.05 || g.bat_khi_c > tun(0) + 0.05) return false;
   }
   return n >= 10; });
-t('D1 lõi: ngưỡng ôm nhiệt đầu quạt trung bình của mô hình (tắt ≤ trung bình ≤ bật)', () => {
-  for (const [d, To, R0] of [[35, 34, 60], [30, 33, 70], [21, 33, 65], [42, 36, 50]]) { const o = C.recommend(H, d, To, R0), g = o.gian; if (!g || g.kieu !== 'gian_hen_gio') continue;
-    const tf = o.khi.dau_quat; if (!(g.tat_khi_c <= tf + 0.05 && tf <= g.bat_khi_c + 0.05)) return false; }
-  return true; });
+t('D1 lõi (soát 14.109 v1 Chặn): ngưỡng tắt luôn tới được — ≥ nhiệt đầu quạt giàn ướt hẳn + 0,5°C (quét tuổi × nóng); bật ≥ nhiệt trung bình mô hình', () => {
+  let n = 0;
+  for (const d of [1, 3, 12, 21, 30, 35, 42]) for (const To of [29, 31, 33, 35, 37]) for (const R0 of [45, 55, 60, 70, 85]) { const o = C.recommend(H, d, To, R0), g = o.gian; if (!g || g.kieu !== 'gian_hen_gio') continue; n++;
+    const wet = C.gianTheoPhi(H, d, To, R0, o.Q, 1).Tf; if (g.tat_khi_c < wet + 0.5 - 1e-9 || g.bat_khi_c < o.khi.dau_quat - 0.05) return false; }
+  return n >= 10; });
+t('D1 lõi: ngưỡng tắt theo ẩm 85% (90% khi giàn trong dải 85–90%); ngưỡng đầu giàn chỉ khi giàn ướt hẳn làm đầu giàn lạnh quá MT − 2', () => {
+  let n = 0;
+  for (const d of [1, 3, 12, 21, 30, 35, 42]) for (const To of [29, 31, 33, 35, 37]) for (const R0 of [45, 60, 75, 85]) { const o = C.recommend(H, d, To, R0), g = o.gian; if (!g || g.kieu !== 'gian_hen_gio' || g.bat_khi_c == null) continue; n++;
+    if (g.tat_khi_am !== (g.am_85_90 ? 90 : 85)) return false;
+    const w = C.gianTheoPhi(H, d, To, R0, o.Q, 1); if ((w.gin < -2) !== (g.tat_dau_gian_c != null) && !(w.gin < -2 && g.tat_dau_gian_c == null && C.tpToiThieu(d, To, R0, o.gio) <= w.Tp + 0.05)) return false;
+    if (g.tat_dau_gian_c != null) { const Rp = 0; void Rp; if (g.tat_dau_gian_c < w.Tp) return false; } }
+  return n >= 10; });
 t('D1 lõi: gianTheoPhi (lượt kiểm) cũng trả ngưỡng bật / tắt cho giàn hẹn giờ', () => {
   const r = C.gianTheoPhi(H, 35, 34, 60, 342000, 0.7); return r.lich && r.lich.kieu === 'gian_hen_gio' && r.lich.bat_khi_c > r.lich.tat_khi_c; });
-t('D1 lõi: nguongBom từ chối số hỏng / khoảng giàn ướt–khô quá hẹp', () => C.nguongBom(NaN, 2, 28, 31) === null && C.nguongBom(30, 2, 30, 30.1) === null && C.nguongBom(30, 0.2, 28, 32).bat_khi_c - C.nguongBom(30, 0.2, 28, 32).tat_khi_c >= 0.95);
+t('D1 lõi: nguongBom từ chối số hỏng / khoảng giàn ướt–khô quá hẹp; dải bình thường ≥ 1°C', () => { const g = C.nguongBom({ Tf: 28.3, sw: 0.2, TfUot: 28, TfKho: 32 });
+  return C.nguongBom({ Tf: NaN, sw: 2, TfUot: 28, TfKho: 31 }) === null && C.nguongBom({ Tf: 30, sw: 2, TfUot: 30, TfKho: 30.4 }) === null && g.tat_khi_c === 28.5 && g.bat_khi_c - g.tat_khi_c >= 0.95 && g.tat_khi_am === 85; });
 t('D1 giao diện: 35 ngày ngoài 34°C/60%, chưa ghi trạng thái → bảng ghi "bật khi khí đầu quạt ≥ … tắt khi ≤ …", "không chạy theo đồng hồ"', () => {
-  const r = R({ mode: '', vals: { age: 35, mT: 30, mR: 84, oT: 34, oR: 60 } }); return /Bơm giàn bật khi khí đầu quạt ≥ [\d,]+°C, tắt khi ≤ [\d,]+°C — không chạy theo đồng hồ/.test(txt(r)); });
+  const r = R({ mode: '', vals: { age: 35, mT: 30, mR: 84, oT: 34, oR: 60 } }); return /Bơm giàn bật khi khí đầu quạt ≥ [\d,]+°C; tắt khi ≤ [\d,]+°C hoặc ẩm chuồng ≥ (85|90)%.* — không chạy theo đồng hồ/.test(txt(r)); });
+
+t('D1 lượt kiểm (soát 14.109 v1 Chặn): 30 ngày 34°C/55%, 9 quạt + giàn liên tục, đầu quạt đo 29,6°C/87% → ngưỡng tắt > 29,6 (tới được khi bơm chạy liên tục), có neo nhiệt đo', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 9, sGian: true, mT: 28.8, mR: 88, mTf: 29.6, mRf: 87, oT: 34, oR: 55 } }), g = r.dbg.N.gian ? r.dbg.N.gianInfo : null;
+  return !g || g.bat_khi_c == null || (g.tat_khi_c > 29.6 && g.bat_khi_c > g.tat_khi_c); });
+t('D5 lượt kiểm (soát 14.109 v1): gà 1 ngày đang sưởi + 1 quạt bật 40 s / nghỉ 560 s (bản cũ), đo trong vùng → bảng chuyển lên bật ≥ 45 giây', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 40, sT2: 560, sSuoi: true, mT: 31, mR: 60, oT: 10, oR: 75 } }), N = r.dbg.N;
+  return N.fam !== 'tunnel' && (!N.T1 || N.T1 >= 45); });
+t('D5 giao diện: không còn câu "bật 40 giây" cùng màn hình với bảng 45 giây', () => { const r = R({ mode: '', vals: { age: 1, mT: 31, mR: 60, oT: 10, oR: 75 } }); return !/bật 40 giây/.test(txt(r)); });
 
 /* ---- D3: ẩm ngoài > 75% chỉ cảnh báo ---- */
 t('D3 lõi: chạy giàn khi ẩm ngoài > 75% → ghi chú gian_am_ngoai_75; ẩm ngoài ≤ 75% thì không', () => {
   const a = C.recommend(H, 35, 32, 80), b = C.recommend(H, 35, 34, 60);
   return !!a.gian && a.ghi_chu.includes('gian_am_ngoai_75') && !!b.gian && !b.ghi_chu.includes('gian_am_ngoai_75'); });
 t('D3 lõi: chỉ cảnh báo, không chặn — 35 ngày 32°C/80% vẫn khuyên giàn như trước khi có luật', () => !!C.recommend(H, 35, 32, 80).gian);
+t('D3 giao diện (soát 14.109 v1): 35 ngày 32°C/80%, đo 93% → bảng tắt giàn thì không hiện lưu ý "app vẫn tính vì còn mát hơn"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: false, mT: 32, mR: 93, oT: 32, oR: 80 } }); return r.dbg.N.gian || !/Ẩm ngoài &gt; 75%: giàn làm mát kém|Ẩm ngoài > 75%: giàn làm mát kém/.test(r.html); });
 t('D3 lõi: phun sương gà con không ghi cảnh báo giàn', () => { const h = C.house({ fog: { co: true }, heater: { kw: 40 } }), o = C.recommend(h, 5, 35, 80); return !o.ghi_chu.includes('gian_am_ngoai_75'); });
 
 /* ---- Tách giới hạn khỏi 🔴 vận hành ---- */

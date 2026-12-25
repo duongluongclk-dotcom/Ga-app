@@ -99,6 +99,7 @@ Trả về:
   - Gió qua giàn: `mo_them_gio_qua_gian`, `nua_quat_them_gio_qua_gian`, `nua_quat_dau_gian_lanh`.
   - Ẩm: `am_cao_do_thoi_tiet`, `am_cao_do_lam_mat`.
   - Dao động: `dao_dong_khi_vao`, `dao_dong_gian_ga_con_lap_phun_suong`.
+  - Luật giàn: `gian_hen_gio_am_cao` (giàn bật / tắt trong dải ẩm 85–90%), `gian_am_ngoai_75` (có giàn khi ẩm ngoài > 75% — chỉ cảnh báo).
   - Gà con, quản lý đàn: `ga_con_chay_tunnel_quay_um`, `kho_ga_con`, `quan_ly_dan_khi_nong`.
 
 ## 5. Ví dụ
@@ -141,13 +142,18 @@ Anh Dương duyệt 25/12 sau khi chạy số thật ở mục 14.108.
 - **D12** `ugaWind` từ 29 ngày = 3,0 m/s (trước 3,4), khớp hồ sơ 14.40.
 - **D5** hẹn giờ thông gió tối thiểu bật **45 s** (trước 40 s), theo Cobb 2021 (ngày 1: 45–60 s) và Fancom (bật tối thiểu 45 s).
 - **D6** `h.Pthrow` = nội suy bảng Cobb 2021 mục 9.3 theo bề rộng (`COBB_AP`: 10/12/15/18/21/24 m → 20/25/31/37/43/49 Pa); hẹp hơn 10 m giữ 20 Pa; trần 37 Pa giữ nguyên. Chuồng 14 m: 32,6 → 29 Pa, tần số tối thiểu cửa vách 41 → 39 Hz.
-- **D1** `gian` kiểu `gian_hen_gio` (ở `recommend` và `gianTheoPhi().lich`) thêm trường tùy chọn `bat_khi_c`, `tat_khi_c`: bật bơm khi khí đầu quạt ≥ `bat_khi_c`, tắt khi ≤ `tat_khi_c` (Cobb 2021: không chạy bơm theo đồng hồ chu kỳ). Ngưỡng đặt quanh nhiệt đầu quạt trung bình của mô hình ± nửa dao động, dải tối thiểu 1°C (quy ước), luôn nằm giữa nhiệt đầu quạt khi giàn ướt hẳn và khi giàn khô. `phi`, `nghi_phut`, `dao_dong_c` giữ nguyên ý nghĩa (để hình dung). Hàm mới `nguongBom(Tf, sw, TfUot, TfKho)`.
+- **D1** `gian` kiểu `gian_hen_gio` (ở `recommend` và `gianTheoPhi().lich`) thêm trường tùy chọn cho bộ điều khiển bơm (Cobb 2021: không chạy bơm theo đồng hồ chu kỳ):
+  - `bat_khi_c`: bật bơm khi khí đầu quạt ≥ số này (nhiệt trung bình mô hình + nửa dao động, cách ngưỡng tắt ≥ 1°C, dưới nhiệt lúc giàn khô);
+  - `tat_khi_c`: tắt khi khí đầu quạt ≤ số này = nhiệt lúc giàn ướt hẳn + 0,5°C làm tròn lên (quy ước = sai số nhiệt kế, để ngưỡng luôn tới được);
+  - `tat_khi_am`: hoặc tắt khi ẩm chuồng ≥ 85% (90% khi `am_85_90`);
+  - `tat_dau_gian_c` (chỉ khi giàn ướt hẳn làm đầu giàn lạnh quá MT − 2): hoặc tắt khi khí đầu giàn ≤ số này (luật 6).
+  `phi`, `nghi_phut`, `dao_dong_c` giữ nguyên ý nghĩa (mô hình, để hình dung). Hàm mới `nguongBom({ Tf, sw, TfUot, TfKho, amMax, TpUot, TpMin })`, `tpToiThieu(d, To, RHo, v)`. Lượt kiểm dời các ngưỡng nhiệt theo lệch nhiệt đo − mô hình (kẹp ±3°C).
 - **D3** mã ghi chú mới `gian_am_ngoai_75`: có giàn (không phải phun sương) khi ẩm ngoài > 75%. Chỉ cảnh báo, không đổi lựa chọn.
 - **Tách giới hạn** hàm mới `phanLoaiGioiHan(vuot, kh, ch)` → `'khi_hau' | 'chuong' | null`. `vuot` = cảm nhận − mục tiêu − vùng trên ở chỗ tính mức; `kh`, `ch` = phần khí hậu / phần chuồng thêm vào (từ `gioiHan`, `ch` = `null` khi thiếu thông số). Trả `null` khi không vượt hoặc khi `kh + ch` thiếu hơn phần vượt quá 1,5°C. Chỉ dùng khi thiết bị đang chạy tối đa (hoặc đúng cách mô hình đã chạm trần). Lượt kiểm dùng hàm này để không báo 🔴 vận hành; mức gà vẫn giữ nguyên trong `muc`.
-- Hằng mới xuất ra: `COBB_AP`.
+- Hằng mới xuất ra: `COBB_AP`, `ON_MIN` (45).
 
 ## 7. Nhật ký đổi
-- **2026-12-25.3** (đổi số theo nguồn, có trường / mã / hàm mới): D4, D5, D6, D12, D1, D3 và `phanLoaiGioiHan` (mục 6d). Bảng vàng **v4.5**: đổi 5/24 ca, đều ở thông gió tối thiểu / chuyển tiếp khi lạnh. #4 (1 ngày 16°C/93%) sưởi 13,0 → 13,7 kW; #7 bật 187 → 195 s ở 39 Hz; #16, #24 lưu lượng +0,1–0,7%; #21 (sưởi kẹt 12 kW) lệch −6,5 → −7,0°C. Không ca nóng nào đổi. Ca vàng chuỗi giờ **v2**: đổi mã kiểm cả 6 ca, mức từng giờ không đổi; đông 3 ngày sưởi 337 → 402 kWh/ngày (+19%, do bật 45 s và quạt ra nhiều gió hơn ở 29 Pa).
+- **2026-12-25.3** (đổi số theo nguồn, có trường / mã / hàm mới): D4, D5, D6, D12, D1, D3 và `phanLoaiGioiHan` (mục 6d). Bảng vàng **v4.5**: đổi 5/24 ca, đều ở thông gió tối thiểu / chuyển tiếp khi lạnh. #4 (1 ngày 16°C/93%) lưu lượng yêu cầu 1.870 → 1.719 m³/h (bật 45 s đã cấp đủ gió thải ẩm), gió thực 1.871 → 1.965, sưởi 13,0 → 13,7 kW; #7 bật 187 → 195 s ở 39 Hz; #16, #24 lưu lượng +0,1–0,7%; #21 (sưởi kẹt 12 kW) lệch −6,5 → −7,0°C. Không ca nóng nào đổi. Ca vàng chuỗi giờ **v2**: đổi mã kiểm cả 6 ca, mức từng giờ không đổi; đông 3 ngày sưởi 337 → 402 kWh/ngày (+19%, do bật 45 s và quạt ra nhiều gió hơn ở 29 Pa).
 - **2026-12-25.2** (đổi luật, có trường / mã mới): luật 7 sửa (giàn hẹn giờ khi ẩm 85–90%), thêm `gianTheoPhi`, `phiTuNghi`, trường tùy chọn `st.gian_phi` của `simulate`. Bảng vàng **v4.4**: đổi 4/24 ca — các ca nóng ẩm 32°C/80% (#6 10 ngày, #10 20 ngày, #14 30 ngày, #18 42 ngày) từ "tunnel không giàn" sang "tunnel + giàn hẹn giờ", lệch giảm 1,6–2,0°C (#6 từ 🔴 xuống 👁). 20 ca còn lại và ca vàng chuỗi giờ giữ nguyên số. Lứa hè mô phỏng: 118 giờ đổi, không giờ nào nóng hơn.
 - **2026-12-25.1** (đổi nhỏ): thêm `amTuKhoUot`, `gioiHan`. Các hàm cũ không đổi; bảng vàng v4.3 và ca vàng chuỗi giờ giữ nguyên số. Công cụ `tools/kiem-loi-chung.js` sửa cách tính mã kiểm ca chuỗi giờ (bỏ `phien_ban`): cần chép lại bản mới kèm `golden_cam_bien_v1.json` mới.
 - **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.

@@ -103,6 +103,17 @@ t('Soát V2-N2 giàn hẹn giờ nghỉ 30 phút, số đo Kestrel đúng như m
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 30, mT: 30.2, mR: 72, mTp: 29.5, mTf: 30.9, oT: 34, oR: 50 } });
   const t = txt(r); return !/hiệu suất giàn thấp/.test(t) && !/Hiệu suất giàn đo được 0,5/.test(t); });
 
+/* ---- Soát độc lập vòng 3 (14.102): mỗi ca đỏ trên 8411644 ---- */
+t('Soát V3-N1 9 quạt + giàn hẹn giờ nghỉ 20, ngoài 34°C/50%, đo 29°C/72% → dòng "nên chạy" giàn không được hiện "undefined"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 20, mT: 29, mR: 72, oT: 34, oR: 50 } });
+  return !/undefined/.test(r.html) && !/undefined/.test(r.share || ''); });
+t('Soát V3-N2 9 quạt + giàn hẹn giờ nghỉ 40, ngoài 33°C/70%, đo 32,6°C/83% (🔴 nóng) → không khuyên giàn LIÊN TỤC khi chính mô hình ghép số đo dự báo ẩm > 85%', () => { const h = C.house({ W: 14, L: 90, H: 2, N: 12600, fans: { n: 9, vfd: false, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, heater: { kw: 40 }, inlets: { n: 20, len: 1.2, type: 3000 }, tight: 10 });
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 40, mT: 32.6, mR: 83, oT: 33, oR: 70 } });
+  const Q = C.tunQ(h, 9, 50), phiS = C.phiTuNghi(h, Q, 33, 70, 40), bias = 83 - C.gianTheoPhi(h, 35, 33, 70, Q, phiS).Ri, p1 = C.gianTheoPhi(h, 35, 33, 70, Q, 1);
+  const am1 = Math.max(p1.Ri, p1.Rf) + bias, g = r.dbg.N.gianInfo;
+  console.log('     ẩm dự báo khi giàn liên tục ≈', am1.toFixed(1), '% · app khuyên', g && g.kieu);
+  return !(r.dbg.N.gian && g && g.kieu === 'gian_lien_tuc' && am1 > 85); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

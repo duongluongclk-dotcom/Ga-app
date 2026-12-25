@@ -477,7 +477,13 @@ function stepPlan(S, dir, X, opt) {
     if (base.fam !== 'tunnel' && !opt.noTunnel) add('chuyển tunnel', { fam: 'tunnel', T1: null, T2: null, suoi: false, n: Math.max(1, base.n) });
     if (base.fam === 'tunnel' && base.n < h.fans.n) add('thêm 1 quạt', { n: base.n + 1 });
     /* giàn đang hẹn giờ, ẩm cho phép → chạy giàn liên tục (soát 14.102 v2 C2); ẩm đo > 85% thì lịch hẹn giờ đã là tối đa theo luật 7 sửa */
-    if (base.fam === 'tunnel' && kieuGian(base) === 'hg' && (X.meas.rhUoc || !(X.meas.rh > 85))) add('chạy giàn liên tục', { gianInfo: { kieu: 'gian_lien_tuc', phi: 1 } });
+    /* giàn đang hẹn giờ → tăng giàn (soát 14.102 v3): ẩm đo → gianDo chọn φ theo ẩm sẽ đạt (liên tục chỉ khi ≤ 85%, 85–90% chỉ rút nghỉ);
+       ẩm ước tính > 80% → không tăng giàn, nhắc đo khô–ướt (quy ước 14.99); ẩm ước tính ≤ 80% → liên tục */
+    if (base.fam === 'tunnel' && kieuGian(base) === 'hg') {
+      const phi0 = phiGian(base) ?? 0;
+      if (!X.meas.rhUoc) { const g = gianDo(base, X); if (g && g.phi > phi0 + 0.01) add(g.phi >= 0.999 ? 'chạy giàn liên tục' : 'rút thời gian nghỉ của giàn', { gianInfo: g.info }); }
+      else if (!(X.meas.rh > 80)) add('chạy giàn liên tục', { gianInfo: C.gianTheoPhi(h, d, To, X.RHo, planQ(base, h), 1).lich });
+    }
     if (base.fam === 'tunnel' && !base.gian && !base.phun) { if (d < 10 && h.fog.co) add('bật phun sương ngoài', { phun: true }); else { const ch = { gian: true }; if (!X.meas.rhUoc && X.meas.rh > 85) { const g = gianDo(Object.assign({}, base, ch), X); if (g && g.phi > 0) add(`bật giàn hẹn giờ (ẩm đo ${vn(X.meas.rh, 0)}% do ẩm ngoài cao)`, Object.assign(ch, { gianInfo: g.info })); } else add('bật bơm giàn', ch); } }
   } else {
     if (base.gian || base.phun) add('tắt giàn / phun', { gian: false, phun: false });
@@ -492,7 +498,7 @@ function stepPlan(S, dir, X, opt) {
     if (timer) { const t = timerFor(Math.max(X.floorQ, qBase / 1.3), h, true); if (t.T1 != null) add('giảm thời gian bật / kéo dài thời gian nghỉ', t); }
     if (!opt.noHeat && !base.suoi && base.fam !== 'tunnel' && !base.gian && !base.phun) add('bật sưởi', { suoi: true, fam: 'toi_thieu' });
   }
-  const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel') || (kieuGian(B) === 'hg' && kieuGian(P) === 'lt');
+  const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel') || (kieuGian(B) === 'hg' && kieuGian(P) === 'lt') || (kieuGian(B) === 'hg' && kieuGian(P) === 'hg' && (phiGian(P) ?? 0) > (phiGian(B) ?? 0) + 0.01);
   const warmerThan = (P, B) => planQ(P, h) < planQ(B, h) * 0.999 || (P.suoi && !B.suoi) || ((B.gian || B.phun) && !(P.gian || P.phun)) || (B.fam === 'tunnel' && P.fam !== 'tunnel');
   for (const c of cands) {
     const right = dir > 0 ? coolerThan(c.P, base) && !(c.P.suoi && !base.suoi) : warmerThan(c.P, base) && !((c.P.gian || c.P.phun) && !(base.gian || base.phun)) && planQ(c.P, h) <= Math.max(qBase, X.floorQ) * 1.001;

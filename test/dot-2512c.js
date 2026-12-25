@@ -15,7 +15,7 @@ function dungMoHinh(d, T0, RH) {
   const o = C.recommend(H, d, T0, RH), g = o.gian, n = o.quat.khong_bien_tan ? o.quat.khong_bien_tan.so_quat : 9;
   const sm = C.simulate(H, d, T0, RH, { mode: 'tunnel', so_quat: n, hz: 50, gian: !!g, gian_phi: g ? g.phi : 0 });
   const vals = { age: d, sN: n, sGian: !!g, mT: +sm.t.toFixed(1), mR: Math.round(sm.rh), mTf: +sm.dau_quat.toFixed(1), mRf: Math.round(sm.rh_dau_quat), oT: T0, oR: RH };
-  if (g && g.kieu === 'gian_hen_gio') vals.sGianNghi = g.nghi_phut;
+  if (g && g.kieu === 'gian_hen_gio') vals.sGianNhiet = true;   // D1: trại chạy đúng mô hình = bơm bật / tắt theo nhiệt
   return vals;
 }
 
@@ -70,6 +70,24 @@ t('D5 lượt kiểm (soát 14.109 v1): gà 1 ngày đang sưởi + 1 quạt b�
   const r = R({ mode: 'toi_thieu', vals: { age: 1, sN: 1, sT1: 40, sT2: 560, sSuoi: true, mT: 31, mR: 60, oT: 10, oR: 75 } }), N = r.dbg.N;
   return N.fam !== 'tunnel' && (!N.T1 || N.T1 >= 45); });
 t('D5 giao diện: không còn câu "bật 40 giây" cùng màn hình với bảng 45 giây', () => { const r = R({ mode: '', vals: { age: 1, mT: 31, mR: 60, oT: 10, oR: 75 } }); return !/bật 40 giây/.test(txt(r)); });
+
+t('D1 lượt kiểm (soát 14.109 v2): trại đang chạy bơm theo đồng hồ (1/15 phút, 1/90 phút) → bảng ghi bật / tắt theo nhiệt và là một việc chỉnh, không "Vận hành đúng"', () => {
+  for (const v of [{ age: 30, sN: 9, sGian: true, sGianNghi: 15, mT: 28, mR: 78, oT: 33, oR: 60 }, { age: 10, sN: 1, sGian: true, sGianNghi: 90, mT: 29.8, mR: 77, mTf: 29.8, mRf: 77, oT: 32, oR: 45 }]) {
+    const r = R({ mode: 'tunnel', vals: v }), m = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/);
+    if (!m || !/bật khi khí đầu quạt ≥/.test(m[2]) || !m[1] || /Vận hành đúng/.test(txt(r))) return false; }
+  return true; });
+t('D1 lượt kiểm (soát 14.109 v2 gợi ý): ngưỡng đầu giàn không dời theo lệch đầu quạt khi không đo đầu giàn', () => {
+  const v = { age: 10, sN: 1, sGian: true, sGianNghi: 90, mT: 29.8, mR: 77, mTf: 29.8, mRf: 77, oT: 32, oR: 45 };
+  const a = R({ mode: 'tunnel', vals: v }).dbg.N.gianInfo, b = R({ mode: 'tunnel', vals: Object.assign({}, v, { mT: 30.8, mTf: 30.8 }) }).dbg.N.gianInfo;
+  return a && b && a.tat_dau_gian_c != null && a.tat_dau_gian_c === b.tat_dau_gian_c && b.tat_khi_c > a.tat_khi_c; });
+
+t('D1 bước 3: trại ghi "bơm bật / tắt theo nhiệt" → bảng không đổi dòng giàn (đúng D1), bỏ ô phút nghỉ; ghi lại / đọc lại trạng thái giữ lựa chọn', () => {
+  const v = Object.assign(dungMoHinh(35, 34, 60), { sGianNghi: 15 }), r = R({ mode: 'tunnel', vals: v });
+  const m = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td>/);
+  return !!m && !m[1] && /theo nhiệt/.test(m[2]) && /bật khi khí đầu quạt ≥/.test(m[3]) && r.dbg.S && r.dbg.S.gianInfo && r.dbg.S.gianInfo.theo_nhiet && r.dbg.S.gianInfo.nghi_phut == null; });
+t('D1 bước 3: bơm theo nhiệt không neo ngưỡng theo lệch đo (lệch do chu kỳ bơm) — ngưỡng như bảng mô hình', () => {
+  const v = dungMoHinh(35, 34, 60), a = R({ mode: 'tunnel', vals: v }).dbg.N.gianInfo, b = R({ mode: 'tunnel', vals: Object.assign({}, v, { mT: v.mT + 1, mTf: v.mTf + 1 }) }).dbg.N.gianInfo;
+  return !!a && !!b && a.neo_nhiet == null && b.neo_nhiet == null; });
 
 /* ---- D3: ẩm ngoài > 75% chỉ cảnh báo ---- */
 t('D3 lõi: chạy giàn khi ẩm ngoài > 75% → ghi chú gian_am_ngoai_75; ẩm ngoài ≤ 75% thì không', () => {

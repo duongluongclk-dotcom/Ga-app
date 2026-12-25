@@ -141,7 +141,7 @@ function getState() {
   if (!mode) return null;
   const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
-  s.gian_nghi = s.gian ? num('sGianNghi') : null;
+  s.gian_nghi = s.gian && mode === 'tunnel' ? num('sGianNghi') : null;
   if (s.gian_nghi != null && !(s.gian_nghi >= 1 && s.gian_nghi <= 240)) return { err: 'Bước 3: phút nghỉ của giàn hẹn giờ phải trong 1–240 (trống nếu giàn chạy liên tục).' };
   if (s.so_quat == null || s.so_quat < 0) return { err: 'Bước 3: nhập số quạt đang bật (hoặc chọn "Chưa ghi").' };
   if (s.so_quat === 0 && s.mode !== 'toi_thieu') return { err: 'Bước 3: tunnel / chuyển tiếp mà 0 quạt — nếu quạt tắt hết, chọn "Tối thiểu" với 0 quạt.' };
@@ -458,7 +458,10 @@ function stepPlan(S, dir, X, opt) {
   const timer = base.fam !== 'tunnel' && base.T1 && base.T2 != null;
   const heatHot = dir > 0 && !opt.keepHeat;
   /* bước làm mát luôn tắt sưởi; bước làm ấm luôn tắt giàn / phun */
-  const add = (why, ch) => cands.push({ why, P: ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}, dir < 0 ? { gian: false, phun: false } : {}, ch), X) });
+  /* giàn hẹn giờ theo ẩm đo phải tính lại cho lưu lượng của từng ứng viên (soát 14.102 v2 C1) */
+  const add = (why, ch) => { let P = ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}, dir < 0 ? { gian: false, phun: false } : {}, ch), X);
+    if (P.gian && !P.phun && P.fam === 'tunnel' && !X.meas.rhUoc && X.meas.rh > 85 && !ch.gianInfo) P = boGianTraiLuat(Object.assign({}, P, { gianInfo: null }), X);
+    cands.push({ why, P }); };
   if (dir > 0) {
     if (base.suoi && !opt.keepHeat) add('tắt sưởi', {});
     /* 1 nấc hẹn giờ = tăng gió ~30% (tối thiểu thêm 10% công suất 1 quạt) */
@@ -473,6 +476,8 @@ function stepPlan(S, dir, X, opt) {
     }
     if (base.fam !== 'tunnel' && !opt.noTunnel) add('chuyển tunnel', { fam: 'tunnel', T1: null, T2: null, suoi: false, n: Math.max(1, base.n) });
     if (base.fam === 'tunnel' && base.n < h.fans.n) add('thêm 1 quạt', { n: base.n + 1 });
+    /* giàn đang hẹn giờ, ẩm cho phép → chạy giàn liên tục (soát 14.102 v2 C2); ẩm đo > 85% thì lịch hẹn giờ đã là tối đa theo luật 7 sửa */
+    if (base.fam === 'tunnel' && kieuGian(base) === 'hg' && (X.meas.rhUoc || !(X.meas.rh > 85))) add('chạy giàn liên tục', { gianInfo: { kieu: 'gian_lien_tuc', phi: 1 } });
     if (base.fam === 'tunnel' && !base.gian && !base.phun) { if (d < 10 && h.fog.co) add('bật phun sương ngoài', { phun: true }); else { const ch = { gian: true }; if (!X.meas.rhUoc && X.meas.rh > 85) { const g = gianDo(Object.assign({}, base, ch), X); if (g && g.phi > 0) add(`bật giàn hẹn giờ (ẩm đo ${vn(X.meas.rh, 0)}% do ẩm ngoài cao)`, Object.assign(ch, { gianInfo: g.info })); } else add('bật bơm giàn', ch); } }
   } else {
     if (base.gian || base.phun) add('tắt giàn / phun', { gian: false, phun: false });
@@ -487,7 +492,7 @@ function stepPlan(S, dir, X, opt) {
     if (timer) { const t = timerFor(Math.max(X.floorQ, qBase / 1.3), h, true); if (t.T1 != null) add('giảm thời gian bật / kéo dài thời gian nghỉ', t); }
     if (!opt.noHeat && !base.suoi && base.fam !== 'tunnel' && !base.gian && !base.phun) add('bật sưởi', { suoi: true, fam: 'toi_thieu' });
   }
-  const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel');
+  const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel') || (kieuGian(B) === 'hg' && kieuGian(P) === 'lt');
   const warmerThan = (P, B) => planQ(P, h) < planQ(B, h) * 0.999 || (P.suoi && !B.suoi) || ((B.gian || B.phun) && !(P.gian || P.phun)) || (B.fam === 'tunnel' && P.fam !== 'tunnel');
   for (const c of cands) {
     const right = dir > 0 ? coolerThan(c.P, base) && !(c.P.suoi && !base.suoi) : warmerThan(c.P, base) && !((c.P.gian || c.P.phun) && !(base.gian || base.phun)) && planQ(c.P, h) <= Math.max(qBase, X.floorQ) * 1.001;
@@ -651,7 +656,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     if (sim.t != null) {
       dg = C.diagnose({ che_do: sim.mode === 'tunnel' ? 'tunnel' : 'x', khi: sim.mode === 'tunnel' ? { giua: sim.t, rh_giua: sim.rh, dau_quat: sim.dau_quat } : { t: sim.t, rh: sim.rh },
         gio: sim.gio, gian: st.gian && !st.phun, ngoai: { t: To, rh: RHo }, suoi_kw: 0, Q: sim.Q },
-        Object.assign({}, meas, { dau_gian: (src === 'kestrel' && st.gian && !st.phun) ? meas.dau_gian : null }, meas.rhUoc ? { rh: sim.rh } : {}), { nguonNgoai: src });
+        /* giàn hẹn giờ: đầu giàn dao động theo chu kỳ khô — không tính hiệu suất giàn (soát 14.102 v2 N2) */
+        Object.assign({}, meas, { dau_gian: (src === 'kestrel' && st.gian && !st.phun && !st.gian_nghi) ? meas.dau_gian : null }, meas.rhUoc ? { rh: sim.rh } : {}), { nguonNgoai: src });
     } else {
       /* đang sưởi: nhiệt do máy giữ → so ẩm tại nhiệt đo; lạnh hơn mục tiêu −1,5°C khi đang sưởi → nghi sưởi thiếu */
       const r2 = C.rhAtMeasuredT(h, d, To, RHo, sim.Q, meas.t), dR = meas.rh - r2;
@@ -688,7 +694,9 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   }
   const mt = C.target(d, RHl), cn = C.feel(Tl, v, d), lech = cn - mt, up = C.upperBand(d);
   /* "đã hết khả năng thiết bị" chỉ khi mô hình chạm trần VÀ (chưa ghi trạng thái hoặc trại đang chạy tối đa) */
-  const atMax = st ? (st.mode === 'tunnel' && st.so_quat >= h.fans.n && (st.hz || 50) >= 48 && (st.gian || st.phun || To < 28)) : true;
+  /* giàn hẹn giờ chưa phải tối đa, trừ khi ẩm đo > 85% (luật 7 sửa chỉ cho hẹn giờ) — soát 14.102 v2 C2 */
+  const gianMax = st && ((st.gian && (!st.gian_nghi || (!meas.rhUoc && meas.rh > 85))) || st.phun);
+  const atMax = st ? (st.mode === 'tunnel' && st.so_quat >= h.fans.n && (st.hz || 50) >= 48 && (gianMax || To < 28)) : true;
   const capHot = lech > up && !!rec.cham_tran && famOf(rec.che_do) !== 'toi_thieu' && atMax;
   const lvT = C.level(lech, d, capHot);
   if (meas.rhUoc) {
@@ -815,7 +823,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       if (!r.P.suoi && heatOK && r.P.fam !== 'tunnel') { const s2 = suoiKhi(r.P, R, XK); if (s2 && s2.need > 500) { r.P = Object.assign({}, r.P, { suoi: true }); sk = s2; } }
       let tungNac = false;
       /* không có máy sưởi (kW = 0) là thiếu sưởi rõ nhất (soát 14.102 v1 N1) */
-      if (d < 10 && r.P.fam !== 'tunnel' && (khongSuoi || (sk && (sk.kw == null || sk.thieuC > 0.5))) && qG > nac(qS) * 1.001) {
+      if (d < 10 && dirK <= 0 && r.P.fam !== 'tunnel' && (khongSuoi || (sk && (sk.kw == null || sk.thieuC > 0.5))) && qG > nac(qS) * 1.001) {
         const r1 = khiPlan(N, XK, Math.max(qS, Math.min(qG, nac(qS))), { cold, heat: r.P.suoi }); r = r1; sk = r.P.suoi ? suoiKhi(r.P, R, XK) : null; tungNac = planQ(r.P, h) < qG * 0.999;
       }
       if (planQ(r.P, h) < qS * 0.999) r = { P: Object.assign({}, S, { keep: false }), max: true };
@@ -928,7 +936,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
 }
 
 /* "hết thiết bị" chỉ khi trạng thái ghi đang chạy tối đa thật (cùng điều kiện atMax); R.maxed do luật 6 là giới hạn khí hậu (soát UI vòng 3) */
-const hetTB = R => !!R.S && R.S.fam === 'tunnel' && R.S.n >= R.h.fans.n && (R.S.hz || 50) >= 48 && (R.S.gian || R.S.phun || R.To < 28);
+const hetTB = R => !!R.S && R.S.fam === 'tunnel' && R.S.n >= R.h.fans.n && (R.S.hz || 50) >= 48 && ((R.S.gian && (kieuGian(R.S) !== 'hg' || (!R.meas.rhUoc && R.meas.rh > 85))) || R.S.phun || R.To < 28);
 const toiDa = R => !!R.S && !R.canKiem && (R.lv.cham_tran || (R.maxed && hetTB(R)));
 const qlDanShown = R => toiDa(R) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
 /* ---------- Kết quả 3 tầng (14.94) ---------- */
@@ -942,7 +950,7 @@ function viec(R) {
     : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
   if (m.nh3 != null && m.nh3 >= 10) khi.push(m.nh3 >= 20 ? (K && K.nh3Tran ? 'NH₃ ≥ 20: gió đã ở trần thải ẩm (2 × sàn) — xử lý nền ướt, máng uống rò nước; thông gió một mình thường không đủ.' : 'NH₃ ≥ 20: tăng 1 nấc gió (bảng) và xử lý nền ướt, máng uống rò nước — thông gió một mình thường không đủ.')
     : d <= 14 && m.co2 != null && m.co2 >= 3000 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
-  if (K && K.khongSuoi && lv.phia !== 'nong') kiem.push('Chuồng không có máy sưởi: tăng gió đẩy khí làm gà lạnh hơn — tăng từng nấc, xem gà có dồn cục không, đo lại CO₂ sau 10 phút.');
+  if (K && K.khongSuoi && K.tungNac) kiem.push('Chuồng không có máy sưởi: tăng gió đẩy khí làm gà lạnh hơn — tăng từng nấc, xem gà có dồn cục không, đo lại CO₂ sau 10 phút.');
   else if (K && K.sk && K.sk.kw == null && N.suoi) kiem.push('Bật sưởi khi tăng gió đẩy khí — chưa có thông số kW máy sưởi nên app chưa biết đủ hay thiếu; xem gà có dồn cục không.');
   else if (K && K.sk && K.sk.thieuC > 0.5) kiem.push(`Sưởi không đủ khi tăng gió: gà lạnh hơn mục tiêu ~${vn(K.sk.thieuC)}°C trong lúc đẩy khí — giới hạn thiết bị: thiếu sưởi; giảm dần gió khi CO₂ về dưới 3.000.`);
   else if (K && K.sk && K.sk.conDu && N.suoi) kiem.push(`Tăng gió đẩy khí cần thêm ~${vn(K.sk.need / 1000, 0)} kW sưởi — kiểm máy sưởi còn dư công suất không (máy ${vn(K.sk.kw, 0)} kW đang chạy); gà dồn cục thì giảm 1 nấc gió.`);

@@ -86,6 +86,23 @@ t('Soát v1 gợi ý: lõi chỉ gắn cờ "ẩm 85–90%" khi ẩm thật trê
   const a = C.simulate(h, 35, 33, 70, { mode: 'tunnel', so_quat: 9, gian: true }), b = C.simulate(h, 35, 33, 70, { mode: 'tunnel', so_quat: 9, gian: true, gian_phi: 0.7 });
   return b.dau_quat > a.dau_quat + 0.3 && b.rh_dau_quat < a.rh_dau_quat; });
 
+/* ---- Soát độc lập vòng 2 (14.102): mỗi ca đỏ trên aadfbd4 ---- */
+t('Soát V2-C1a gà có dấu hiệu nóng, 5/9 quạt tunnel + giàn, ẩm đo 87%, ngoài 30°C/75% → phải thêm quạt (01ff130 ra 6 quạt; HEAD giữ 5 "đã hết cách")', () => {
+  const r = R({ mode: 'tunnel', seg: { segGa: 'nong' }, vals: { age: 35, sN: 5, sGian: true, mT: 22, mR: 87, oT: 30, oR: 75 } });
+  return r.dbg.N.n > 5; });
+t('Soát V2-C1b 🔴 khẩn nóng, 5/9 quạt + giàn, ẩm đo 87%, ngoài 34°C/60% → phải thêm quạt, không "đã hết cách tăng làm mát"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 5, sGian: true, mT: 31, mR: 87, oT: 34, oR: 60 } });
+  return r.dbg.N.n > 5 && !/đã hết cách tăng làm mát/.test(r.dbg.how); });
+t('Soát V2-C2 🔴 khẩn nóng, 9 quạt + giàn hẹn giờ nghỉ 20 phút, ẩm 72% (≤ 85) → phải khuyên giàn liên tục / rút nghỉ, không "Đã hết khả năng thiết bị"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 20, mT: 29, mR: 72, oT: 34, oR: 50 } });
+  const g = r.dbg.N.gianInfo; return r.dbg.N.gian && (!g || g.kieu !== 'gian_hen_gio' || g.nghi_phut < 20) && !/Đã hết khả năng thiết bị/.test(txt(r)); });
+t('Soát V2-N1 gà 8 ngày đang NÓNG (32°C, 🔴), không máy sưởi (kW 0), ngoài 26°C, CO₂ 5.000 → đủ lưu lượng CO₂ (01ff130: 15.483), không giới hạn 1 nấc', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 8, sN: 1, sT1: 60, sT2: 240, mT: 32, mR: 65, mCO2: 5000, oT: 26, oR: 70 } }, { kw: 0 });
+  return r.dbg.phia === 'nong' && r.dbg.qN >= r.dbg.qS * (5000 - 420) / 2380 * 0.98; });
+t('Soát V2-N2 giàn hẹn giờ nghỉ 30 phút, số đo Kestrel đúng như mô hình hẹn giờ (đầu giàn 29,5°C) → không chẩn đoán "giàn kém", không ghi hiệu suất giàn 0,54 vào hồ sơ', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 30, mT: 30.2, mR: 72, mTp: 29.5, mTf: 30.9, oT: 34, oR: 50 } });
+  const t = txt(r); return !/hiệu suất giàn thấp/.test(t) && !/Hiệu suất giàn đo được 0,5/.test(t); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

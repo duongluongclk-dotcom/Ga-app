@@ -76,6 +76,35 @@ for (const [age, sN, mT, oT, oR] of [[35, 5, 25, 28, 45], [8, 3, 32.6, 36, 45]])
     if (sai) console.log(`     tắt giàn: đầu quạt ${tat.gfan.toFixed(1)} > vùng trên ${C.upperBand(age)}; giàn + ${k} quạt đạt hai đầu`);
     return r.dbg.muc === 'trong_muc_tieu' && !sai; });
 
+/* ---- Soát độc lập 14.104 vòng 3 (đỏ trên ea202de) ---- */
+/* lõi: một cách tunnel (k quạt, có / không giàn) → đầu giàn, đầu quạt so mục tiêu */
+const loi = (d, To, RHo, k, gian) => C.gianTheoPhi(H, d, To, RHo, C.tunQ(H, k, 50), gian ? 1 : 0);
+const datHaiDau = (d, g) => g.gin >= -2 && g.gfan <= C.upperBand(d);
+/* 1: repair giữ giàn + bớt quạt mà không so với tắt giàn — tắt giàn đạt cả hai đầu, giữ giàn 1 quạt làm đầu quạt vượt vùng trên */
+for (const [age, sN, mT, oT, oR] of [[22, 3, 26.8, 28, 45], [18, 3, 28.2, 30, 45]])
+  t(`1 ${age} ngày, tunnel ${sN} + giàn, ngoài ${oT}°C/${oR}%, giữa ${mT}°C (trong vùng) → không "giữ giàn, bớt quạt" khi tắt giàn đạt cả hai đầu còn giữ giàn làm đầu quạt vượt vùng trên`, () => {
+    const r = R({ mode: 'tunnel', vals: { age, sN, sGian: true, mT, mR: 65, oT, oR } }), N = r.dbg.N;
+    if (!(N.fam === 'tunnel' && N.gian && N.n < sN)) return true;
+    const g = loi(age, oT, oR, N.n, true); let alt = 0; for (let k = sN; k >= 1; k--) if (datHaiDau(age, loi(age, oT, oR, k, false))) { alt = k; break; }
+    if (g.gfan > C.upperBand(age) && alt) { console.log(`     bảng: giàn + ${N.n} quạt → đầu quạt ${g.gfan.toFixed(1)} > vùng trên ${C.upperBand(age)}; tắt giàn ${alt} quạt đạt hai đầu (${loi(age, oT, oR, alt, false).gin.toFixed(1)} / ${loi(age, oT, oR, alt, false).gfan.toFixed(1)})`); return false; }
+    return true; });
+/* 2: đơn điệu — đo ấm hơn (vẫn không nóng) thì cách khuyên không được nóng hơn ở đầu quạt (theo lõi) */
+for (const [age, sN, oT, oR, mLanh, mVung] of [[22, 3, 28, 45, 25.4, 26.8], [18, 3, 30, 45, 27.5, 28.2]])
+  t(`2 ${age} ngày, tunnel ${sN} + giàn, ngoài ${oT}°C/${oR}%: giữa ${mVung}°C không được nhận cách nóng hơn (đầu quạt, lõi) so với giữa ${mLanh}°C`, () => {
+    const f = mT => { const N = R({ mode: 'tunnel', vals: { age, sN, sGian: true, mT, mR: 65, oT, oR } }).dbg.N; return { N, g: loi(age, oT, oR, N.n, N.gian) }; };
+    const a = f(mLanh), b = f(mVung);
+    if (b.g.gfan > a.g.gfan + 0.1) { console.log(`     ${mLanh}°C → ${a.N.n} quạt${a.N.gian ? ' + giàn' : ''} (đầu quạt ${a.g.gfan.toFixed(1)}); ${mVung}°C → ${b.N.n} quạt${b.N.gian ? ' + giàn' : ''} (đầu quạt ${b.g.gfan.toFixed(1)})`); return false; }
+    return true; });
+/* 3: ẩm đo > 85%, gà nóng — repair đổi giàn sang hẹn giờ (đã hết vi phạm) rồi vẫn vào khối "giữ giàn, bớt quạt" vì hardCheck(Q) rỗng và [].every(...) = true
+   → bớt 1 quạt khi gà đang nóng (trái 14.96 "không bớt quạt khi gà đang nóng"), câu chữ "Giữ tunnel N quạt" mâu thuẫn với bảng N−1 */
+for (const [age, sN, mT, oT, oR] of [[16, 3, 28.4, 34, 60], [10, 9, 30.7, 34, 75], [30, 5, null, 34, 60]])
+  t(`3 ${age} ngày, tunnel ${sN} + giàn, ngoài ${oT}°C/${oR}%, ẩm chuồng đo 88%, gà nóng → không bớt quạt`, () => {
+    const mt = mT ?? +(C.target(age, 65) + 1.5).toFixed(1);
+    const r = R({ mode: 'tunnel', vals: { age, sN, sGian: true, mT: mt, mR: 88, oT, oR } }), N = r.dbg.N;
+    if (r.dbg.phia !== 'nong') { console.log('     (không phải phía nóng: ' + r.dbg.muc + ')'); return true; }
+    if (N.n < sN) console.log(`     bảng: ${N.n} quạt${N.gian ? ' + giàn' : ''} (đang ${sN}) · ${r.dbg.how.slice(0, 160)}`);
+    return !(N.fam === 'tunnel' && N.n < sN); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

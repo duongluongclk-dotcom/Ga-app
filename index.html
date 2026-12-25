@@ -2366,14 +2366,22 @@ function repair(P, X, M) {
   if (bad.includes('suoi_khi_lam_mat')) { Q.suoi = false; why.push('tắt sưởi khi làm mát (luật 8)'); }
 
   Q = ensureFloor(Q, X);
-  /* tunnel + giàn chỉ vướng luật 6 đầu giàn (gà không lạnh): giữ giàn, bớt quạt tới khi đầu giàn đạt — trước khi tắt giàn
-     (như lõi: gió trước hay giàn trước theo cách mát hơn; soát 14.104 v2) */
-  if (X.side >= 0 && Q.fam === 'tunnel' && Q.gian && !Q.phun && Q.n > 1 && hardCheck(Q, X).every(k => k === 'dau_gian_lanh')) {
-    for (let k = Q.n - 1; k >= 1; k--) {
+  /* tunnel + giàn chỉ vướng luật 6 đầu giàn (gà không lạnh): so "giữ giàn, bớt quạt" (k = n−1…1) với "tắt giàn, giữ số quạt" bằng phần vượt lớn nhất
+     hai đầu theo lõi (đầu giàn dưới MT−2, đầu quạt trên vùng trên — gianTheoPhi), chọn cách nhỏ nhất; bằng nhau giữ cách gần cách đang chạy hơn.
+     Số đo lệch dự báo lớn: chỉ bớt 1 quạt mỗi lượt (soát 14.104 v2, v3) */
+  const bQ = hardCheck(Q, X);
+  if (X.side >= 0 && Q.fam === 'tunnel' && Q.gian && !Q.phun && Q.n > 1 && bQ.length && bQ.every(k => k === 'dau_gian_lanh')) {
+    const up = C.upperBand(X.d), xau = P => { const r = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, planQ(P, X.h), P.gian ? (phiGian(P) ?? 1) : 0); return Math.max(0, -2 - r.gin, r.gfan - up); };
+    const ds = [], kMin = X.skipDauGian ? Q.n - 1 : 1;
+    const tat = Object.assign({}, Q, { gian: false, phun: false, gianInfo: null });
+    if (okPlan(tat, X)) ds.push({ P: tat, x: xau(tat), lo: 0, why: 'tắt giàn / phun (luật 6 đầu giàn)' });
+    for (let k = Q.n - 1; k >= kMin; k--) {
       let P = ensureFloor(Object.assign({}, Q, { n: k }), X); if (P.n !== k) break;
       if (P.gianInfo && P.gianInfo.doAm) P = boGianTraiLuat(Object.assign({}, P, { gianInfo: null }), X);
-      if (P.gian && okPlan(P, X)) return { P, why: why.concat(`giữ giàn, bớt còn ${k} quạt (đầu giàn không quá lạnh — luật 6)`) };
+      if (P.gian && okPlan(P, X)) ds.push({ P, x: xau(P), lo: Q.n - k, why: `giữ giàn, bớt còn ${k} quạt (đầu giàn không quá lạnh — luật 6)` });
     }
+    ds.sort((a, b) => (a.x - b.x > 0.05 ? 1 : b.x - a.x > 0.05 ? -1 : a.lo - b.lo));
+    if (ds.length) return { P: ds[0].P, why: why.concat(ds[0].why) };
   }
   for (let i = 0; i < 8 && !okPlan(Q, X); i++) {
     const b = hardCheck(Q, X), dir = (b.includes('dau_gian_lanh') || b.includes('ga_con_tunnel')) ? -1 : +1;

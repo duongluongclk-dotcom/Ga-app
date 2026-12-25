@@ -537,9 +537,12 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(T2<To-0.05){ Tp=T2; rhp=Math.min(85,rhOfCooled(To,RHo,T2)); coGian=true; } }
   const cnK=feel(Tp,vcap,d), mtK=target(d,rhp);
   let chuong=null;
-  if(h.fans.n>0){ const gOk=To>=28&&h.pad.area>0, sm=simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:gOk});
+  if(h.fans.n>0){ const gOk=To>=28&&h.pad.area>0&&d>=25, sm=simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:gOk});
     const useG=gOk&&sm.rh_dau_quat<=85, sm2=useG?sm:simulate(h,d,To,RHo,{mode:'tunnel',so_quat:h.fans.n,hz:50,gian:false});
-    const cn=feel(sm2.dau_quat,sm2.gio,d), mt=target(d,sm2.rh_dau_quat); chuong={ t:sm2.dau_quat, rh:sm2.rh_dau_quat, gio:sm2.gio, gian:useG, cn, mt, lech:cn-mt }; }
+    const cn=feel(sm2.dau_quat,sm2.gio,d), mt=target(d,sm2.rh_dau_quat); chuong={ t:sm2.dau_quat, rh:sm2.rh_dau_quat, gio:sm2.gio, gian:useG, cn, mt, lech:cn-mt };
+    /* cách tốt nhất của mô hình (giàn hẹn giờ, luật giàn theo tuổi) có thể tốt hơn "đủ quạt + giàn liên tục" → lấy cách tốt hơn (soát 14.99 v2) */
+    const rc=recommend(h,d,To,RHo), k=rc.khi||{}, tq=k.dau_quat??k.t, rq=k.rh_dau_quat??k.rh;
+    if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
 const API={ VERSION, amTuKhoUot, gioiHan, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };

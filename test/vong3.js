@@ -382,6 +382,30 @@ t('Soát 14.99 v1-N3 hồ sơ thiếu số quạt/lưu lượng: không ra số 
 t('Soát 14.99 v1-N4 mùa đông cửa vách lệch dự báo quá lớn: không bắt kiểm 6 điểm tunnel/giàn', ()=>{ const r=RP({ mode:'chuyen_tiep', vals:{ age:21, sN:2, mT:28, mR:60, oT:10, oR:80 } }); return !/Kiểm 6 điểm/.test(r.html); });
 t('Soát 14.99 v1-N6 chia sẻ: phía theo gà không đi với lệch ngược dấu', ()=>{ const r=RP({ mode:'toi_thieu', seg:{segGa:'lanh'}, vals:{ age:10, sN:1, sT1:60, sT2:240, sSuoi:true, mT:31, mR:63, oT:12, oR:75 } }); return !/lạnh: lệch [\d]/.test(r.share); });
 t('Soát 14.99 v1-N7 CSV có nguồn ẩm + hành vi gà', ()=>{ const r=RP({ mode:'tunnel', seg:{segGa:'nong'}, vals:{ age:30, sN:6, mT:30, oT:33, oR:60 } }); const h=r.csv.split('\n')[0]; return /am_nguon/.test(h) && /hanh_vi/.test(h); });
+/* ---- soát 14.99 vòng 2 ---- */
+t('Soát 14.99 v2-C1: không ẩm kế, 9 quạt + giàn đang chạy ngày 34°C → không tắt giàn theo ẩm ước tính, có câu đo khô–ướt; tắt giàn thì không ra kết luận ngược', () => {
+  const a = RP({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, oT: 34, oR: 60 } });
+  return a.dbg.N.gian === true && /đo nhiệt kế khô–ướt/.test(a.html);
+});
+t('Soát 14.99 v2-C2: gà 🥵, tunnel 5 quạt vướng luật 6 → không bỏ tunnel, không bớt gió', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'ratnong' }, vals: { age: 8, sN: 5, mT: 30.6, mR: 65, oT: 30, oR: 65 } });
+  return r.dbg.N.fam === 'tunnel' && r.dbg.qN >= r.dbg.qS * 0.999;
+});
+t('Soát 14.99 v2-N1: phần "chuồng" không tệ hơn cách khuyến cáo của mô hình', () => {
+  const h = C.house({ W: 14, L: 90, H: 2, N: 12600, fans: { n: 9, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, heater: { kw: 40 } });
+  const g = C.gioiHan(h, 35, 34, 60), rc = C.recommend(h, 35, 34, 60), k = rc.khi;
+  return g.chuong.lech <= C.feel(k.dau_quat ?? k.t, rc.gio, 35) - C.target(35, k.rh_dau_quat ?? k.rh) + 0.3;
+});
+t('Soát 14.99 v2-N2: gà nóng + CO₂ 4.500, số lạnh, giàn chạy → vòng CO₂ đủ lưu lượng', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'nong' }, vals: { age: 35, sN: 3, sGian: true, mT: 19, mR: 80, mCO2: 4500, oT: 33, oR: 60 } });
+  return r.dbg.qN >= r.dbg.qS * (4500 - 420) / 2380 * 0.98;
+});
+t('Soát 14.99 v2-N3: chưa ghi trạng thái, gà dồn cục → bảng không tunnel', () => {
+  const r = RP({ mode: '', seg: { segGa: 'lanh' }, vals: { age: 5, mT: 34, mR: 60, oT: 33, oR: 60 } }); return r.dbg.N.fam !== 'tunnel';
+});
+t('Soát 14.99 v2-N4: tunnel chưa chạy hết → không nói "tunnel đã chạy hết"', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'ratnong' }, vals: { age: 8, sN: 5, mT: 30.6, mR: 65, oT: 30, oR: 65 } }); return !/tunnel đã chạy hết/.test(r.html);
+});
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -123,7 +123,7 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
   - `twb`: nhiệt kế ướt ngoài;
   - `gio_co_ich` = min(UGA, gió bão hòa);
   - `kh`: khí hậu, cảm nhận tốt nhất ở đầu giàn với thiết bị tốt (giàn hiệu suất tốt nhất UGA khi ngoài ≥ 28°C, không hạ quá điểm ẩm 85%, gió có ích tối đa — quy ước "thiết bị tốt");
-  - `chuong`: chuồng chạy hết thiết bị theo hồ sơ, tunnel đủ quạt 50 Hz, giàn nếu đúng luật, đánh giá ở đầu quạt. Mỗi phần có `{ t, rh, gio, gian, cn, mt, lech }`;
+  - `chuong`: chuồng theo hồ sơ, lấy cách tốt hơn giữa (tunnel đủ quạt 50 Hz + giàn liên tục nếu đúng luật, gà ≥ 25 ngày) và cách khuyến cáo của `recommend` (giàn hẹn giờ, luật giàn theo tuổi), đánh giá ở đầu quạt; `theo_khuyen_cao: true` khi lấy cách khuyến cáo. Mỗi phần có `{ t, rh, gio, gian, cn, mt, lech }`;
   - `vung_tren`.
 - Ca vàng chuỗi giờ: mã kiểm (sha) không còn gồm số phiên bản lõi, nên thêm hàm không làm đổi ca vàng. Số trong ca giữ nguyên, đã đối chiếu ngày 25/12.
 

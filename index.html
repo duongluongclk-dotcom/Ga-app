@@ -2366,6 +2366,15 @@ function repair(P, X, M) {
   if (bad.includes('suoi_khi_lam_mat')) { Q.suoi = false; why.push('tắt sưởi khi làm mát (luật 8)'); }
 
   Q = ensureFloor(Q, X);
+  /* tunnel + giàn chỉ vướng luật 6 đầu giàn (gà không lạnh): giữ giàn, bớt quạt tới khi đầu giàn đạt — trước khi tắt giàn
+     (như lõi: gió trước hay giàn trước theo cách mát hơn; soát 14.104 v2) */
+  if (X.side >= 0 && Q.fam === 'tunnel' && Q.gian && !Q.phun && Q.n > 1 && hardCheck(Q, X).every(k => k === 'dau_gian_lanh')) {
+    for (let k = Q.n - 1; k >= 1; k--) {
+      let P = ensureFloor(Object.assign({}, Q, { n: k }), X); if (P.n !== k) break;
+      if (P.gianInfo && P.gianInfo.doAm) P = boGianTraiLuat(Object.assign({}, P, { gianInfo: null }), X);
+      if (P.gian && okPlan(P, X)) return { P, why: why.concat(`giữ giàn, bớt còn ${k} quạt (đầu giàn không quá lạnh — luật 6)`) };
+    }
+  }
   for (let i = 0; i < 8 && !okPlan(Q, X); i++) {
     const b = hardCheck(Q, X), dir = (b.includes('dau_gian_lanh') || b.includes('ga_con_tunnel')) ? -1 : +1;
     const s1 = stepPlan(Q, dir, X, { noTunnel: X.side <= 0, keepHeat: X.side < 0, noHeat: X.side > 0 }); if (s1.max) break; Q = s1.P; why.push(...s1.why);

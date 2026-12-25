@@ -62,6 +62,20 @@ for (const [age, sN, sHz] of [[12, 4, 40], [12, 5, 30]])
     const v = r.dbg.qN / (H.A * 3600), vS = r.dbg.qS / (H.A * 3600); return v <= Math.max(tran(age), vS) + 1e-6; });
 
 
+/* ---- Soát độc lập 14.104 vòng 2 (đỏ trên bce2a80) ---- */
+/* Chặn (vòng 2): đầu giàn nay tính đúng bằng lõi → cách đang chạy (tunnel + giàn) vướng luật 6 → repair → stepPlan(−1) lấy nấc đầu "tắt giàn"
+   ở cùng số quạt, không thử "giữ giàn, bớt quạt", và luật 6 hai đầu không có ứng viên giữ giàn (goc đã bỏ giàn).
+   Đòi: số đo trong vùng, đang tunnel + giàn; nếu theo lõi tắt giàn làm đầu quạt vượt vùng trên mà có số quạt ít hơn + giàn đạt cả hai đầu
+   → bảng không được "tắt giàn, giữ số quạt". */
+const coBotQuat = (d, To, RHo, n) => { for (let k = n - 1; k >= 1; k--) { const g = C.gianTheoPhi(H, d, To, RHo, C.tunQ(H, k, 50), 1); if (g.gin >= -2 && g.gfan <= C.upperBand(d)) return k; } return 0; };
+for (const [age, sN, mT, oT, oR] of [[35, 5, 25, 28, 45], [8, 3, 32.6, 36, 45]])
+  t(`${age} ngày, tunnel ${sN} + giàn, ngoài ${oT}°C/${oR}%, giữa ${mT}°C (trong vùng) → không tắt giàn giữ ${sN} quạt khi tắt giàn làm đầu quạt vượt vùng trên`, () => {
+    const r = R({ mode: 'tunnel', vals: { age, sN, sGian: true, mT, mR: 65, oT, oR } }); const N = r.dbg.N;
+    const tat = C.gianTheoPhi(H, age, oT, oR, C.tunQ(H, sN, 50), 0), k = coBotQuat(age, oT, oR, sN);
+    const sai = N.fam === 'tunnel' && !N.gian && N.n === sN && tat.gfan > C.upperBand(age) && k > 0;
+    if (sai) console.log(`     tắt giàn: đầu quạt ${tat.gfan.toFixed(1)} > vùng trên ${C.upperBand(age)}; giàn + ${k} quạt đạt hai đầu`);
+    return r.dbg.muc === 'trong_muc_tieu' && !sai; });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

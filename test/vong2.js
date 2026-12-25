@@ -6,7 +6,7 @@ const S2 = { trai: 'Trại mẫu', ten: 'S2', W: 14, L: 90, H: 2, N: 12600, fans
 const R = sc => run(F, Object.assign({ prof: S2 }, sc));
 const rowsOf = h => { const o = {}; for (const m of h.matchAll(/<tr class="(chg)?"><td>([^<]+)<\/td>(?:<td>([^<]*)<\/td>)?<td>([^<]*)<\/td><\/tr>/g)) o[m[2]] = { doi: !!m[1], dang: m[3], nen: m[4] }; return o; };
 const duty = s => { const m = s.match(/T1 = bật (\d+) giây · T2 = nghỉ (\d+)/); return m ? +m[1] / (+m[1] + +m[2]) : 1; };
-const qOf = (che, q) => { const tun = /^Tunnel/.test(che); const n = +(q.match(/(\d+) quạt/) || [])[1]; return n * (tun ? 38000 : 40700) * duty(q); };
+const qOf = (che, q) => { const tun = /^Tunnel/.test(che); const n = +(q.match(/(\d+) quạt/) || [])[1]; return n * (tun ? 38000 : C.fanVach(C.house({}), 50)) * duty(q); };   // cửa vách: lưu lượng 1 quạt ở áp ném gió (D6 25/12: 29 Pa)
 const H = C.house({ heater: { kw: 40 } });
 const T = [];
 const t = (name, f) => T.push([name, f]);
@@ -59,7 +59,7 @@ t('C6a ngoài 26°C, tunnel 6 quạt + giàn, đo trong vùng → phải tắt g
 t('C6b tunnel 9 quạt + giàn, ẩm giữa chuồng đo 88% → không khuyên giữ bơm giàn liên tục (luật 7 sửa 14.102: chỉ hẹn giờ hoặc tắt)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 30, sN: 9, sGian: true, mT: 31, mR: 88, mTf: 32, mRf: 88, oT: 34, oR: 55 } });
   const nen = rowsOf(r.html)['Giàn / phun'].nen;
-  return nen === 'Tắt' || /nghỉ \d+ phút|mặt giàn đã khô/.test(nen);
+  return nen === 'Tắt' || /bật khi khí đầu quạt ≥ [\d,]+°C, tắt khi ≤ [\d,]+°C|mặt giàn đã khô/.test(nen);   // D1 25/12: bật / tắt theo nhiệt
 });
 // Chặn 7 — tunnel 0 quạt → NaN → "Trong mục tiêu"
 t('C7 30 ngày, chọn Tunnel 0 quạt, đo 30°C → không được báo "Trong mục tiêu"/NaN', () => {

@@ -41,9 +41,9 @@ const gi = r => r.dbg.N.gian ? (r.dbg.N.gianInfo || {}) : null;
 t('B2-1 35 ngày, ngoài 34°C/60%, 9 quạt + giàn liên tục, đo 30°C/86% → giữ giàn, chuyển hẹn giờ (không tắt giàn làm gà nóng thêm ~5°C)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, mR: 86, oT: 34, oR: 60 } }); const g = gi(r);
   return g && g.kieu === 'gian_hen_gio' && g.doAm && /hẹn giờ theo ẩm đo/.test(r.dbg.how); });
-t('B2-2 35 ngày, ngoài 33°C/70%, giàn liên tục, đo 89% → giàn hẹn giờ; nghỉ > 30 phút hiện "bật khi mặt giàn đã khô"', () => {
+t('B2-2 35 ngày, ngoài 33°C/70%, giàn liên tục, đo 89% → giàn bật / tắt; nghỉ > 30 phút ghi "giàn khô chậm" (D1 25/12: ngưỡng theo nhiệt đầu quạt)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30.5, mR: 89, oT: 33, oR: 70 } }); const g = gi(r);
-  return g && g.kieu === 'gian_hen_gio' && (g.nghi_phut <= 30 || /mặt giàn đã khô/.test(txt(r))); });
+  return g && g.kieu === 'gian_hen_gio' && g.bat_khi_c > g.tat_khi_c && (g.nghi_phut <= 30 || /mặt giàn đã khô|giàn khô chậm/.test(txt(r))); });
 t('B2-3 ngoài 30°C/88%, giàn liên tục, đo 93% (> 90%) → tắt giàn', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 29.5, mR: 93, oT: 30, oR: 88 } }); return !r.dbg.N.gian; });
 t('B2-4 đêm ngoài 27°C/90% (< 28°C), giàn đang chạy, đo 92% → tắt giàn', () => {

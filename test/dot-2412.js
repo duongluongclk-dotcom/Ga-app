@@ -6,14 +6,14 @@ const T = [], t = (n, f) => T.push([n, f]);
 const H = (vfd, extra) => C.house(Object.assign({ fans: { vfd }, heater: { kw: 40 } }, extra || {}));
 const fShape = P => 46700 - 149 * P - 1.7 * P * P;
 
-t('A1: quạt cửa vách 41 Hz ở áp ném gió chuồng S2 (32,6 Pa) = n·Q(P/n²)·0,94 ≈ 27.350 m³/h (catalog 80%: 27.000 @30 Pa), không phải 31.400', () => {
+t('A1: quạt cửa vách Hz tối thiểu ở áp ném gió chuồng S2 (29 Pa từ D6 25/12) = n·Q(P/n²)·0,94 (catalog 80%: 27.000 @30 Pa), không phải 31.400', () => {
   const h = H(true), o = C.recommend(h, 3, 12, 70), q = o.quat; if (q.kieu !== 'hen_gio') return false;
   const n = q.hz / 50, qf = n * 40700 * fShape(h.Pthrow / (n * n)) / fShape(30) * 0.94;
   return Math.abs(o.Q_thuc - qf * q.T1_s / (q.T1_s + q.T2_s)) / o.Q_thuc < 0.01 && qf < 28000;
 });
-t('A1: quạt cửa vách 50 Hz ở áp ném gió (32,6 Pa) theo đường Multifan ≈ 40.040 m³/h (không lấy nguyên số 30 Pa)', () => {
+t('A1: quạt cửa vách 50 Hz ở áp ném gió (29 Pa, bảng Cobb 2021 cho rộng 14 m — D6 25/12) theo đường Multifan ≈ 40.950 m³/h (không lấy nguyên số 30 Pa)', () => {
   const o = C.recommend(H(false), 14, 10, 80), q = o.quat; if (q.kieu !== 'hen_gio') return false;
-  return Math.abs(o.Q_thuc / (q.T1_s / (q.T1_s + q.T2_s)) - 40042) < 60;
+  return Math.abs(o.Q_thuc / (q.T1_s / (q.T1_s + q.T2_s)) - 40949) < 60;
 });
 t('A1: có biến tần, gà 3 ngày → chạy đúng hẹn giờ khuyến cáo vẫn ≥ sàn (tính theo đường quạt)', () => {
   for (const d of [1, 2, 3, 5, 7, 10]) { const h = H(true), o = C.recommend(h, d, 12, 70), q = o.quat; if (q.kieu !== 'hen_gio') continue;

@@ -30,7 +30,7 @@ for (const f of ['sw.js', 'climate-core.js']) {
   ok(r.status === 0, `Cú pháp ${f}`, r.stderr);
 }
 const { check } = require(R('tools/kiem-chu-thich.js'));
-const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js'].flatMap(f => check(R(f)));
+const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js', 'test/dot-2512c.js'].flatMap(f => check(R(f)));
 ok(cmt.length === 0, 'Chú thích // không nuốt mã', cmt.slice(0, 5).join(' | '));
 const kb = Buffer.byteLength(html) / 1024;
 ok(kb <= 900, `Kích thước index.html ${kb.toFixed(0)} KB ≤ 900 KB`);
@@ -64,8 +64,8 @@ lock.forEach((a, i) => {
 ok(diff.length === 0, `${cells - diff.length}/${cells} ô khối cũ giống bản khoá`, diff.slice(0, 8).join(', '));
 
 // 4. Bảng kịch bản vàng v4
-console.log('4. Bảng kịch bản vàng v4.4 (24 ca; v4.3 giữ đối chiếu)');
-const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_4.json'), 'utf8'));
+console.log('4. Bảng kịch bản vàng v4.5 (24 ca; v4.4 giữ đối chiếu)');
+const gold = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/golden_v4_5.json'), 'utf8'));
 gold.forEach((g, i) => {
   const c = g.case, o = C.recommend(C.house(c.p), c.d, c.T, c.R);
   const errs = [];
@@ -157,6 +157,8 @@ console.log('13. Đợt 25/12 (14.102): B1 khí độc trước nhiệt, B2 già
 require('./dot-2512.js').runAll(ok);
 console.log('13b. Đợt 25/12 chiều (14.104): B4 giữ sưởi khi gà lạnh, B9, B5 trần gió có ích, B3′');
 require('./dot-2512b.js').runAll(ok);
+console.log('13c. Đợt 25/12 tối (14.108–14.109): D1 bơm giàn theo nhiệt, D3, D4, D5, D6, D12, tách giới hạn khỏi 🔴 vận hành');
+require('./dot-2512c.js').runAll(ok);
 console.log('12. Lõi cảm biến (b1, hợp đồng HOP-DONG-LOI.md): danhGiaCamBien + tongHopNgay + ca vàng chuỗi giờ');
 require('./cam-bien.js').runAll(ok);
 

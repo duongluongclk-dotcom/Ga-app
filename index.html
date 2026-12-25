@@ -228,9 +228,9 @@ nav.tabbar{background:#FFFFFF}
 #lkBanner{color:#FFFFFF}
 /* Kết quả 3 tầng (14.94) */
 .lk .t1{border:2px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;background:var(--panel)}
-.lk .t1.kh{border-color:var(--red)}.lk .t1.cc{border-color:var(--amber)}.lk .t1.td{border-color:var(--blue)}.lk .t1.ok{border-color:var(--green)}
+.lk .t1.gh{border-color:#7B5EA7}.lk .t1.kh{border-color:var(--red)}.lk .t1.cc{border-color:var(--amber)}.lk .t1.td{border-color:var(--blue)}.lk .t1.ok{border-color:var(--green)}
 .lk .t1 .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700}
-.lk .t1.kh .pill{background:#FDECEA;color:#B3261E}.lk .t1.cc .pill{background:#FFF1DD;color:#9A4A00}.lk .t1.td .pill{background:#EAF2FB;color:#1D5FA8}.lk .t1.ok .pill{background:#E6F4EA;color:#1E6B35}
+.lk .t1.gh .pill{background:#F1EBF8;color:#5B3E8A}.lk .t1.kh .pill{background:#FDECEA;color:#B3261E}.lk .t1.cc .pill{background:#FFF1DD;color:#9A4A00}.lk .t1.td .pill{background:#EAF2FB;color:#1D5FA8}.lk .t1.ok .pill{background:#E6F4EA;color:#1E6B35}
 .lk .t1 .big{font-size:22px;font-weight:700;line-height:1.25;margin:6px 0 2px}
 .lk .t1 .ket{font-size:14px;color:var(--muted)}
 .lk .t1 .lam{font-size:12.5px;font-weight:700;letter-spacing:.5px;color:var(--dim);margin:12px 0 6px}
@@ -1248,7 +1248,7 @@ document.querySelectorAll('nav.tabbar button').forEach(function(btn){
    UGA (giàn, áp, gà nhỏ), CIGR 2002 (nhiệt gà), Combi-tunnel De Heus (cửa vách), Multifan 130 (quạt). "quy ước" = chưa có nguồn. */
 (function (root) {
 'use strict';
-const VERSION = '2026-12-25.2';
+const VERSION = '2026-12-25.3';
 
 /* ---------- Bảng chuẩn ---------- */
 // Ross 308 PO 2022 as-hatched: [ngày] = [cân g, ăn g/ngày]
@@ -1260,6 +1260,7 @@ const RH_MOIST = [60,60,61,62,63,64,64,65,65,66,66,67,68,69,70,71,72,73,74,75,75
 // Cobb 2021: nhiệt mục tiêu theo tuổi × ẩm chuồng 30/40/50/60/70% (hàng 28 áp từ ngày 28 — quy ước)
 const COBB21 = [[0,34,33,32,31,30],[7,32,31,30,29,28],[14,29,28,27,26,25],[28,25,24,23,22,21]];
 // Ross Handbook 2025 Table 6.2: m³/giờ/con theo cân (kg)
+const COBB_AP = [[10,20],[12,25],[15,31],[18,37],[21,43],[24,49]];   // Cobb 2021 mục 9.3: bề rộng chuồng (m) → áp cửa vách (Pa)
 const ROSS_MV = [[0.05,0.09],[0.10,0.15],[0.20,0.26],[0.30,0.35],[0.40,0.43],[0.50,0.51],[0.60,0.59],[0.70,0.66],[0.80,0.73],[0.90,0.80],[1.00,0.86],[1.20,0.99],[1.40,1.11],[1.60,1.23],[1.80,1.34],[2.00,1.45],[2.20,1.56],[2.40,1.67],[2.60,1.77],[2.80,1.87],[3.00,1.97],[3.20,2.07],[3.40,2.16],[3.60,2.26],[3.80,2.35],[4.00,2.44],[4.20,2.53],[4.40,2.62],[4.60,2.71],[4.80,2.80],[5.00,2.89]];
 // Bảng khả năng làm mát (T − T ướt bão hòa) — cột °C, hàng theo T ngoài (bảng anh gửi 16/11)
 const POT_COLS = [1.7,2.8,3.9,5.0,6.1,7.2,8.3,9.4,10.6,11.7,12.8,13.9];
@@ -1309,8 +1310,11 @@ function hzFor(h,Q,N,vach){ const f=z=>vach?N*fanVach(h,z):tunQ(h,N,z); let lo=1
 function fsCIGR(T){ return interp([[15.6,0.72],[21.1,0.63],[26.7,0.47]],T); }
 const qsBird=(m,T)=>10.62*Math.pow(m,0.75)*fsCIGR(T);                                 // W/con nhiệt hiện (CIGR 2002)
 const upperBand=d=>d<10?2.8:1.0;                                                         // luật 1
-const cobbWind=d=>d<=14?0.3:d<=21?0.5:d<=28?0.875:3.0;
-const ugaWind=d=>d<=14?1.5:d<=28?2.5:3.4;
+// D4 (anh duyệt 25/12, 14.108): gió thường theo Cobb 2021 (cận trên bảng gió tối đa): 0–5 ngày 0,3 · 5–14 ngày 0,5 · 14–21 ngày 1,8 m/s.
+// Cobb 2021 không có hàng > 21 ngày: 22–28 ngày giữ 1,8 (gió không giảm khi gà lớn — quy ước), từ 29 ngày 3,0 (Cobb bản cũ).
+const cobbWind=d=>d<=5?0.3:d<=14?0.5:d<=28?1.8:3.0;
+// D12 (25/12): ≥ 29 ngày 3,0 m/s cho khớp hồ sơ 14.40 (gà ≥ 29 ngày dùng gió tối đa chuồng nên ít khi dùng tới)
+const ugaWind=d=>d<=14?1.5:d<=28?2.5:3.0;
 function vsat(d){ const x=6/bird(d).c; return x<=1?x:Math.pow(x,1/0.681); }
 
 /* ---------- Thang mức (luật 13, quy ước) ---------- */
@@ -1337,7 +1341,9 @@ function house(p){ p=p||{}; const miss=[];
   if(!(h.inlets.len>0)) h.inlets.len=1.2; if(!(h.inlets.maxOpen>0)) h.inlets.maxOpen=0.075;
   if(h.heater.kw==null) h.missing.push('may_suoi.kw'); if(h.inlets.n==null) h.missing.push('cua_vach.so_luong');
   h.A=h.W*h.H; h.floor=h.W*h.L; h.Aenv=2*(h.W+h.L)*h.H+h.W*h.L; h.leak=h.tight*1e-4*h.floor;
-  h.Pthrow=Math.min(0.5*1.2*Math.pow((h.W/2)/0.95,2),37);               // luật 11 (14.10)
+  // D6 (anh duyệt 25/12, 14.108): áp ném gió theo bảng Cobb 2021 mục 9.3 (rộng 10/12/15/18/21/24 m → 20/25/31/37/43/49 Pa),
+  // nội suy theo bề rộng; hẹp hơn 10 m giữ 20 Pa (không ngoại suy); trần 37 Pa giữ như luật 11 (chuồng rộng hơn: quạt tuần hoàn).
+  h.Pthrow=Math.min(interp(COBB_AP,h.W),37);
   h.fmin=50*Math.sqrt(h.Pthrow/50);                                        // luật 9
   h.qv=fanVach(h,50);                                                      // 1 quạt cửa vách 50 Hz ở áp ném gió
   h.vmax=tunQ(h,h.fans.n,50)/(h.A*3600);
@@ -1370,7 +1376,7 @@ function recommend(hp,d,To,RHo,opt){
     // Tăng gió liên tục vừa đủ đưa ẩm về RHm, tối đa 2 × sàn ("tăng gió tới 2 × sàn"); ngoài ẩm hơn trạng thái đó (nồm) thì không tăng.
     // Chỉ khi "lạnh": chuồng không sưởi ở sàn thấp hơn Ts (cần sưởi). Ẩm xét ở Ts (sưởi giữ nhiệt) → càng nhiều gió càng khô (đơn điệu).
     // Chuyển tiếp liên tục (quy ước): lạnh dưới Ts 0…1°C thì ẩm đích đi từ 100% về RHm → gió thải ẩm tăng dần, không bật/tắt theo ngưỡng.
-    // (dùng gió thực "trơn": sàn hẹn giờ 40 s/10 phút nhưng bỏ phần làm tròn giây — làm tròn làm quyết định nhảy qua lại)
+    // (dùng gió thực "trơn": sàn hẹn giờ 45 s/10 phút nhưng bỏ phần làm tròn giây — làm tròn làm quyết định nhảy qua lại)
     const zT=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, QS=Q=>Math.max(Q, fanVach(h,zT)*ON_MIN/CY_MAX);
     let dry=false; const Qsan=Qmin, Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO, Qcap=Math.max(Qsan,2*base*NB*m);
     const lanh=Ts-mixed(QS(Qsan))[0], RHd=b.RHm+(100-b.RHm)*(1-Math.min(1,Math.max(0,lanh)));
@@ -1393,7 +1399,7 @@ function recommend(hp,d,To,RHo,opt){
     }
     const tg=henGio(h,Qmin), fc=tg?null:fansCont(h,Qmin,true), Qt=tg?QE(Qmin):fansQ(h,fc,true); if(fc) noteFans(out,Qmin,Qt);
     const lech=feel(T0,0,d)-target(d,R0);
-    if(tg&&tg.thua) out.ghi_chu.push('quat_toi_thieu_qua_to');   // bật 40 s trong chu kỳ 10 phút vẫn thừa gió so với nhu cầu
+    if(tg&&tg.thua) out.ghi_chu.push('quat_toi_thieu_qua_to');   // bật 45 s trong chu kỳ 10 phút vẫn thừa gió so với nhu cầu
     Object.assign(out,{ che_do: heat>0?'suoi_toi_thieu':'toi_thieu', tang_gio_am:dry, Q:Qmin, Q_thuc:Qt,
       quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qmin/QF } : fc,
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
@@ -1476,9 +1482,13 @@ function recommend(hp,d,To,RHo,opt){
     if(best.phi>=0.999) gian={ kieu:'gian_lien_tuc', phi:1, nghi_toi_da_phut:Math.round(tp) };
     else { let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>best.phi) lo=x; else hi=x; }
       const sw=(1-phiEnd(lo,tp,td))*eta15(vpad)*pot; gian={ kieu:'gian_hen_gio', phi:best.phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round(sw*10)/10 };
+      Object.assign(gian, nguongBom(best.Tf,sw,tun(v,1).Tf,tun(v,0).Tf));
       if(best.am85){ gian.am_85_90=true; out.ghi_chu.push('gian_hen_gio_am_cao'); }
       if(lo>30) gian.bat_khi_kho=true;                                 // giàn khô chậm (ẩm cao): bật 1 phút khi mặt giàn đã khô
       if(sw>2) out.ghi_chu.push(d<10?'dao_dong_gian_ga_con_lap_phun_suong':'dao_dong_khi_vao'); } }
+  // D3 (anh duyệt 25/12, 14.108): Cobb 2021 xếp "chạy bơm khi ẩm ngoài > 75%" vào lỗi thường gặp — chỉ cảnh báo, không chặn
+  // (hè miền Bắc ~½ số giờ ≥ 28°C có ẩm ngoài > 75%; chặn cứng làm gà nóng thêm 0,2–0,3°C trung bình, 14.108)
+  if(best.phi>0&&!FOG&&RHo>75) out.ghi_chu.push('gian_am_ngoai_75');
   const cham=best.gfan>UP;
   Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), Q_thuc:fansQ(h,fansCont(h,Q,false),false), gio:v, gian, suoi_kw:0,
     khi:{ dau_gian:best.Tp, giua:best.Ti, rh_giua:best.Ri, dau_quat:best.Tf, rh_dau_quat:best.Rf },
@@ -1491,23 +1501,30 @@ function recommend(hp,d,To,RHo,opt){
 }
 
 /* ---------- Giàn: mô hình khô (UGA, quy ước co giãn) ---------- */
+/* D1 (anh duyệt 25/12, 14.108): Cobb 2021 "không chạy bơm giàn theo đồng hồ chu kỳ" → khuyên bật / tắt bơm theo nhiệt khí đầu quạt.
+   Ngưỡng đặt quanh nhiệt đầu quạt trung bình mô hình (φ hẹn giờ cũ) ± nửa dao động, dải tối thiểu 1°C (quy ước), kẹp trong khoảng
+   giàn ướt hẳn … giàn khô để bộ điều nhiệt luôn bật / tắt được. φ và mô hình khô giữ nguyên. Trả { bat_khi_c, tat_khi_c } hoặc null. */
+function nguongBom(Tf,sw,TfUot,TfKho){ if(![Tf,TfUot,TfKho].every(isFinite)||!(TfKho>TfUot+0.2)) return null;
+  const nua=Math.max(isFinite(sw)?sw:0,1)/2; let bat=Math.min(Tf+nua,TfKho-0.1), tat=Math.max(Tf-nua,TfUot+0.1);
+  if(bat-tat<1){ if(tat>Tf-nua+1e-9) bat=Math.min(tat+1,TfKho-0.1); else tat=Math.max(bat-1,TfUot+0.1); }   // bị kẹp một đầu → nới đầu kia cho đủ dải 1°C
+  if(!(bat>tat)) return null; return { bat_khi_c:Math.round(bat*10)/10, tat_khi_c:Math.round(tat*10)/10 }; }
 const POT_REF=potential(35,50);
 function drying(vpad,pot){ const k=clamp((1.6*POT_REF)/Math.max(0.05,vpad*Math.max(pot,0.5)),0.5,4); return [10*k,30*k]; }
 function phiAvg(ton,toff,tp,td){ let I; if(toff<=tp) I=toff; else if(toff<=td){ const x=toff-tp; I=tp+x-x*x/(2*(td-tp)); } else I=tp+(td-tp)/2; return (ton+I)/(ton+toff); }
 const phiEnd=(toff,tp,td)=>toff<=tp?1:Math.max(0,1-(toff-tp)/(td-tp));
 
 /* ---------- Quạt & cửa vách ---------- */
-// Hẹn giờ thông gió tối thiểu — luật 8 sửa (anh chốt 21/12, hồ sơ 14.84): bật 40 s cố định (quy ước, UGA: luồng gió hình thành trong ~30 s đầu),
+// Hẹn giờ thông gió tối thiểu — luật 8 sửa (anh chốt 21/12, hồ sơ 14.84): bật cố định; D5 (anh duyệt 25/12, 14.108): 45 s theo Cobb 2021 (ngày 1: 45–60 s) và Fancom (bật tối thiểu 45 s),
 // nghỉ theo nhu cầu, chu kỳ 5–10 phút (UKY: 5 phút tốt hơn 10 phút; ≥ 5 phút để giới hạn số lần khởi động). Bật làm tròn lên tới giây, nghỉ làm tròn xuống 5 s (về phía đủ gió).
 // Có biến tần: quạt hẹn giờ chạy ở f_min cửa vách (luật 9), lưu lượng theo Hz như lượt kiểm (× 0,94 dưới 50 Hz).
 // Trả { T1, T2, hz, Q (gió thực trung bình), du } hoặc null khi nhu cầu ≥ 1 quạt (chạy liên tục).
-const ON_MIN=40, CY_MIN=300, CY_MAX=600;
+const ON_MIN=45, CY_MIN=300, CY_MAX=600;
 function henGio(h,Q){ const hz=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, qf=fanVach(h,hz), fr=Q/qf;
   if(!(fr<1)) return null;
   let c=Math.min(CY_MAX,Math.max(CY_MIN,ON_MIN/Math.max(fr,1e-9)));
   let T1=Math.ceil(Math.max(ON_MIN,fr*c)-1e-9), T2=Math.floor((c-T1)/5)*5;
   if(T1+T2<CY_MIN) T2=CY_MIN-T1;                                            // kẹp 5 phút: bật giữ tới giây (làm tròn nghỉ 5 s sẽ làm gió nhảy ~10%)
-  if(T2<ON_MIN) return null;                                               // nghỉ < 40 s → coi như chạy liên tục
+  if(T2<ON_MIN) return null;                                               // nghỉ < 45 s → coi như chạy liên tục
   const Qe=qf*T1/(T1+T2); return { T1, T2, hz, Q:Qe, thua:Qe>Q*1.05 }; }
 function fansCont(h,Q,vach){ const fmin=vach?Math.min(50,Math.ceil(h.fmin-1e-9)):30, NF=h.fans.n;
   // số quạt tương đương (liên tục) chạy 50 Hz cấp đúng Q — tunnel tính áp theo số quạt (A4), cửa vách theo áp ném gió (A1)
@@ -1548,11 +1565,20 @@ function gianTheoPhi(hp,d,To,RHo,Q,phi){ const h=hp.A?hp:house(hp), b=bird(d), N
   let lich=null;
   if(phi>=0.999) lich={ kieu:'gian_lien_tuc', phi:1, nghi_toi_da_phut:Math.round(tp) };
   else if(phi>0){ let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>phi) lo=x; else hi=x; }
-    lich={ kieu:'gian_hen_gio', phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round((1-phiEnd(lo,tp,td))*eta15(vpad)*pot*10)/10 }; if(lo>30) lich.bat_khi_kho=true; }
+    const sw=(1-phiEnd(lo,tp,td))*eta15(vpad)*pot, dQ=Qb/(CP*Q);
+    lich={ kieu:'gian_hen_gio', phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round(sw*10)/10 }; if(lo>30) lich.bat_khi_kho=true;
+    Object.assign(lich, nguongBom(Tf,sw,To-eta15(vpad)*pot+dQ,To+dQ)); }
   return { v, Tp, Ti, Ri, Tf, Rf, gin:feel(Tp,v,d)-target(d,Rp), gap:feel(Ti,v,d)-target(d,Ri), gfan:feel(Tf,v,d)-target(d,Rf), phi_min:pmin, lich }; }
 /* φ trung bình của giàn hẹn giờ bật 1 phút / nghỉ nghi_phut (cùng mô hình khô của recommend) — để mô phỏng trạng thái giàn hẹn giờ (14.102) */
 function phiTuNghi(hp,Q,To,RHo,nghi){ const h=hp.A?hp:house(hp); if(!(nghi>0)) return 1; const [tp,td]=drying(Math.max(1,Q)/3600/Math.max(1e-9,h.pad.area),potential(To,RHo)); return phiAvg(1,nghi,tp,td); }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
+
+/* Phân loại giới hạn khi nóng (anh duyệt 25/12, 14.108: tách giới hạn khỏi 🔴 vận hành). Dùng khi thiết bị đang chạy tối đa.
+   kh = phần vượt vùng trên do khí hậu (gioiHan.kh), ch = phần thêm do chuồng / thiết bị theo hồ sơ (gioiHan.chuong; null khi thiếu thông số).
+   Trả 'khi_hau' | 'chuong' (phần lớn hơn) hoặc null khi không vượt, hoặc khi kh + ch giải thích chưa tới phần vượt − 1,5°C
+   (còn phần lệch thực tế lớn → kiểm thiết bị, quy ước trùng ngưỡng chẩn đoán). kh/ch truyền vào để lượt kiểm dùng đúng phần đã tính. */
+function phanLoaiGioiHan(vuot,kh,ch){ if(!(vuot>0)||!isFinite(kh)) return null; const c=isFinite(ch)?Math.max(0,ch):0, k=Math.max(0,kh);
+  if(k+c<vuot-1.5) return null; return k>=c?'khi_hau':'chuong'; }
 
 /* ---------- Ghép số đo – mô hình (14.66–14.70) ---------- */
 function diagnose(pred, meas, ctx){ ctx=ctx||{}; const tol = ctx.nguonNgoai==='kestrel'?{t:1,rh:6}:{t:2,rh:10};
@@ -1813,7 +1839,7 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
-const API={ VERSION, amTuKhoUot, gioiHan, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+const API={ VERSION, amTuKhoUot, gioiHan, phanLoaiGioiHan, nguongBom, COBB_AP, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);
 </script>
@@ -1822,7 +1848,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-25.3';
+const APP_VERSION = '2026-12-25.4';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2037,9 +2063,10 @@ const NOTE = { thieu_suoi_tang_gio_am_mot_phan: 'Sưởi không giữ nổi mụ
   chua_co_thong_so_suoi: 'Chưa có thông số sưởi — chưa tăng gió thải ẩm; nhập công suất máy sưởi (Hồ sơ chuồng) để app tính.', thieu_suoi_khong_tang_gio_am: 'Sưởi không giữ nổi mục tiêu → giữ gió ở sàn, không tăng gió vì ẩm.',
   thieu_suoi: 'Thiếu sưởi: máy đã chạy hết công suất.', mo_them_gio_qua_gian: 'Cửa vách đã mở tối đa → mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel), thêm quạt, tới khi đầu giàn chạm mục tiêu −2°C.',
   thieu_cua_vach: 'Cửa vách hết sức chứa.', nua_quat_them_gio_qua_gian: 'Chuyển tiếp đã tới ½ số quạt → thêm quạt, mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel) tới khi đầu giàn chạm mục tiêu −2°C. Cửa vách mở theo phần gió qua cửa (dòng Cửa vách).', nua_quat_dau_gian_lanh: 'Chuyển tiếp đã tới ½ số quạt; thêm gió qua giàn sẽ làm đầu giàn lạnh dưới mục tiêu −2°C → giữ như bảng, chuồng còn hơi nóng.', thieu_cua_vach_so_thiet_ke: 'Chuồng thiếu cửa vách so thiết kế De Heus — gà lớn ngày đông ấm có thể nóng (xem tab Hồ sơ).',
-  dao_dong_khi_vao: 'Giàn hẹn giờ: khí vào dao động > 2°C.', dao_dong_gian_ga_con_lap_phun_suong: 'Gà con: giàn hẹn giờ dao động > 2°C — nên lắp phun sương ngoài trước giàn.',
+  dao_dong_khi_vao: 'Bơm giàn bật / tắt: khí vào dao động > 2°C.', dao_dong_gian_ga_con_lap_phun_suong: 'Gà con: bơm giàn bật / tắt dao động > 2°C — nên lắp phun sương ngoài trước giàn.',
   ga_con_chay_tunnel_quay_um: 'Gà ≤ 7 ngày chạy tunnel: quây úm, tránh gió lùa thẳng vào gà.',
-  gian_hen_gio_am_cao: 'Ẩm chuồng 85–90% (ẩm ngoài cao, trời nóng): giàn chỉ hẹn giờ vì vẫn mát hơn ≥ 1°C so với giữ ẩm ≤ 85%; giàn khô hẳn ít nhất 1 lần/ngày, tối / đêm dưới 28°C tắt giàn (luật 7 sửa 14.102).' };
+  gian_am_ngoai_75: 'Ẩm ngoài > 75%: giàn làm mát kém (Cobb 2021 khuyên đánh giá lại) — app vẫn tính vì còn mát hơn; theo dõi ẩm chuồng ≤ 85%, nền ướt.',
+  gian_hen_gio_am_cao: 'Ẩm chuồng 85–90% (ẩm ngoài cao, trời nóng): bơm giàn chỉ bật / tắt theo nhiệt (không liên tục) vì vẫn mát hơn ≥ 1°C so với giữ ẩm ≤ 85%; giàn khô hẳn ít nhất 1 lần/ngày, tối / đêm dưới 28°C tắt giàn (luật 7 sửa 14.102).' };
 const DIAG = { kiem_lai_trang_thai_hoac_so_do: 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái đang chạy (bước 3) hoặc đo lại.', quat_yeu_ap_cao_gian_ban: 'Gió đo thấp hơn tính > 15% — nghi quạt yếu, áp cao hoặc giàn bẩn (kiểm từng quạt, gió qua giàn).',
   gian_kem: 'Đầu giàn nóng hơn dự báo — hiệu suất giàn thấp: kiểm nước giàn, chỗ tắc, khô cục bộ.', nghi_gian_kem_do_lai_ngay_kho: 'Nghi giàn kém — đo lại vào ngày khô nóng để chắc.',
   nhiet_them_mai_khoi_ga: 'Đầu quạt nóng hơn dự báo dù gió và giàn khớp — nhiệt thêm từ mái nắng / khối gà.', suoi_thieu_gio_lua_chuong_ho: 'Chuồng lạnh hơn dự báo khi đang sưởi — nghi sưởi thiếu, gió lùa hoặc chuồng hở (kiểm máy sưởi, mức kín, khe cửa).',
@@ -2088,6 +2115,8 @@ function gianTxt(P) {
   const g = P.gianInfo;
   if (!g) return 'Bơm giàn chạy';
   if (g.kieu === 'gian_lien_tuc') return `Bơm giàn chạy (liên tục, hoặc 1–2 phút / nghỉ ≤ ${g.nghi_toi_da_phut} phút)`;
+  /* D1 (anh duyệt 25/12, 14.108): Cobb 2021 không chạy bơm theo đồng hồ chu kỳ → bật / tắt theo nhiệt khí đầu quạt; số phút chỉ để hình dung */
+  if (g.bat_khi_c != null && g.tat_khi_c != null) return `Bơm giàn bật khi khí đầu quạt ≥ ${vn(g.bat_khi_c)}°C, tắt khi ≤ ${vn(g.tat_khi_c)}°C — không chạy theo đồng hồ (tương đương ~1 phút bật / ${g.nghi_phut} phút nghỉ${g.dao_dong_c != null ? `, khí vào dao động ~${vn(g.dao_dong_c)}°C` : ''}${g.bat_khi_kho ? ', giàn khô chậm' : ''})${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   if (g.bat_khi_kho) return `Bơm giàn hẹn giờ: bật 1 phút khi mặt giàn đã khô (mô hình ~${g.nghi_phut} phút — nhìn mặt giàn phía trên khô thì bật)${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   return `Bơm giàn chạy: 1 phút / nghỉ ${g.nghi_phut} phút${g.dao_dong_c != null ? ` (khí vào dao động ~${vn(g.dao_dong_c)}°C)` : ''}${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
 }
@@ -2822,6 +2851,16 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
 /* "hết thiết bị" chỉ khi trạng thái ghi đang chạy tối đa thật (cùng điều kiện atMax); R.maxed do luật 6 là giới hạn khí hậu (soát UI vòng 3) */
 const hetTB = R => !!R.S && R.S.fam === 'tunnel' && R.S.n >= R.h.fans.n && (R.S.hz || 50) >= 48 && ((R.S.gian && (kieuGian(R.S) !== 'hg' || (!R.meas.rhUoc && R.meas.rh > 85))) || R.S.phun || R.To < 28);
 const toiDa = R => !!R.S && !R.canKiem && (R.lv.cham_tran || (R.maxed && hetTB(R)));
+/* Giới hạn ngoài vận hành (anh duyệt 25/12, 14.108): thiết bị đang chạy tối đa, không còn bước đổi, gà nóng ≥ 🟠 khớp số,
+   không do khí độc, không phải ca kiểm 6 điểm → không báo 🔴 vận hành; nhãn theo nguyên nhân chính (lõi phanLoaiGioiHan). Mức gà vẫn hiện. */
+const LV_GH = { khi_hau: '🌡 Giới hạn thời tiết', chuong: '🏠 Giới hạn chuồng / thiết bị' };
+const gioiHanLoai = R => {
+  const lv = R.lv;
+  /* "tối đa" gồm cả: đang chạy đúng cách tốt nhất của mô hình tunnel mà mô hình đã chạm trần (vd giàn bật / tắt vì trần ẩm 85%, gió ở trần theo tuổi) */
+  const dungMoHinh = !!R.S && R.khacMoHinh === false && !!R.rec.cham_tran && famOf(R.rec.che_do) === 'tunnel';
+  if (lv.phia !== 'nong' || lv.gasLead || gasLevel(R.meas.co2, R.meas.nh3).lv >= 2 || R.canKiem || !R.phanRa || (R.ga && !R.ga.khop) || LV[lv.muc][2] < 2 || !(toiDa(R) || dungMoHinh) || R.rows.some(r => r.doi)) return null;
+  return C.phanLoaiGioiHan(R.cn - R.mt - C.upperBand(R.d), R.phanRa.kh, R.phanRa.ch);
+};
 const qlDanShown = R => toiDa(R) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
 /* ---------- Kết quả 3 tầng (14.94) ---------- */
 /* Việc cần làm (lời của trại): khí và câu kiểm (lạnh / hết thiết bị) không bao giờ bị cắt; các dòng bảng phải đổi
@@ -2843,8 +2882,8 @@ function viec(R) {
   if (R.giuSuoi && lv.phia === 'lanh') kiem.push('Tính theo thời tiết thì không cần sưởi mà gà vẫn lạnh → giữ sưởi; kiểm gió lùa, chuồng hở, nhiệt kế (tầm lưng gà, không gần sưởi).');
   else if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
-  if (R.meas.rhUoc && R.meas.rh > 80 && (N.gian || N.phun || (R.S && (R.S.gian || R.S.phun)) || (lv.phia === 'nong' && R.To >= 28 && R.h.pad.area > 0))) kiem.push(`Ẩm chưa đo (ước tính ~${vn(R.meas.rh, 0)}%) gần trần 85% của luật giàn — đo nhiệt kế khô–ướt: 85–90% giàn chỉ chạy hẹn giờ, trên 90% tắt giàn.`);
-  if (N.gian && N.gianInfo && N.gianInfo.am_85_90) kiem.push('Ẩm chuồng 85–90% do ẩm ngoài cao: giàn chỉ chạy hẹn giờ (không liên tục), không tắt quạt nào khi giàn chạy; giàn phải khô hẳn ít nhất 1 lần/ngày; tối / đêm ngoài dưới 28°C thì tắt giàn.');
+  if (R.meas.rhUoc && R.meas.rh > 80 && (N.gian || N.phun || (R.S && (R.S.gian || R.S.phun)) || (lv.phia === 'nong' && R.To >= 28 && R.h.pad.area > 0))) kiem.push(`Ẩm chưa đo (ước tính ~${vn(R.meas.rh, 0)}%) gần trần 85% của luật giàn — đo nhiệt kế khô–ướt: 85–90% bơm giàn chỉ bật / tắt theo nhiệt (không liên tục), trên 90% tắt giàn.`);
+  if (N.gian && N.gianInfo && N.gianInfo.am_85_90) kiem.push('Ẩm chuồng 85–90% do ẩm ngoài cao: bơm giàn chỉ bật / tắt theo nhiệt đầu quạt (không liên tục), không tắt quạt nào khi giàn chạy; giàn phải khô hẳn ít nhất 1 lần/ngày; tối / đêm ngoài dưới 28°C thì tắt giàn.');
   if (R.giuGianGa) kiem.push('Gà có dấu hiệu nóng mà số đo chưa tới mốc bật giàn của gà nhỏ (khí > mục tiêu + 2,8°C) — giữ giàn đang chạy vì thêm quạt quá trần gió theo tuổi không mát thêm; kiểm nhiệt kế, theo dõi gà đầu giàn.');
   if (R.capHit && lv.phia === 'nong' && N.fam === 'tunnel' && !(N.gian || N.phun)) kiem.push(`Gió đã ở trần có ích theo tuổi (~${vn(tranGio(R.h, d), 2)} m/s, UGA / gió bão hòa): thêm quạt không làm gà mát thêm — ${R.To >= 28 ? 'làm mát bằng giàn / phun khi đủ điều kiện luật giàn' : 'ngoài dưới 28°C chưa dùng giàn'}; chuồng nóng hơn tính thì kiểm 6 điểm.`);
   if (R.canKiem && lv.phia === 'nong') kiem.push(R.phanRa.tt != null ? `Chuồng nóng hơn tính ~${vn(R.phanRa.tt)}°C với cách đang chạy — kiểm 6 điểm thiết bị trước khi kết luận (mục "Kiểm 6 điểm" bên dưới).` : 'Gà nóng mà tunnel đã chạy hết — kiểm 6 điểm thiết bị (quạt yếu, curoa, cửa chớp, giàn, khí đi tắt) trước khi kết luận.');
@@ -2866,6 +2905,9 @@ function ketLuan(R) {
   if (!R.S) return R.quick ? 'Lượt nhanh — chưa ghi cách đang chạy; bảng là cách chạy theo mô hình.' : 'Chưa ghi cách đang chạy — bảng là cách chạy theo mô hình.';
   if (dat) return changed ? 'Nhiệt đạt nhưng cách chạy cần sửa (sàn khí / giàn / đầu giàn).' : R.khacMoHinh ? 'Giữ được — cách đang chạy khác mô hình nhưng gà đang đạt.' : 'Cách đang chạy đúng khuyến cáo.';
   if (!changed && R.canKiem) return 'Chuồng nóng hơn số tính — kiểm thiết bị (6 điểm) trước khi kết luận giới hạn.';
+  const gl = gioiHanLoai(R);
+  if (gl) return gl === 'khi_hau' ? 'Vận hành đúng, thiết bị đã tối đa — phần còn nóng chủ yếu do thời tiết (nhiệt kế ướt cao), không phải lỗi vận hành.'
+    : 'Vận hành đúng, thiết bị đã tối đa — phần còn nóng chủ yếu do chuồng / thiết bị (chiều dài, mật độ, số quạt, giàn): xem mục Giới hạn để biết đầu tư gì.';
   if (!changed) return toiDa(R) ? 'Đang chạy tối đa thiết bị mà chưa đạt.' : R.maxed ? 'Chưa đạt, không còn bước chỉnh qua được ràng buộc — theo dõi, đo lại.' : 'Cách đang chạy giữ nguyên — theo dõi, đo lại.';
   return 'Cách đang chạy cần chỉnh.';
 }
@@ -2940,7 +2982,7 @@ function thuQuatHtml(R, n) {
 /* Bản ghi lịch sử lượt kiểm (tóm tắt; số ngoài lúc đo chỉ để xem lại) */
 function banGhi(R) {
   const m = R.meas, r1 = x => x == null || !isFinite(x) ? null : Math.round(x * 10) / 10;
-  return { t: Date.now(), tuoi: R.d, luot: R.quick ? 'nhanh' : 'du', muc: R.lv.muc, phia: R.lv.phia || null, cn: r1(R.cn), mt: r1(R.mt), am_mt: r1(R.rhMt),
+  return { t: Date.now(), tuoi: R.d, luot: R.quick ? 'nhanh' : 'du', muc: R.lv.muc, phia: R.lv.phia || null, gioi_han: gioiHanLoai(R), cn: r1(R.cn), mt: r1(R.mt), am_mt: r1(R.rhMt),
     am_nguon: m.rhNguon || 'do', hanh_vi: m.ga || null, khu_trong: m.khu || null,
     do: { t: r1(m.t), rh: r1(m.rh), dau_quat: r1(m.dau_quat), dau_gian: r1(m.dau_gian), co2: m.co2 ?? null, nh3: m.nh3 ?? null },
     ngoai_luc_do: { t: r1(R.To), rh: r1(R.RHo), nguon: R.src },
@@ -2948,7 +2990,7 @@ function banGhi(R) {
     viec: viec(R).map(x => x.t), app: APP_VERSION };
 }
 const ngayGio = t => { const x = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${p2(x.getHours())}:${p2(x.getMinutes())} ${p2(x.getDate())}/${p2(x.getMonth() + 1)}`; };
-const mucChu = r => (Object.prototype.hasOwnProperty.call(LV, r.muc) ? LV[r.muc][0] : '') + (r.phia === 'nong' ? ' nóng' : r.phia === 'lanh' ? ' lạnh' : '');
+const mucChu = r => (Object.prototype.hasOwnProperty.call(LV, r.muc) ? LV[r.muc][0] : '') + (r.phia === 'nong' ? ' nóng' : r.phia === 'lanh' ? ' lạnh' : '') + (Object.prototype.hasOwnProperty.call(LV_GH, r.gioi_han) ? ` (${LV_GH[r.gioi_han]})` : '');
 function lichSuHtml(id) {
   const ds = histOf(id);
   if (!ds.length) return '<div class="hint">Chưa có lượt kiểm nào được lưu cho chuồng này.</div>';
@@ -2958,10 +3000,10 @@ function lichSuHtml(id) {
 }
 function xuatCSV(id) {
   const ds = histOf(id), q = v => '"' + (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" : '') + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = ['luc_gio_may', 'tuoi', 'luot', 'muc', 'phia', 'cam_nhan', 'muc_tieu', 'am_muc_tieu', 'do_t', 'do_rh', 'am_nguon', 'hanh_vi', 'khu_trong', 'dau_quat', 'dau_gian', 'co2', 'nh3', 'ngoai_t_luc_do', 'ngoai_rh_luc_do', 'nguon_ngoai', 'dang_chay', 'nen_chay', 'viec_can_lam', 'app'];
+  const head = ['luc_gio_may', 'tuoi', 'luot', 'muc', 'phia', 'cam_nhan', 'muc_tieu', 'am_muc_tieu', 'do_t', 'do_rh', 'am_nguon', 'hanh_vi', 'khu_trong', 'dau_quat', 'dau_gian', 'co2', 'nh3', 'ngoai_t_luc_do', 'ngoai_rh_luc_do', 'nguon_ngoai', 'dang_chay', 'nen_chay', 'viec_can_lam', 'app', 'gioi_han'];
   const gioDP = t => { const x = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}`; };
   const rows = ds.map(r => { const o = r.do || {}, ng = r.ngoai_luc_do || {};
-    return [gioDP(r.t), r.tuoi, r.luot, r.muc, r.phia, r.cn, r.mt, r.am_mt, o.t, o.rh, r.am_nguon || 'do', r.hanh_vi || '', r.khu_trong || '', o.dau_quat, o.dau_gian, o.co2, o.nh3, ng.t, ng.rh, ng.nguon, r.dang, r.nen, Array.isArray(r.viec) ? r.viec.join(' / ') : '', r.app].map(q).join(','); });
+    return [gioDP(r.t), r.tuoi, r.luot, r.muc, r.phia, r.cn, r.mt, r.am_mt, o.t, o.rh, r.am_nguon || 'do', r.hanh_vi || '', r.khu_trong || '', o.dau_quat, o.dau_gian, o.co2, o.nh3, ng.t, ng.rh, ng.nguon, r.dang, r.nen, Array.isArray(r.viec) ? r.viec.join(' / ') : '', r.app, r.gioi_han || ''].map(q).join(','); });
   return '\ufeff' + [head.join(','), ...rows].join('\n');
 }
 LK.lichSu = id => histOf(id ?? actId); LK.xuatCSV = id => xuatCSV(id ?? actId);
@@ -2992,11 +3034,11 @@ function k6Ket(R) {
   return `Chưa kiểm xong (${on}/${K6.length} ổn) — chưa kết luận "hết thiết bị".`;
 }
 function render() {
-  const R = lastRes, rec = R.rec, lv = R.lv, [lt, cls] = LV[lv.muc];
+  const R = lastRes, rec = R.rec, lv = R.lv, gl = gioiHanLoai(R), [lt, cls] = gl ? [LV_GH[gl], 'gh'] : LV[lv.muc];
   const phia = lv.phia === 'nong' ? ' · nóng' : lv.phia === 'lanh' ? ' · lạnh' : '';
   const big = lv.theoGa && !lv.gasLead ? (lv.phia === 'nong' ? 'Gà có dấu hiệu nóng — theo hành vi gà' : 'Gà dồn cục, lạnh — theo hành vi gà') : lv.gasLead ? 'Khí chuồng chưa đạt' : lv.phia === 'nong' ? `Gà nóng hơn mục tiêu ${vn(R.cn - R.mt)}°C` : lv.phia === 'lanh' ? `Gà lạnh hơn mục tiêu ${vn(R.mt - R.cn)}°C` : lv.muc === 'trong_muc_tieu' ? 'Gà dễ chịu — trong mục tiêu' : `Lệch mục tiêu ${vn(lv.lech)}°C`;
   /* Tầng 1 — chủ trại đọc là đủ */
-  let h = `<div class="t1 ${cls}"><span class="pill">${lt}${lv.gasLead ? ' · khí' : phia}</span>${toiDa(R) && lv.cham_tran ? '<span class="tag">đã hết khả năng thiết bị</span>' : ''}
+  let h = `<div class="t1 ${cls}"><span class="pill">${lt}${gl ? '' : lv.gasLead ? ' · khí' : phia}</span>${gl ? `<span class="tag">gà ${esc(LV[lv.muc][0])} nóng</span>` : ''}${toiDa(R) && lv.cham_tran ? '<span class="tag">đã hết khả năng thiết bị</span>' : ''}
    <div class="big">${esc(big)}</div>
    <div class="ket">Cảm nhận ${vn(R.cn)}°C · mục tiêu ${R.mtKhoang ? `${vn(R.mtKhoang[0])}–${vn(R.mtKhoang[1])}` : vn(R.mt)}°C (gà ${R.d} ngày, ẩm ${vn(R.rhMt, 0)}% ${esc(AM_NGUON[R.meas.rhNguon] || 'đo')})</div>
    ${R.ga ? `<div class="ket">Theo số: ${esc(lvChu(R.lvSo))} · Theo gà: ${esc(GA_TXT[R.meas.ga])}${R.ga.khop ? ' — khớp' : ' — <b>khác nhau</b>'}</div>` : ''}
@@ -3107,7 +3149,7 @@ function nguonNgoai(R) {
 function shareText(R) {
   const lv = R.lv;
   const lines = [`${label(R.p)} · gà ${R.d} ngày · ${new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} · ngoài ${vn(R.To)}°C/${vn(R.RHo, 0)}% (${nguonNgoai(R)})`,
-    `${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}${lv.theoGa ? ` (theo hành vi gà; số tính lệch ${vn(lv.lech)}°C)` : `: lệch ${vn(lv.lech)}°C`}${toiDa(R) && lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
+    `${gioiHanLoai(R) ? LV_GH[gioiHanLoai(R)] + ' · gà ' : ''}${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}${lv.theoGa ? ` (theo hành vi gà; số tính lệch ${vn(lv.lech)}°C)` : `: lệch ${vn(lv.lech)}°C`}${toiDa(R) && lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
   if (R.S) { const ch = R.rows.filter(r => r.doi); lines.push(ch.length ? 'Đổi: ' + ch.map(r => `${r.name} ${r.dang} → ${r.nen}`).join('; ') : 'Giữ cách đang chạy.'); }
   else lines.push('Nên chạy: ' + R.rows.filter(r => r.nen !== '—' && r.nen !== 'Tắt').map(r => `${r.name} ${r.nen}`).join('; '));
   if (R.ga) lines.push(`Theo số: ${lvChu(R.lvSo)} · Theo gà: ${GA_TXT[R.meas.ga]}${R.ga.khop ? '' : R.S ? ' (khác nhau — chỉnh theo gà 1 nấc)' : ' (khác nhau)'}`);

@@ -10,7 +10,7 @@
 - Bộ giữ app (sw.js) đổi tên CACHE mỗi lần phát hành; hiện số phiên bản trong app.
 - Khoá kết quả trước khi đổi công thức; đổi công thức mà ca kịch bản vàng đổi thì giải thích từng ca, anh Dương duyệt mốc mới.
 Bề mặt lõi cho SmartPoultry + bộ mã + quy ước đổi phiên bản: `HOP-DONG-LOI.md` — đổi lõi phải cập nhật hợp đồng (nhật ký đổi).
-Thứ tự kiểm: `node test/test.js` (kiểm nhanh → lõi một nguồn → khoá đợt 1 → bảng kịch bản vàng v4.4 → đối chiếu Python → lõi cảm biến + ca vàng chuỗi giờ `golden_cam_bien_v1`) → CI → soát độc lập.
+Thứ tự kiểm: `node test/test.js` (kiểm nhanh → lõi một nguồn → khoá đợt 1 → bảng kịch bản vàng v4.5 → đối chiếu Python → lõi cảm biến + ca vàng chuỗi giờ `golden_cam_bien_v2`) → CI → soát độc lập.
 Nhánh: làm ở `dev`; nhánh `main` chỉ nhận bản CI xanh + anh đã kiểm trên điện thoại (GitHub Pages lên web ngay).
 Soát: Chặn/Nên sửa cần kịch bản ở trại + hậu quả + bài kiểm đỏ; tối đa 3 vòng; gợi ý không đánh số.
-Nguồn luật: hồ sơ kỹ thuật mục 14.53–14.85 (ở Project, không ở kho). Bảng kịch bản vàng hiện hành: v4.4 (`test/fixtures/golden_v4_4.json`, 24 ca; v4–v4.3 giữ để đối chiếu).
+Nguồn luật: hồ sơ kỹ thuật mục 14.53–14.109 (ở Project, không ở kho). Bảng kịch bản vàng hiện hành: v4.5 (`test/fixtures/golden_v4_5.json`, 24 ca; v4–v4.4 giữ để đối chiếu). Bảng chuẩn luật – tham số: `LUAT-THAM-SO.md`.

@@ -113,9 +113,9 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 ## 6. Đổi phiên bản
 - **Đổi lớn**: đổi tên hay kiểu trường, đổi ý nghĩa mã, bỏ mã. Phải ghi rõ trong VERSION và mục 7 dưới đây.
 - **Đổi nhỏ**: thêm trường tùy chọn, thêm mã mới.
-- Mỗi lần đổi đều chạy lại bảng vàng v4.4 (`test/fixtures/golden_v4_4.json`; v4.3 giữ để đối chiếu) và ca vàng chuỗi giờ (`test/fixtures/golden_cam_bien_v1.json`).
-- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.4 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
-  `node kiem-loi-chung.js <lõi.js> <golden_v4_4.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
+- Mỗi lần đổi đều chạy lại bảng vàng v4.5 (`test/fixtures/golden_v4_5.json`; v4.4 giữ để đối chiếu) và ca vàng chuỗi giờ (`test/fixtures/golden_cam_bien_v2.json`; v1 giữ để đối chiếu).
+- SmartPoultry chỉ nhận bản có mã kiểm sha256 kèm bảng vàng xanh. Công cụ kiểm độc lập: `tools/kiem-loi-chung.js` (in VERSION + sha256, chạy bảng vàng v4.5 và ca vàng chuỗi giờ; thoát mã 0 khi đạt):
+  `node kiem-loi-chung.js <lõi.js> <golden_v4_5.json> <golden_cam_bien_v2.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
 
 ## 6b. Hai hàm thêm ngày 25/12 (14.99)
 - `amTuKhoUot(T, Tw, P = 1013,25 hPa)` → ẩm % từ nhiệt kế khô T và ướt Tw (°C), công thức máy khô–ướt có gió qua bầu ướt, A = 6,53·10⁻⁴ /K (WMO-No.8; ISO 7726 gió ≥ 3–5 m/s). Trả `null` khi Tw > T + 0,05°C (sai số đọc) hoặc số vào sai; Tw lớn hơn T trong 0,05°C coi như Tw = T.
@@ -135,7 +135,19 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
 - `simulate(h, d, To, RHo, st)`: `st.gian_phi` tùy chọn (0…1) cho giàn hẹn giờ; không có → giàn liên tục như cũ.
 - `gioiHan`: phần khí hậu dùng trần 90% khi mát hơn ≥ 1°C (với giàn lý tưởng điều này hầu như không xảy ra — vẫn dừng ở 85%).
 
+## 6d. Theo nguồn và tách giới hạn ngày 25/12 (14.108–14.109)
+Anh Dương duyệt 25/12 sau khi chạy số thật ở mục 14.108.
+- **D4** `cobbWind` theo Cobb 2021 (cận trên bảng gió tối đa): ≤ 5 ngày 0,3 · ≤ 14 ngày 0,5 · ≤ 28 ngày 1,8 · từ 29 ngày 3,0 m/s. Hàng 22–28 ngày giữ 1,8 là quy ước (Cobb 2021 không có hàng này; gió không giảm khi gà lớn).
+- **D12** `ugaWind` từ 29 ngày = 3,0 m/s (trước 3,4), khớp hồ sơ 14.40.
+- **D5** hẹn giờ thông gió tối thiểu bật **45 s** (trước 40 s), theo Cobb 2021 (ngày 1: 45–60 s) và Fancom (bật tối thiểu 45 s).
+- **D6** `h.Pthrow` = nội suy bảng Cobb 2021 mục 9.3 theo bề rộng (`COBB_AP`: 10/12/15/18/21/24 m → 20/25/31/37/43/49 Pa); hẹp hơn 10 m giữ 20 Pa; trần 37 Pa giữ nguyên. Chuồng 14 m: 32,6 → 29 Pa, tần số tối thiểu cửa vách 41 → 39 Hz.
+- **D1** `gian` kiểu `gian_hen_gio` (ở `recommend` và `gianTheoPhi().lich`) thêm trường tùy chọn `bat_khi_c`, `tat_khi_c`: bật bơm khi khí đầu quạt ≥ `bat_khi_c`, tắt khi ≤ `tat_khi_c` (Cobb 2021: không chạy bơm theo đồng hồ chu kỳ). Ngưỡng đặt quanh nhiệt đầu quạt trung bình của mô hình ± nửa dao động, dải tối thiểu 1°C (quy ước), luôn nằm giữa nhiệt đầu quạt khi giàn ướt hẳn và khi giàn khô. `phi`, `nghi_phut`, `dao_dong_c` giữ nguyên ý nghĩa (để hình dung). Hàm mới `nguongBom(Tf, sw, TfUot, TfKho)`.
+- **D3** mã ghi chú mới `gian_am_ngoai_75`: có giàn (không phải phun sương) khi ẩm ngoài > 75%. Chỉ cảnh báo, không đổi lựa chọn.
+- **Tách giới hạn** hàm mới `phanLoaiGioiHan(vuot, kh, ch)` → `'khi_hau' | 'chuong' | null`. `vuot` = cảm nhận − mục tiêu − vùng trên ở chỗ tính mức; `kh`, `ch` = phần khí hậu / phần chuồng thêm vào (từ `gioiHan`, `ch` = `null` khi thiếu thông số). Trả `null` khi không vượt hoặc khi `kh + ch` thiếu hơn phần vượt quá 1,5°C. Chỉ dùng khi thiết bị đang chạy tối đa (hoặc đúng cách mô hình đã chạm trần). Lượt kiểm dùng hàm này để không báo 🔴 vận hành; mức gà vẫn giữ nguyên trong `muc`.
+- Hằng mới xuất ra: `COBB_AP`.
+
 ## 7. Nhật ký đổi
+- **2026-12-25.3** (đổi số theo nguồn, có trường / mã / hàm mới): D4, D5, D6, D12, D1, D3 và `phanLoaiGioiHan` (mục 6d). Bảng vàng **v4.5**: đổi 5/24 ca, đều ở thông gió tối thiểu / chuyển tiếp khi lạnh. #4 (1 ngày 16°C/93%) sưởi 13,0 → 13,7 kW; #7 bật 187 → 195 s ở 39 Hz; #16, #24 lưu lượng +0,1–0,7%; #21 (sưởi kẹt 12 kW) lệch −6,5 → −7,0°C. Không ca nóng nào đổi. Ca vàng chuỗi giờ **v2**: đổi mã kiểm cả 6 ca, mức từng giờ không đổi; đông 3 ngày sưởi 337 → 402 kWh/ngày (+19%, do bật 45 s và quạt ra nhiều gió hơn ở 29 Pa).
 - **2026-12-25.2** (đổi luật, có trường / mã mới): luật 7 sửa (giàn hẹn giờ khi ẩm 85–90%), thêm `gianTheoPhi`, `phiTuNghi`, trường tùy chọn `st.gian_phi` của `simulate`. Bảng vàng **v4.4**: đổi 4/24 ca — các ca nóng ẩm 32°C/80% (#6 10 ngày, #10 20 ngày, #14 30 ngày, #18 42 ngày) từ "tunnel không giàn" sang "tunnel + giàn hẹn giờ", lệch giảm 1,6–2,0°C (#6 từ 🔴 xuống 👁). 20 ca còn lại và ca vàng chuỗi giờ giữ nguyên số. Lứa hè mô phỏng: 118 giờ đổi, không giờ nào nóng hơn.
 - **2026-12-25.1** (đổi nhỏ): thêm `amTuKhoUot`, `gioiHan`. Các hàm cũ không đổi; bảng vàng v4.3 và ca vàng chuỗi giờ giữ nguyên số. Công cụ `tools/kiem-loi-chung.js` sửa cách tính mã kiểm ca chuỗi giờ (bỏ `phien_ban`): cần chép lại bản mới kèm `golden_cam_bien_v1.json` mới.
 - **2026-12-24.2** (đổi nhỏ): thêm `danhGiaCamBien`, `tongHopNgay` (đã qua soát độc lập 3 vòng: mất số giữa khung, bản ghi tách trường, cận nóng / lạnh khi thiếu trạng thái hoặc ẩm, mốc 🔴 riêng, chu kỳ theo từng chuỗi, giữ ẩm / trạng thái qua ranh cửa sổ, đứng yên theo bộ trường, tunnel thiếu lưu lượng quạt tính theo cận). `recommend` không đổi, bảng vàng v4.3 giữ nguyên.

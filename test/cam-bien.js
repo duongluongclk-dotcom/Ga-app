@@ -1,5 +1,5 @@
 // Bài kiểm lõi cảm biến (b1, anh chốt 24/12): danhGiaCamBien + tongHopNgay — hợp đồng ở HOP-DONG-LOI.md.
-// Chạy riêng: node test/cam-bien.js [đường dẫn lõi]. Ca vàng chuỗi giờ: fixtures/golden_cam_bien_v1.json (ghi lại: node test/cam-bien.js --ghi).
+// Chạy riêng: node test/cam-bien.js [đường dẫn lõi]. Ca vàng chuỗi giờ: fixtures/golden_cam_bien_v2.json (ghi lại: node test/cam-bien.js --ghi).
 const path = require('path'), fs = require('fs'), crypto = require('crypto');
 const arg = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const C = require(arg[0] ? path.resolve(arg[0]) : '../climate-core.js');
@@ -256,11 +256,11 @@ t('Soát v3 gợi ý: noi_tiep._tt là bản sao (bên gọi sửa đối tượ
 });
 
 // ---- Ca vàng chuỗi giờ: thời tiết thực Hà Nội (lứa đông + hè), chỉ thời tiết (ước tính), cửa sổ 60 phút, tuổi 3 / 20 / 35 ----
-const GOLD = path.join(__dirname, 'fixtures/golden_cam_bien_v1.json');
+const GOLD = path.join(__dirname, 'fixtures/golden_cam_bien_v2.json');   // v2 từ lõi 2026-12-25.3 (D5, D6); v1 giữ đối chiếu
 // dùng chung đúng hàm của công cụ giao SmartPoultry (tools/kiem-loi-chung.js) — một nguồn
 const KL = require('../tools/kiem-loi-chung.js');
 const chayVang = () => KL.chayVangCamBien(C, { dong: JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/thoi-tiet-ha-noi-dong-2026.json'), 'utf8')), he: JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/thoi-tiet-ha-noi-he-2026.json'), 'utf8')) });
-t('Ca vàng chuỗi giờ (golden_cam_bien_v1): 2 mùa × 3 tuổi × 24 giờ giống mốc', () => {
+t('Ca vàng chuỗi giờ (golden_cam_bien_v2): 2 mùa × 3 tuổi × 24 giờ giống mốc', () => {
   if (!fs.existsSync(GOLD)) return false;
   const g = JSON.parse(fs.readFileSync(GOLD, 'utf8')), o = chayVang();
   return Object.keys(g).length === 6 && Object.keys(g).every(k => o[k] && o[k].sha === g[k].sha);

@@ -1,6 +1,6 @@
-# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1, 25/12/2026)
+# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.1, 25/12/2026)
 
-Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.2) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.3) đang dùng. Đây là bảng mô tả **hiện trạng**, có đối chiếu với nguồn gốc. Lập bảng này không đổi kết quả tính.
+Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.3) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.4) đang dùng, có đối chiếu với nguồn gốc. v1 (25/12) là bảng hiện trạng; v1.1 (25/12 tối) ghi các quyết định D1–D12 anh duyệt sau khi chạy số thật (hồ sơ 14.108, làm ở 14.109).
 
 ## Cách đọc
 
@@ -70,7 +70,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | Mã | Nội dung | Nơi dùng | Nguồn | Loại | Đối chiếu | Duyệt |
 |---|---|---|---|---|---|---|
 | P-D1 | Đường quạt Q = 46.700 − 149·P − 1,7·P² (m³/h, P Pa) | `fShape` | Datasheet V4D13A0M11036: 46.700 / 40.700 / 35.000 ở 0 / 30 / 50 Pa | SN | ✅ sai ≤ 1,2% ở 0–70 Pa | 11.12 |
-| P-D2 | Áp ném gió = ½·1,2·(Rộng/2 ÷ 0,95)², trần 37 Pa | `Pthrow` | Suy từ UGA (~1 m/s mỗi mét tầm ném); 37 Pa theo Aviagen 30–40 | SN | ⚠️ chuồng 14 m ra 32,6 Pa; bảng Cobb 2021 ≈ 29 Pa (xem D6) | 14.10 |
+| P-D2 | Áp ném gió = nội suy bảng Cobb theo bề rộng (10/12/15/18/21/24 m → 20/25/31/37/43/49 Pa); hẹp hơn 10 m giữ 20 Pa; trần 37 Pa | `COBB_AP`, `Pthrow` | Cobb 2021 mục 9.3; trần 37 Pa theo luật 11 (Aviagen 30–40) | CN | ✅ đã sửa theo D6 (14 m: 32,6 → 29 Pa) | 14.10, 14.109 |
 | P-D3 | Tần số tối thiểu cửa vách = 50·√(P/50) Hz | `fmin` | luật quạt (áp ∝ n²) | SN | — | luật 9 |
 | P-D4 | Dưới 50 Hz nhân hệ số 0,94 | `fanVach`, `tunQ` | Catalog 80% Hz: 27.000 m³/h ở 30 Pa | SN | ❓ | 11.13 |
 | P-D5 | Áp tunnel ∝ Q², neo 35 Pa khi đủ quạt | `tunQ` | — | QU | — | 14.85 A4 |
@@ -84,12 +84,12 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 
 | Mã | Nội dung | Nơi dùng | Nguồn | Loại | Đối chiếu | Duyệt |
 |---|---|---|---|---|---|---|
-| P-E1 | Gió "thường" theo tuổi: ≤ 14 ngày 0,3 · ≤ 21 ngày 0,5 · ≤ 28 ngày 0,875 · sau đó 3,0 m/s | `cobbWind` | Cobb bản cũ (TAMU, ~2008) | CN (bản cũ) | ⚠️ Cobb 2021 khác (xem D4) | 14.55 |
-| P-E2 | Trần UGA: ≤ 14 ngày 1,5 · ≤ 28 ngày 2,5 · sau đó 3,4 m/s | `ugaWind` | UGA theo 14.40 | CN? | ❓ chưa tìm thấy trang UGA nêu đúng các số này; hồ sơ ghi ≥ 29 ngày = 3,0 | 14.40 |
+| P-E1 | Gió "thường" theo tuổi: ≤ 5 ngày 0,3 · ≤ 14 ngày 0,5 · ≤ 28 ngày 1,8 · từ 29 ngày 3,0 m/s | `cobbWind` | Cobb 2021 (cận trên bảng gió tối đa tới 21 ngày); 22–28 ngày giữ 1,8 là QU; từ 29 ngày Cobb bản cũ | CN + QU | ✅ đã sửa theo D4 | 14.55, 14.109 |
+| P-E2 | Trần UGA: ≤ 14 ngày 1,5 · ≤ 28 ngày 2,5 · từ 29 ngày 3,0 m/s | `ugaWind` | UGA theo 14.40 | CN? | ❓ chưa tìm thấy trang UGA gốc; ≥ 29 ngày đã sửa 3,4 → 3,0 cho khớp hồ sơ (D12) | 14.40, 14.109 |
 | P-E3 | Gió bão hòa = mức gió mà hiệu ứng chạm 6°C | `vsat` | suy từ P-A6 | SN | ✅ | 14.42 |
 | R-E4 | Trần gió có ích: < 29 ngày = min(UGA, bão hòa); ≥ 29 ngày = gió tối đa chuồng. Số quạt làm tròn như lõi | `recommend`, `tranGio` | luật 5 | SN + QU | ✅ (lõi và lượt kiểm dùng chung từ 25/12) | 14.44, 14.104 |
 | R-E5 | Chỉ vượt gió thường khi cảm nhận vượt vùng trên | `recommend` | — | QU | — | 14.44 |
-| R-E6 | Đầu giàn cảm nhận ≥ mục tiêu − 2°C; đầu quạt ≤ vùng trên (luật 6) | `search`, `dauGian` | Cobb: chênh dọc chuồng ≤ 2,8°C (5°F) | QU | ⚠️ chưa kiểm luật chênh ≤ 2,8°C của Cobb (D8) | 14.5x |
+| R-E6 | Đầu giàn cảm nhận ≥ mục tiêu − 2°C; đầu quạt ≤ vùng trên (luật 6) | `search`, `dauGian` | — | QU | Không thêm cảnh báo chênh dọc chuồng ≤ 2,8°C của Cobb: chạy số thật thấy hè gần như không xảy ra, đông báo giả 87% giờ tunnel nhẹ (D8) | 14.5x, 14.108 |
 | R-E7 | Nóng → tunnel trước; chuyển tiếp chỉ khi tunnel làm đầu giàn < mục tiêu − 2 | `recommend` | — | QU | ⚠️ Cobb: lên tunnel khi vượt mục tiêu 2–3,5°C; Ross: ở chuyển tiếp càng lâu càng tốt (D8) | 14.59 |
 | R-E8 | Luật 6 hai đầu: chọn cách có phần vượt lớn nhất nhỏ nhất | lượt kiểm | — | QU | — | 14.96 |
 | R-E9 | Không ghép được số đo: so với phần nóng ước tính sau khi về cửa vách (gió cửa vách tại gà = 0) | lượt kiểm | — | QU | — | 14.104 |
@@ -100,15 +100,15 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 |---|---|---|---|---|---|---|
 | R-F1 | Chỉ chạy giàn khi ngoài ≥ 28°C | `padok` | Cobb: không chạy dưới 28–29°C | CN | ✅ | luật 7 |
 | R-F2 | Ẩm chuồng ≤ 85% | `search`, `hardCheck` | Cobb 2021 tr. 80: "không quá 85%" | CN | ✅ | 14.45 |
-| R-F3 | 85–90%: chỉ chạy hẹn giờ khi mát hơn ≥ 1°C; > 90% không chạy | lõi, `gianDo` | Cobb Breeder "85–90%"; MSU 85–90 | QU | ⚠️ vượt Cobb broiler 2021 (85%); Ross 2025 tắt khi > 70% (D2) | 14.102 (đổi luật) |
-| R-F4 | Gà < 25 ngày chỉ khi khí > mục tiêu + 2,8°C | `padok`, `gian_ga_nho` | Cobb "không dùng trước 25 ngày"; UGA gà con nóng 5–10°F | SN | ⚠️ Cobb không có ngoại lệ (D7) | 14.56 |
+| R-F3 | 85–90%: bơm giàn chỉ bật / tắt (không liên tục) khi mát hơn ≥ 1°C; > 90% không chạy | lõi, `gianDo` | Cobb Breeder "85–90%"; MSU 85–90 | QU | Giữ, ghi rõ trái Cobb gà thịt 2021 (85%). Theo đúng Cobb thì hè miền Bắc mất ~⅓ số giờ giàn, gà 10–24 ngày vượt > 2°C tăng 15% → 21% số giờ (D2, 14.108) | 14.102, 14.108 |
+| R-F4 | Gà < 25 ngày chỉ khi khí > mục tiêu + 2,8°C | `padok`, `gian_ga_nho` | Cobb "không dùng trước 25 ngày"; UGA gà con nóng 5–10°F | SN + QU | Giữ ngoại lệ theo UGA. Bỏ ngoại lệ thì gà 10–24 ngày vượt > 2°C tăng 15% → 35% số giờ; trại thật cũng bật giàn tuần 1–3 (D7, 14.108) | 14.56, 14.108 |
 | R-F5 | Bật đủ quạt tunnel trước khi bật giàn; không tắt quạt khi giàn chạy | ghi chú | Cobb, UGA, UT D162 | CN | ✅ | — |
-| R-F6 | Giàn hẹn giờ: bật 1 phút / nghỉ X phút (φ < 1) | lõi `gian_hen_gio`, lượt kiểm | — | QU | ⚠️ Cobb 2021: "Không chạy bơm giàn theo đồng hồ chu kỳ"; Ross: bật / tắt không kiểm soát làm nhiệt dao động 4–6°C (D1) | 14.5x, 14.102 |
+| R-F6 | Giàn φ < 1: khuyên **bật bơm khi khí đầu quạt ≥ A°C, tắt khi ≤ B°C**; A, B quanh nhiệt đầu quạt trung bình mô hình ± nửa dao động, dải ≥ 1°C (QU), trong khoảng giàn ướt hẳn … giàn khô. Số phút chỉ để hình dung | `nguongBom`, `gian.bat_khi_c / tat_khi_c` | Cobb 2021: không chạy bơm theo đồng hồ chu kỳ | CN + QU | ✅ đã sửa theo D1 (trước: hẹn giờ 1 phút / nghỉ X phút) | 14.102, 14.109 |
 | P-F7 | Hiệu suất giàn 15 cm theo vận tốc qua giàn (0,79 ở 0 m/s; 0,74 ở 1,78 m/s) | `eta15` | UGA / hãng giàn | CN | ✅ Cobb: 75% ở 1,78 m/s | 14.2x |
 | P-F8 | Bảng khả năng làm mát (T − T ướt theo T, ẩm) | `POT_TAB` | Bảng anh gửi 16/11 | CN* | ✅ khớp tâm trắc ≤ 5% | 16/11 |
 | P-F9 | Mô hình khô giàn: tp = 10k, td = 30k phút, k kẹp 0,5–4 | `drying` | — | QU | — (cần đo tại trại) | 14.5x |
 | R-F10 | Gà < 10 ngày: phun sương ngoài trước giàn, bơm tắt; φ = 0,6 | `FOG` | UGA B1264, UKY ch. 9 | SN + QU | ❓ | 14.57 |
-| R-F11 | Ngoài ẩm > 75%: không chạy giàn | — | Cobb 2021 tr. 80 | CN | ⚠️ **app chưa có luật này** (D3) | — |
+| R-F11 | Ngoài ẩm > 75% mà có giàn: **chỉ cảnh báo** (mã `gian_am_ngoai_75`), không chặn | `recommend` | Cobb 2021 tr. 80 (lỗi thường gặp) | CN (dạng cảnh báo) | Đã thêm theo D3. Chặn cứng làm gà nóng thêm 0,2–0,3°C trung bình vì ~½ số giờ nóng ở miền Bắc có ẩm ngoài > 75% (14.108) | 14.109 |
 | R-F12 | Ẩm ước tính (chưa đo) > 80%: không khuyên bật giàn | lượt kiểm | — | QU | — | 14.99 |
 
 ## G. Sưởi
@@ -124,7 +124,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 
 | Mã | Nội dung | Nơi dùng | Nguồn | Loại | Đối chiếu | Duyệt |
 |---|---|---|---|---|---|---|
-| P-H1 | Bật tối thiểu 40 s | `ON_MIN` | UGA: luồng gió hình thành trong ~30 s | QU | ⚠️ Cobb 2021: ngày 1 bật 45–60 s (20%) / nghỉ 240 s (D5) | 14.84 |
+| P-H1 | Bật tối thiểu 45 s | `ON_MIN` | Cobb 2021 (ngày 1: 45–60 s); Fancom (tối thiểu 45 s) | CN | ✅ đã sửa theo D5 (trước 40 s). Sưởi gà úm mùa đông tăng ~7–19% (14.108–14.109) | 14.84, 14.109 |
 | P-H2 | Chu kỳ 5–10 phút theo nhu cầu | `CY_MIN`, `CY_MAX` | UKY (5 phút tốt hơn); Cobb: ưu tiên 5 phút, không quá 10 | CN | ✅ nằm trong dải Cobb | 14.84 |
 | R-H3 | Nhu cầu < 1 quạt thì hẹn giờ; nghỉ < 40 s thì chạy liên tục | `henGio` | — | QU | — | 14.84 |
 
@@ -135,6 +135,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | P-I1 | Phía nóng (so vùng trên): ≤ 1°C 👁 · 1–3°C 🟠 · > 3°C 🔴 | — | QU | 14.61 |
 | P-I2 | Phía lạnh: dưới −1…−3 là 👁 (gà con 🟠); dưới −3 là 🟠 (gà con 🔴) | — | QU | 14.61 |
 | R-I3 | Chạm trần nâng 🟠 → 🔴 | — | QU | 14.61 |
+| R-I5 | Thiết bị đang chạy tối đa (hoặc đúng cách mô hình đã chạm trần), không còn bước đổi, gà nóng ≥ 🟠 khớp số, không khí độc, không phải ca kiểm 6 điểm → không báo 🔴 vận hành, nhãn "🌡 Giới hạn thời tiết" hoặc "🏠 Giới hạn chuồng / thiết bị" theo phần lớn hơn (`phanLoaiGioiHan`); phần chưa giải thích > 1,5°C thì không nhãn. Mức gà vẫn hiện | QU | 14.109 (anh duyệt 25/12) |
 | P-I4 | Ẩm: vượt ẩm mục tiêu +5% 👁, +10% 🟠 | — | QU | 14.85 A3 |
 
 ## J. Ghép số đo với mô hình
@@ -151,6 +152,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 
 | Mã | Nội dung | Duyệt |
 |---|---|---|
+| R-K0 | Giới hạn ngoài vận hành: xem R-I5 | 14.109 |
 | R-K1 | Số đo khớp → theo mô hình; lệch → chỉnh 1 nấc theo hướng số đo | 14.66 |
 | R-K2 | G3: 🔴 nóng mà mô hình cần nhiều gió hơn → nhảy tới số quạt nhỏ nhất về vùng trên | 14.96 |
 | R-K3 | Nút hành vi gà quyết định hướng, số tính quyết định độ lớn (1 nấc) | 14.99 |
@@ -165,7 +167,9 @@ Dải hợp lệ: T −10…55°C · ẩm 1–100% · CO₂ 300–10.000 ppm · 
 
 ---
 
-## D. Chỗ lệch nguồn — cần anh quyết (theo thứ bậc: Cobb / Aviagen đứng đầu)
+## D. Chỗ lệch nguồn — anh đã quyết 25/12 (theo đề xuất sau chạy số thật, hồ sơ 14.108)
+
+Kết quả: làm D1, D3 (cảnh báo), D4, D5, D6, D12; giữ quy ước D2, D7, D9; không thêm D8; D10 ghi chú; D11 anh sửa chỉ dẫn Project. Bảng dưới giữ nguyên phần phân tích ban đầu để đối chiếu.
 
 | # | Chỗ lệch | Nguồn gốc nói gì | App đang làm | Phương án |
 |---|---|---|---|---|

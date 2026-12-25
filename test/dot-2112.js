@@ -29,28 +29,28 @@ t('Lỗi 4: sưởi không tăng khi ngoài ấm lên (gà 1–10 ngày, ngoài 
   }
   return true;
 });
-t('Luật 8 sửa: mọi hẹn giờ bật ≥ 40 s, chu kỳ 5–10 phút, gió thực ≥ nhu cầu', () => {
+t('Luật 8 sửa (D5 25/12: 45 s): mọi hẹn giờ bật ≥ 45 s, chu kỳ 5–10 phút, gió thực ≥ nhu cầu', () => {
   for (const vfd of [false, true]) for (const d of ages.concat([18, 21, 25])) for (const To of [5, 10, 15, 20, 24]) for (const R of [50, 85]) {
     const o = C.recommend(H(vfd), d, To, R), q = o.quat;
     if (q.kieu !== 'hen_gio') continue;
     const c = q.T1_s + q.T2_s;
-    if (q.T1_s < 40 || c < 300 || c > 600 || (o.Q_thuc ?? 0) < o.Q * 0.999) return false;
+    if (q.T1_s < 45 || c < 300 || c > 600 || (o.Q_thuc ?? 0) < o.Q * 0.999) return false;
   }
   return true;
 });
-t('Luật 8 sửa: chu kỳ dài hơn 5 phút thì bật đúng 40 s (nghỉ ngắn nhất); chu kỳ ngắn hơn 10 phút thì không thừa gió quá 2%', () => {
+t('Luật 8 sửa: chu kỳ dài hơn 5 phút thì bật đúng 45 s (nghỉ ngắn nhất); chu kỳ ngắn hơn 10 phút thì không thừa gió quá 2%', () => {
   for (const vfd of [false, true]) for (const d of ages) for (const To of [5, 10, 15]) {
     const o = C.recommend(H(vfd), d, To, 70), q = o.quat;
     if (q.kieu !== 'hen_gio') continue;
     const c = q.T1_s + q.T2_s;
-    if (c > 302 && q.T1_s !== 40) return false;
+    if (c > 302 && q.T1_s !== 45) return false;
     if (c < 598 && o.Q_thuc > o.Q * 1.02 + o.Q_thuc / q.T1_s * c / 300 + 1) return false;   // cho thêm 1 giây bật (làm tròn lên tới giây)
   }
   return true;
 });
-t('Luật 8 sửa: gà 1 ngày quạt 130 cm không biến tần → chu kỳ 10 phút, bật 40 s, ghi chú quạt tối thiểu quá to', () => {
+t('Luật 8 sửa: gà 1 ngày quạt 130 cm không biến tần → chu kỳ 10 phút, bật 45 s, ghi chú quạt tối thiểu quá to', () => {
   const o = C.recommend(H(false), 1, 10, 75), q = o.quat;
-  return q.kieu === 'hen_gio' && q.T1_s === 40 && q.T1_s + q.T2_s === 600 && o.ghi_chu.includes('quat_toi_thieu_qua_to');
+  return q.kieu === 'hen_gio' && q.T1_s === 45 && q.T1_s + q.T2_s === 600 && o.ghi_chu.includes('quat_toi_thieu_qua_to');
 });
 t('Luật 8 sửa: gà 6–10 ngày, không biến tần, ngoài 10°C — chạy đúng hẹn giờ khuyến cáo thì gió thực ≤ 1,1 × nhu cầu (hết bước nhảy ngày 6)', () => {
   const h = H(false);
@@ -83,9 +83,9 @@ t('Soát 1 Nên sửa 1: gà 14 ngày, ẩm ngoài 90%, ngoài 12,5 → 13°C (b
   for (let To = 12.5; To <= 13.0001; To += 0.05) { const k = C.recommend(h, 14, To, 90).suoi_kw || 0; if (prev != null && Math.abs(k - prev) > 2) return false; prev = k; }
   return true;
 });
-t('Soát 1 gợi ý: hẹn giờ không ra 41 s do sai số dấu phẩy động (Q đúng bằng 40 s × lưu lượng ÷ chu kỳ)', () => {
+t('Soát 1 gợi ý: hẹn giờ không ra 46 s do sai số dấu phẩy động (Q đúng bằng 45 s × lưu lượng ÷ chu kỳ)', () => {
   for (const vfd of [false, true]) { const h = H(vfd), z = vfd ? Math.min(50, Math.ceil(h.fmin - 1e-9)) : 50, qf = C.fanVach(h, z);
-    for (const c of [300, 420, 600]) { const t = C.henGio(h, qf * 40 / c); if (!t || t.T1 !== 40) return false; } }
+    for (const c of [300, 420, 600]) { const t = C.henGio(h, qf * 45 / c); if (!t || t.T1 !== 45) return false; } }
   return true;
 });
 

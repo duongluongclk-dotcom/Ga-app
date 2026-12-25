@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-25.3';
+const APP_VERSION = '2026-12-25.4';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -218,9 +218,10 @@ const NOTE = { thieu_suoi_tang_gio_am_mot_phan: 'Sưởi không giữ nổi mụ
   chua_co_thong_so_suoi: 'Chưa có thông số sưởi — chưa tăng gió thải ẩm; nhập công suất máy sưởi (Hồ sơ chuồng) để app tính.', thieu_suoi_khong_tang_gio_am: 'Sưởi không giữ nổi mục tiêu → giữ gió ở sàn, không tăng gió vì ẩm.',
   thieu_suoi: 'Thiếu sưởi: máy đã chạy hết công suất.', mo_them_gio_qua_gian: 'Cửa vách đã mở tối đa → mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel), thêm quạt, tới khi đầu giàn chạm mục tiêu −2°C.',
   thieu_cua_vach: 'Cửa vách hết sức chứa.', nua_quat_them_gio_qua_gian: 'Chuyển tiếp đã tới ½ số quạt → thêm quạt, mở thêm gió qua giàn (bơm tắt; hé rèm giàn / cửa tunnel) tới khi đầu giàn chạm mục tiêu −2°C. Cửa vách mở theo phần gió qua cửa (dòng Cửa vách).', nua_quat_dau_gian_lanh: 'Chuyển tiếp đã tới ½ số quạt; thêm gió qua giàn sẽ làm đầu giàn lạnh dưới mục tiêu −2°C → giữ như bảng, chuồng còn hơi nóng.', thieu_cua_vach_so_thiet_ke: 'Chuồng thiếu cửa vách so thiết kế De Heus — gà lớn ngày đông ấm có thể nóng (xem tab Hồ sơ).',
-  dao_dong_khi_vao: 'Giàn hẹn giờ: khí vào dao động > 2°C.', dao_dong_gian_ga_con_lap_phun_suong: 'Gà con: giàn hẹn giờ dao động > 2°C — nên lắp phun sương ngoài trước giàn.',
+  dao_dong_khi_vao: 'Bơm giàn bật / tắt: khí vào dao động > 2°C.', dao_dong_gian_ga_con_lap_phun_suong: 'Gà con: bơm giàn bật / tắt dao động > 2°C — nên lắp phun sương ngoài trước giàn.',
   ga_con_chay_tunnel_quay_um: 'Gà ≤ 7 ngày chạy tunnel: quây úm, tránh gió lùa thẳng vào gà.',
-  gian_hen_gio_am_cao: 'Ẩm chuồng 85–90% (ẩm ngoài cao, trời nóng): giàn chỉ hẹn giờ vì vẫn mát hơn ≥ 1°C so với giữ ẩm ≤ 85%; giàn khô hẳn ít nhất 1 lần/ngày, tối / đêm dưới 28°C tắt giàn (luật 7 sửa 14.102).' };
+  gian_am_ngoai_75: 'Ẩm ngoài > 75%: giàn làm mát kém (Cobb 2021 khuyên đánh giá lại) — app vẫn tính vì còn mát hơn; theo dõi ẩm chuồng ≤ 85%, nền ướt.',
+  gian_hen_gio_am_cao: 'Ẩm chuồng 85–90% (ẩm ngoài cao, trời nóng): bơm giàn chỉ bật / tắt theo nhiệt (không liên tục) vì vẫn mát hơn ≥ 1°C so với giữ ẩm ≤ 85%; giàn khô hẳn ít nhất 1 lần/ngày, tối / đêm dưới 28°C tắt giàn (luật 7 sửa 14.102).' };
 const DIAG = { kiem_lai_trang_thai_hoac_so_do: 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái đang chạy (bước 3) hoặc đo lại.', quat_yeu_ap_cao_gian_ban: 'Gió đo thấp hơn tính > 15% — nghi quạt yếu, áp cao hoặc giàn bẩn (kiểm từng quạt, gió qua giàn).',
   gian_kem: 'Đầu giàn nóng hơn dự báo — hiệu suất giàn thấp: kiểm nước giàn, chỗ tắc, khô cục bộ.', nghi_gian_kem_do_lai_ngay_kho: 'Nghi giàn kém — đo lại vào ngày khô nóng để chắc.',
   nhiet_them_mai_khoi_ga: 'Đầu quạt nóng hơn dự báo dù gió và giàn khớp — nhiệt thêm từ mái nắng / khối gà.', suoi_thieu_gio_lua_chuong_ho: 'Chuồng lạnh hơn dự báo khi đang sưởi — nghi sưởi thiếu, gió lùa hoặc chuồng hở (kiểm máy sưởi, mức kín, khe cửa).',
@@ -269,6 +270,8 @@ function gianTxt(P) {
   const g = P.gianInfo;
   if (!g) return 'Bơm giàn chạy';
   if (g.kieu === 'gian_lien_tuc') return `Bơm giàn chạy (liên tục, hoặc 1–2 phút / nghỉ ≤ ${g.nghi_toi_da_phut} phút)`;
+  /* D1 (anh duyệt 25/12, 14.108): Cobb 2021 không chạy bơm theo đồng hồ chu kỳ → bật / tắt theo nhiệt khí đầu quạt; số phút chỉ để hình dung */
+  if (g.bat_khi_c != null && g.tat_khi_c != null) return `Bơm giàn bật khi khí đầu quạt ≥ ${vn(g.bat_khi_c)}°C, tắt khi ≤ ${vn(g.tat_khi_c)}°C — không chạy theo đồng hồ (tương đương ~1 phút bật / ${g.nghi_phut} phút nghỉ${g.dao_dong_c != null ? `, khí vào dao động ~${vn(g.dao_dong_c)}°C` : ''}${g.bat_khi_kho ? ', giàn khô chậm' : ''})${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   if (g.bat_khi_kho) return `Bơm giàn hẹn giờ: bật 1 phút khi mặt giàn đã khô (mô hình ~${g.nghi_phut} phút — nhìn mặt giàn phía trên khô thì bật)${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   return `Bơm giàn chạy: 1 phút / nghỉ ${g.nghi_phut} phút${g.dao_dong_c != null ? ` (khí vào dao động ~${vn(g.dao_dong_c)}°C)` : ''}${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
 }
@@ -1003,6 +1006,16 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
 /* "hết thiết bị" chỉ khi trạng thái ghi đang chạy tối đa thật (cùng điều kiện atMax); R.maxed do luật 6 là giới hạn khí hậu (soát UI vòng 3) */
 const hetTB = R => !!R.S && R.S.fam === 'tunnel' && R.S.n >= R.h.fans.n && (R.S.hz || 50) >= 48 && ((R.S.gian && (kieuGian(R.S) !== 'hg' || (!R.meas.rhUoc && R.meas.rh > 85))) || R.S.phun || R.To < 28);
 const toiDa = R => !!R.S && !R.canKiem && (R.lv.cham_tran || (R.maxed && hetTB(R)));
+/* Giới hạn ngoài vận hành (anh duyệt 25/12, 14.108): thiết bị đang chạy tối đa, không còn bước đổi, gà nóng ≥ 🟠 khớp số,
+   không do khí độc, không phải ca kiểm 6 điểm → không báo 🔴 vận hành; nhãn theo nguyên nhân chính (lõi phanLoaiGioiHan). Mức gà vẫn hiện. */
+const LV_GH = { khi_hau: '🌡 Giới hạn thời tiết', chuong: '🏠 Giới hạn chuồng / thiết bị' };
+const gioiHanLoai = R => {
+  const lv = R.lv;
+  /* "tối đa" gồm cả: đang chạy đúng cách tốt nhất của mô hình tunnel mà mô hình đã chạm trần (vd giàn bật / tắt vì trần ẩm 85%, gió ở trần theo tuổi) */
+  const dungMoHinh = !!R.S && R.khacMoHinh === false && !!R.rec.cham_tran && famOf(R.rec.che_do) === 'tunnel';
+  if (lv.phia !== 'nong' || lv.gasLead || gasLevel(R.meas.co2, R.meas.nh3).lv >= 2 || R.canKiem || !R.phanRa || (R.ga && !R.ga.khop) || LV[lv.muc][2] < 2 || !(toiDa(R) || dungMoHinh) || R.rows.some(r => r.doi)) return null;
+  return C.phanLoaiGioiHan(R.cn - R.mt - C.upperBand(R.d), R.phanRa.kh, R.phanRa.ch);
+};
 const qlDanShown = R => toiDa(R) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2 && R.d >= 14;
 /* ---------- Kết quả 3 tầng (14.94) ---------- */
 /* Việc cần làm (lời của trại): khí và câu kiểm (lạnh / hết thiết bị) không bao giờ bị cắt; các dòng bảng phải đổi
@@ -1024,8 +1037,8 @@ function viec(R) {
   if (R.giuSuoi && lv.phia === 'lanh') kiem.push('Tính theo thời tiết thì không cần sưởi mà gà vẫn lạnh → giữ sưởi; kiểm gió lùa, chuồng hở, nhiệt kế (tầm lưng gà, không gần sưởi).');
   else if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));
-  if (R.meas.rhUoc && R.meas.rh > 80 && (N.gian || N.phun || (R.S && (R.S.gian || R.S.phun)) || (lv.phia === 'nong' && R.To >= 28 && R.h.pad.area > 0))) kiem.push(`Ẩm chưa đo (ước tính ~${vn(R.meas.rh, 0)}%) gần trần 85% của luật giàn — đo nhiệt kế khô–ướt: 85–90% giàn chỉ chạy hẹn giờ, trên 90% tắt giàn.`);
-  if (N.gian && N.gianInfo && N.gianInfo.am_85_90) kiem.push('Ẩm chuồng 85–90% do ẩm ngoài cao: giàn chỉ chạy hẹn giờ (không liên tục), không tắt quạt nào khi giàn chạy; giàn phải khô hẳn ít nhất 1 lần/ngày; tối / đêm ngoài dưới 28°C thì tắt giàn.');
+  if (R.meas.rhUoc && R.meas.rh > 80 && (N.gian || N.phun || (R.S && (R.S.gian || R.S.phun)) || (lv.phia === 'nong' && R.To >= 28 && R.h.pad.area > 0))) kiem.push(`Ẩm chưa đo (ước tính ~${vn(R.meas.rh, 0)}%) gần trần 85% của luật giàn — đo nhiệt kế khô–ướt: 85–90% bơm giàn chỉ bật / tắt theo nhiệt (không liên tục), trên 90% tắt giàn.`);
+  if (N.gian && N.gianInfo && N.gianInfo.am_85_90) kiem.push('Ẩm chuồng 85–90% do ẩm ngoài cao: bơm giàn chỉ bật / tắt theo nhiệt đầu quạt (không liên tục), không tắt quạt nào khi giàn chạy; giàn phải khô hẳn ít nhất 1 lần/ngày; tối / đêm ngoài dưới 28°C thì tắt giàn.');
   if (R.giuGianGa) kiem.push('Gà có dấu hiệu nóng mà số đo chưa tới mốc bật giàn của gà nhỏ (khí > mục tiêu + 2,8°C) — giữ giàn đang chạy vì thêm quạt quá trần gió theo tuổi không mát thêm; kiểm nhiệt kế, theo dõi gà đầu giàn.');
   if (R.capHit && lv.phia === 'nong' && N.fam === 'tunnel' && !(N.gian || N.phun)) kiem.push(`Gió đã ở trần có ích theo tuổi (~${vn(tranGio(R.h, d), 2)} m/s, UGA / gió bão hòa): thêm quạt không làm gà mát thêm — ${R.To >= 28 ? 'làm mát bằng giàn / phun khi đủ điều kiện luật giàn' : 'ngoài dưới 28°C chưa dùng giàn'}; chuồng nóng hơn tính thì kiểm 6 điểm.`);
   if (R.canKiem && lv.phia === 'nong') kiem.push(R.phanRa.tt != null ? `Chuồng nóng hơn tính ~${vn(R.phanRa.tt)}°C với cách đang chạy — kiểm 6 điểm thiết bị trước khi kết luận (mục "Kiểm 6 điểm" bên dưới).` : 'Gà nóng mà tunnel đã chạy hết — kiểm 6 điểm thiết bị (quạt yếu, curoa, cửa chớp, giàn, khí đi tắt) trước khi kết luận.');
@@ -1047,6 +1060,9 @@ function ketLuan(R) {
   if (!R.S) return R.quick ? 'Lượt nhanh — chưa ghi cách đang chạy; bảng là cách chạy theo mô hình.' : 'Chưa ghi cách đang chạy — bảng là cách chạy theo mô hình.';
   if (dat) return changed ? 'Nhiệt đạt nhưng cách chạy cần sửa (sàn khí / giàn / đầu giàn).' : R.khacMoHinh ? 'Giữ được — cách đang chạy khác mô hình nhưng gà đang đạt.' : 'Cách đang chạy đúng khuyến cáo.';
   if (!changed && R.canKiem) return 'Chuồng nóng hơn số tính — kiểm thiết bị (6 điểm) trước khi kết luận giới hạn.';
+  const gl = gioiHanLoai(R);
+  if (gl) return gl === 'khi_hau' ? 'Vận hành đúng, thiết bị đã tối đa — phần còn nóng chủ yếu do thời tiết (nhiệt kế ướt cao), không phải lỗi vận hành.'
+    : 'Vận hành đúng, thiết bị đã tối đa — phần còn nóng chủ yếu do chuồng / thiết bị (chiều dài, mật độ, số quạt, giàn): xem mục Giới hạn để biết đầu tư gì.';
   if (!changed) return toiDa(R) ? 'Đang chạy tối đa thiết bị mà chưa đạt.' : R.maxed ? 'Chưa đạt, không còn bước chỉnh qua được ràng buộc — theo dõi, đo lại.' : 'Cách đang chạy giữ nguyên — theo dõi, đo lại.';
   return 'Cách đang chạy cần chỉnh.';
 }
@@ -1121,7 +1137,7 @@ function thuQuatHtml(R, n) {
 /* Bản ghi lịch sử lượt kiểm (tóm tắt; số ngoài lúc đo chỉ để xem lại) */
 function banGhi(R) {
   const m = R.meas, r1 = x => x == null || !isFinite(x) ? null : Math.round(x * 10) / 10;
-  return { t: Date.now(), tuoi: R.d, luot: R.quick ? 'nhanh' : 'du', muc: R.lv.muc, phia: R.lv.phia || null, cn: r1(R.cn), mt: r1(R.mt), am_mt: r1(R.rhMt),
+  return { t: Date.now(), tuoi: R.d, luot: R.quick ? 'nhanh' : 'du', muc: R.lv.muc, phia: R.lv.phia || null, gioi_han: gioiHanLoai(R), cn: r1(R.cn), mt: r1(R.mt), am_mt: r1(R.rhMt),
     am_nguon: m.rhNguon || 'do', hanh_vi: m.ga || null, khu_trong: m.khu || null,
     do: { t: r1(m.t), rh: r1(m.rh), dau_quat: r1(m.dau_quat), dau_gian: r1(m.dau_gian), co2: m.co2 ?? null, nh3: m.nh3 ?? null },
     ngoai_luc_do: { t: r1(R.To), rh: r1(R.RHo), nguon: R.src },
@@ -1129,7 +1145,7 @@ function banGhi(R) {
     viec: viec(R).map(x => x.t), app: APP_VERSION };
 }
 const ngayGio = t => { const x = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${p2(x.getHours())}:${p2(x.getMinutes())} ${p2(x.getDate())}/${p2(x.getMonth() + 1)}`; };
-const mucChu = r => (Object.prototype.hasOwnProperty.call(LV, r.muc) ? LV[r.muc][0] : '') + (r.phia === 'nong' ? ' nóng' : r.phia === 'lanh' ? ' lạnh' : '');
+const mucChu = r => (Object.prototype.hasOwnProperty.call(LV, r.muc) ? LV[r.muc][0] : '') + (r.phia === 'nong' ? ' nóng' : r.phia === 'lanh' ? ' lạnh' : '') + (Object.prototype.hasOwnProperty.call(LV_GH, r.gioi_han) ? ` (${LV_GH[r.gioi_han]})` : '');
 function lichSuHtml(id) {
   const ds = histOf(id);
   if (!ds.length) return '<div class="hint">Chưa có lượt kiểm nào được lưu cho chuồng này.</div>';
@@ -1139,10 +1155,10 @@ function lichSuHtml(id) {
 }
 function xuatCSV(id) {
   const ds = histOf(id), q = v => '"' + (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? "'" : '') + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = ['luc_gio_may', 'tuoi', 'luot', 'muc', 'phia', 'cam_nhan', 'muc_tieu', 'am_muc_tieu', 'do_t', 'do_rh', 'am_nguon', 'hanh_vi', 'khu_trong', 'dau_quat', 'dau_gian', 'co2', 'nh3', 'ngoai_t_luc_do', 'ngoai_rh_luc_do', 'nguon_ngoai', 'dang_chay', 'nen_chay', 'viec_can_lam', 'app'];
+  const head = ['luc_gio_may', 'tuoi', 'luot', 'muc', 'phia', 'cam_nhan', 'muc_tieu', 'am_muc_tieu', 'do_t', 'do_rh', 'am_nguon', 'hanh_vi', 'khu_trong', 'dau_quat', 'dau_gian', 'co2', 'nh3', 'ngoai_t_luc_do', 'ngoai_rh_luc_do', 'nguon_ngoai', 'dang_chay', 'nen_chay', 'viec_can_lam', 'app', 'gioi_han'];
   const gioDP = t => { const x = new Date(t), p2 = n => String(n).padStart(2, '0'); return `${x.getFullYear()}-${p2(x.getMonth() + 1)}-${p2(x.getDate())} ${p2(x.getHours())}:${p2(x.getMinutes())}`; };
   const rows = ds.map(r => { const o = r.do || {}, ng = r.ngoai_luc_do || {};
-    return [gioDP(r.t), r.tuoi, r.luot, r.muc, r.phia, r.cn, r.mt, r.am_mt, o.t, o.rh, r.am_nguon || 'do', r.hanh_vi || '', r.khu_trong || '', o.dau_quat, o.dau_gian, o.co2, o.nh3, ng.t, ng.rh, ng.nguon, r.dang, r.nen, Array.isArray(r.viec) ? r.viec.join(' / ') : '', r.app].map(q).join(','); });
+    return [gioDP(r.t), r.tuoi, r.luot, r.muc, r.phia, r.cn, r.mt, r.am_mt, o.t, o.rh, r.am_nguon || 'do', r.hanh_vi || '', r.khu_trong || '', o.dau_quat, o.dau_gian, o.co2, o.nh3, ng.t, ng.rh, ng.nguon, r.dang, r.nen, Array.isArray(r.viec) ? r.viec.join(' / ') : '', r.app, r.gioi_han || ''].map(q).join(','); });
   return '\ufeff' + [head.join(','), ...rows].join('\n');
 }
 LK.lichSu = id => histOf(id ?? actId); LK.xuatCSV = id => xuatCSV(id ?? actId);
@@ -1173,11 +1189,11 @@ function k6Ket(R) {
   return `Chưa kiểm xong (${on}/${K6.length} ổn) — chưa kết luận "hết thiết bị".`;
 }
 function render() {
-  const R = lastRes, rec = R.rec, lv = R.lv, [lt, cls] = LV[lv.muc];
+  const R = lastRes, rec = R.rec, lv = R.lv, gl = gioiHanLoai(R), [lt, cls] = gl ? [LV_GH[gl], 'gh'] : LV[lv.muc];
   const phia = lv.phia === 'nong' ? ' · nóng' : lv.phia === 'lanh' ? ' · lạnh' : '';
   const big = lv.theoGa && !lv.gasLead ? (lv.phia === 'nong' ? 'Gà có dấu hiệu nóng — theo hành vi gà' : 'Gà dồn cục, lạnh — theo hành vi gà') : lv.gasLead ? 'Khí chuồng chưa đạt' : lv.phia === 'nong' ? `Gà nóng hơn mục tiêu ${vn(R.cn - R.mt)}°C` : lv.phia === 'lanh' ? `Gà lạnh hơn mục tiêu ${vn(R.mt - R.cn)}°C` : lv.muc === 'trong_muc_tieu' ? 'Gà dễ chịu — trong mục tiêu' : `Lệch mục tiêu ${vn(lv.lech)}°C`;
   /* Tầng 1 — chủ trại đọc là đủ */
-  let h = `<div class="t1 ${cls}"><span class="pill">${lt}${lv.gasLead ? ' · khí' : phia}</span>${toiDa(R) && lv.cham_tran ? '<span class="tag">đã hết khả năng thiết bị</span>' : ''}
+  let h = `<div class="t1 ${cls}"><span class="pill">${lt}${gl ? '' : lv.gasLead ? ' · khí' : phia}</span>${gl ? `<span class="tag">gà ${esc(LV[lv.muc][0])} nóng</span>` : ''}${toiDa(R) && lv.cham_tran ? '<span class="tag">đã hết khả năng thiết bị</span>' : ''}
    <div class="big">${esc(big)}</div>
    <div class="ket">Cảm nhận ${vn(R.cn)}°C · mục tiêu ${R.mtKhoang ? `${vn(R.mtKhoang[0])}–${vn(R.mtKhoang[1])}` : vn(R.mt)}°C (gà ${R.d} ngày, ẩm ${vn(R.rhMt, 0)}% ${esc(AM_NGUON[R.meas.rhNguon] || 'đo')})</div>
    ${R.ga ? `<div class="ket">Theo số: ${esc(lvChu(R.lvSo))} · Theo gà: ${esc(GA_TXT[R.meas.ga])}${R.ga.khop ? ' — khớp' : ' — <b>khác nhau</b>'}</div>` : ''}
@@ -1288,7 +1304,7 @@ function nguonNgoai(R) {
 function shareText(R) {
   const lv = R.lv;
   const lines = [`${label(R.p)} · gà ${R.d} ngày · ${new Date().toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })} · ngoài ${vn(R.To)}°C/${vn(R.RHo, 0)}% (${nguonNgoai(R)})`,
-    `${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}${lv.theoGa ? ` (theo hành vi gà; số tính lệch ${vn(lv.lech)}°C)` : `: lệch ${vn(lv.lech)}°C`}${toiDa(R) && lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
+    `${gioiHanLoai(R) ? LV_GH[gioiHanLoai(R)] + ' · gà ' : ''}${LV[lv.muc][0]}${lv.gasLead ? ' khí' : lv.phia === 'nong' ? ' nóng' : lv.phia === 'lanh' ? ' lạnh' : ''}${lv.theoGa ? ` (theo hành vi gà; số tính lệch ${vn(lv.lech)}°C)` : `: lệch ${vn(lv.lech)}°C`}${toiDa(R) && lv.cham_tran ? ' (đã hết khả năng thiết bị)' : ''}${actionText(R, !!R.S) ? ' — ' + actionText(R, !!R.S) : ''}`];
   if (R.S) { const ch = R.rows.filter(r => r.doi); lines.push(ch.length ? 'Đổi: ' + ch.map(r => `${r.name} ${r.dang} → ${r.nen}`).join('; ') : 'Giữ cách đang chạy.'); }
   else lines.push('Nên chạy: ' + R.rows.filter(r => r.nen !== '—' && r.nen !== 'Tắt').map(r => `${r.name} ${r.nen}`).join('; '));
   if (R.ga) lines.push(`Theo số: ${lvChu(R.lvSo)} · Theo gà: ${GA_TXT[R.meas.ga]}${R.ga.khop ? '' : R.S ? ' (khác nhau — chỉnh theo gà 1 nấc)' : ' (khác nhau)'}`);

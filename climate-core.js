@@ -221,7 +221,7 @@ function recommend(hp,d,To,RHo,opt){
     // Trần 90% là quy ước. Không áp cho phun sương gà con (φ mịn, tự giữ được ≤ 85%).
     if(padok&&!FOG&&best.gfan>UP){ const c9=[search(0.05,vn,PADS,90),search(0.05,cap,PADS,90)]; if(d>=29) c9.push(search(h.vmax,h.vmax,PADS,90));
       const b9=c9.filter(x=>x&&x.phi>0).reduce((a,x)=>better(x,a)?x:a,null);
-      if(b9&&Math.max(best.gfan,UP)-Math.max(b9.gfan,UP)>=1-1e-9){ best=b9; best.am85=true; } }
+      if(b9&&Math.max(best.gfan,UP)-Math.max(b9.gfan,UP)>=1-1e-9){ best=b9; best.am85=Math.max(b9.Ri,b9.Rf)>85; } }
     // Tunnel vẫn vượt vùng trên vì thêm gió sẽ làm đầu giàn lạnh hơn MT−2 (ngoài lạnh) → so với chuyển tiếp
     // ở sức chứa cửa vách (+ gió qua giàn, 14.75), chọn cách mát hơn tại chỗ tính mức (luật 5, 6, 8; đệm 0,5°C)
     if(best.gfan>UP && tun(cap,0).gin<-2){ const o=trans(true); if(o && o.lech<best.gfan-0.5) return useTrans(o); }
@@ -289,7 +289,7 @@ function simulate(hp,d,To,RHo,st){ const h=hp.A?hp:house(hp), b=bird(d), NB=h.N,
   const H=(F*1.8-0.3*F+1+0.12*F)/24, Qb=NB*qsBird(m,cobbT(d,60)), ahO=AH(To,RHo);
   const hz=st.hz||50, n=st.so_quat||0, frac=st.mode==='tunnel'?1:((st.T1&&st.T2)?st.T1/(st.T1+st.T2):1);
   if(st.mode==='tunnel'){ const Q=Math.max(1,tunQ(h,n,hz)), v=Q/(h.A*3600); let Tp=To, ahp=ahO;
-    if(st.gian||st.phun){ const pot=potential(To,RHo); Tp=To-(st.phun?h.fog.phiMax:eta15(Q/3600/h.pad.area))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }
+    if(st.gian||st.phun){ const pot=potential(To,RHo); Tp=To-(st.phun?h.fog.phiMax:eta15(Q/3600/h.pad.area)*clamp(st.gian_phi??1,0,1))*pot; ahp=AH(Tp,rhOfCooled(To,RHo,Tp)); }   // gian_phi: giàn hẹn giờ (14.102)
     const Ti=Tp+0.5*Qb/(CP*Q), Tf=Tp+Qb/(CP*Q);
     return { mode:'tunnel', Q, gio:v, dau_gian:Tp, t:Ti, rh:Math.min(100,RHof(Ti,ahp+0.5*H*NB/Q)), dau_quat:Tf, rh_dau_quat:Math.min(100,RHof(Tf,ahp+H*NB/Q)) }; }
   const Q=Math.max(1,n*fanVach(h,hz)*frac);
@@ -306,6 +306,8 @@ function gianTheoPhi(hp,d,To,RHo,Q,phi){ const h=hp.A?hp:house(hp), b=bird(d), N
   else if(phi>0){ let lo=tp,hi=td; for(let k=0;k<50;k++){ const x=(lo+hi)/2; if(phiAvg(1,x,tp,td)>phi) lo=x; else hi=x; }
     lich={ kieu:'gian_hen_gio', phi, chay_phut:1, nghi_phut:Math.round(lo), dao_dong_c:Math.round((1-phiEnd(lo,tp,td))*eta15(vpad)*pot*10)/10 }; if(lo>30) lich.bat_khi_kho=true; }
   return { v, Tp, Ti, Ri, Tf, Rf, gin:feel(Tp,v,d)-target(d,Rp), gap:feel(Ti,v,d)-target(d,Ri), gfan:feel(Tf,v,d)-target(d,Rf), phi_min:pmin, lich }; }
+/* φ trung bình của giàn hẹn giờ bật 1 phút / nghỉ nghi_phut (cùng mô hình khô của recommend) — để mô phỏng trạng thái giàn hẹn giờ (14.102) */
+function phiTuNghi(hp,Q,To,RHo,nghi){ const h=hp.A?hp:house(hp); if(!(nghi>0)) return 1; const [tp,td]=drying(Math.max(1,Q)/3600/Math.max(1e-9,h.pad.area),potential(To,RHo)); return phiAvg(1,nghi,tp,td); }
 function rhAtMeasuredT(hp,d,To,RHo,Q,Tm){ const h=hp.A?hp:house(hp), b=bird(d), H=(b.F*1.8-0.3*b.F+1+0.12*b.F)/24; return Math.min(100,RHof(Tm,AH(To,RHo)+H*h.N/Q)); }
 
 /* ---------- Ghép số đo – mô hình (14.66–14.70) ---------- */
@@ -567,6 +569,6 @@ function gioiHan(hp,d,To,RHo){ const h=hp.A?hp:house(hp), twb=wetbulb(To,RHo), v
     if(tq!=null&&rq!=null){ const cnR=feel(tq,rc.gio||0,d), mtR=target(d,rq); if(cnR-mtR<chuong.lech) chuong={ t:tq, rh:rq, gio:rc.gio||0, gian:!!rc.gian, cn:cnR, mt:mtR, lech:cnR-mtR, theo_khuyen_cao:true }; } }
   return { twb, gio_co_ich:vcap, kh:{ t:Tp, rh:rhp, gio:vcap, gian:coGian, cn:cnK, mt:mtK, lech:cnK-mtK }, chuong, vung_tren:upperBand(d) };
 }
-const API={ VERSION, amTuKhoUot, gioiHan, gianTheoPhi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
+const API={ VERSION, amTuKhoUot, gioiHan, gianTheoPhi, phiTuNghi, inlets, henGio, fanVach, tunQ, hzFor, simulate, rhAtMeasuredT, CHILL, ROSS_PO, bird, target, cobbT, feel, windCurve, rT, AH, RHof, wetbulb, potential, eta15, level, house, recommend, diagnose, levelFromMeasure, upperBand, cobbWind, ugaWind, vsat, danhGiaCamBien, tongHopNgay };
 if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.ClimateCore=API;
 })(typeof self!=='undefined'?self:this);

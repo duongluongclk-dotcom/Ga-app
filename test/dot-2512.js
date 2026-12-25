@@ -64,6 +64,28 @@ t('B2-8 lõi gioiHan: phần khí hậu (giàn lý tưởng) ≤ 90% và không 
   for (let d = 25; d <= 45; d += 5) for (let T = 28; T <= 38; T += 1) for (let RH = 50; RH <= 95; RH += 5) { const g = C.gioiHan(h, d, T, RH); if (g.kh.rh > 90 + 1e-6 || (g.chuong && g.kh.lech > g.chuong.lech + 1e-6)) return false; }
   return true; });
 
+/* ---- Soát độc lập vòng 1 (14.102): mỗi ca đỏ trên 01ff130 ---- */
+t('Soát v1-C1 giàn liên tục → hẹn giờ phải hiện là dòng ĐỔI, tin gửi chủ trại không "Giữ cách đang chạy"', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, mR: 86, oT: 34, oR: 60 } });
+  const row = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td>/);
+  return r.dbg.N.gianInfo && r.dbg.N.gianInfo.kieu === 'gian_hen_gio' && row && row[1] === 'chg' && !/Giữ cách đang chạy/.test(r.share); });
+t('Soát v1-N1 gà 7 ngày, chuồng không có máy sưởi (kW = 0), ngoài 3°C, CO₂ 5.000 → chỉ tăng 1 nấc, đo lại sau 10 phút', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 7, sN: 1, sT1: 60, sT2: 240, mT: 30, mR: 60, mCO2: 5000, oT: 3, oR: 80 } }, { kw: 0 });
+  const nac = Math.max(r.dbg.qS * 1.3, r.dbg.qS + 0.1 * 40042); return r.dbg.qN <= nac * 1.02 && /10 phút/.test(r.dbg.how) && /không có máy sưởi/.test(txt(r)); });
+t('Soát v1-N2 tắt hết quạt, chỉ đo CO₂ 4.000 → câu không nói NH₃; lưu lượng ít nhất sàn thông gió', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 15, sN: 0, mT: 27, mR: 75, mCO2: 4000, oT: 14, oR: 85 } });
+  return !/NH₃/.test(r.dbg.how) && r.dbg.qN >= r.dbg.san * 0.98 && /tăng thông gió/.test(r.dbg.how); });
+t('Soát v1-N3 lượt 2 sau khi làm theo giàn hẹn giờ (ghi phút nghỉ ở trạng thái), đo 88% → giàn vẫn hẹn giờ, dự báo ≤ 90%', () => {
+  const v = (mR, x) => ({ mode: 'tunnel', vals: Object.assign({ age: 35, sN: 9, sGian: true, mT: 30.5, mR, oT: 33, oR: 70 }, x || {}) });
+  const g1 = R(v(92)).dbg.N.gianInfo; if (!g1 || g1.kieu !== 'gian_hen_gio') return false;
+  const r2 = R(v(88, { sGianNghi: g1.nghi_phut })), g2 = r2.dbg.N.gian && r2.dbg.N.gianInfo;
+  return r2.dbg.S.gianInfo && r2.dbg.S.gianInfo.nghi_phut === g1.nghi_phut && (!g2 || (g2.kieu === 'gian_hen_gio' && g2.am <= 90 + 1e-6)); });
+t('Soát v1 gợi ý: lõi chỉ gắn cờ "ẩm 85–90%" khi ẩm thật trên 85%; simulate nhận gian_phi (giàn hẹn giờ ấm hơn liên tục)', () => {
+  const h = C.house({ fans: { vfd: false }, heater: { kw: 40 } });
+  for (let d = 25; d <= 45; d += 5) for (let T = 28; T <= 38; T += 2) for (let RH = 50; RH <= 95; RH += 5) { const o = C.recommend(h, d, T, RH); if (o.gian && o.gian.am_85_90 && Math.max(o.khi.rh_giua, o.khi.rh_dau_quat) <= 85) return false; }
+  const a = C.simulate(h, 35, 33, 70, { mode: 'tunnel', so_quat: 9, gian: true }), b = C.simulate(h, 35, 33, 70, { mode: 'tunnel', so_quat: 9, gian: true, gian_phi: 0.7 });
+  return b.dau_quat > a.dau_quat + 0.3 && b.rh_dau_quat < a.rh_dau_quat; });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -153,6 +153,8 @@ console.log('10. Lõi: đợt 21/12 (lỗi 1, lỗi 4, luật 8 sửa)');
 require('./dot-2112.js').runAll(ok);
 console.log('11. Lõi: đợt 24/12 (A1–A4 hồ sơ 14.85)');
 require('./dot-2412.js').runAll(ok);
+console.log('13. Đợt 25/12 (14.102): B1 khí độc trước nhiệt, B2 giàn hẹn giờ ẩm 85–90%');
+require('./dot-2512.js').runAll(ok);
 console.log('12. Lõi cảm biến (b1, hợp đồng HOP-DONG-LOI.md): danhGiaCamBien + tongHopNgay + ca vàng chuỗi giờ');
 require('./cam-bien.js').runAll(ok);
 

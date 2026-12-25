@@ -470,6 +470,42 @@ function repair(P, X, M) {
   return { P: Q, why: why.concat('chưa đạt hết ràng buộc — kiểm lại thiết bị') };
 }
 
+/* B1 (14.102, anh duyệt 25/12): cách chạy cấp đủ lưu lượng qG cho khí độc — khí trước nhiệt, luật 6 / gà lạnh / sức chứa cửa vách nhường.
+   Thứ tự: hẹn giờ dài hơn → liên tục → thêm quạt qua cửa vách → vượt sức chứa cửa thì chuyển tiếp (gió dư qua rèm tunnel, bơm tắt).
+   Đang tunnel mà không lạnh: thêm quạt tunnel; tunnel làm đầu giàn quá lạnh (luật 6) thì chuyển tiếp để cửa vách trộn gió lạnh.
+   Không giàn / phun khi lạnh. o.cold: hướng chỉnh lạnh / gà lạnh; o.heat: bật sưởi (cách không tunnel). */
+function khiPlan(B, X, qG, o) {
+  const h = X.h; let P = Object.assign({}, B, { keep: false, fromModel: false, l6: false });
+  if ((P.gian || P.phun) && (o.cold || hardCheck(P, X).some(k => k.startsWith('gian_') || k === 'khong_co_phun'))) P = Object.assign(P, { gian: false, phun: false, gianInfo: null });
+  if (planQ(P, h) >= qG * 0.999) return { P, max: false };
+  if (P.fam === 'tunnel' && !o.cold) {
+    let n = Math.max(1, P.n || 1), hz = P.hz || 50;
+    while (h.fans.vfd && hz < 50 && C.tunQ(h, n, hz) < qG * 0.999) hz = Math.min(50, hz + 1);
+    while (n < h.fans.n && C.tunQ(h, n, hz) < qG * 0.999) n++;
+    const Pt = Object.assign({}, P, { n, hz, T1: null, T2: null, suoi: false });
+    if (!hardCheck(Pt, X).includes('dau_gian_lanh')) return { P: Pt, max: C.tunQ(h, n, hz) < qG * 0.999 };
+  }
+  const t = timerFor(qG, h);
+  const fam = t.T1 == null && (t.n > 1 || P.fam !== 'toi_thieu') ? 'chuyen_tiep' : 'toi_thieu';
+  P = Object.assign(P, t, { fam, gian: false, phun: false, gianInfo: null, suoi: !!o.heat });
+  if (planQ(P, h) >= qG * 0.999) return { P, max: false };
+  /* hết quạt qua cửa vách: tunnel đủ quạt cho nhiều gió hơn (áp thấp hơn) — chỉ khi không phải gà con (gà < 10 ngày không tunnel) */
+  const Pt = Object.assign({}, P, { fam: 'tunnel', n: h.fans.n, hz: 50, T1: null, T2: null, suoi: false });
+  if (X.d >= 10 && planQ(Pt, h) > planQ(P, h)) return { P: Pt, max: planQ(Pt, h) < qG * 0.999 };
+  return { P, max: true };
+}
+/* Sưởi khi tăng gió cho khí (K3, quy ước): neo vào số đo, không dùng U / tổn thất mô hình (úm một phần chuồng làm mô hình lệch xa).
+   Cần thêm = sưởi phần gió tươi thêm từ nhiệt ngoài lên nhiệt đang đo + (đang lạnh) phần thiếu tới mục tiêu − 0,5 (như lõi).
+   Đang sưởi lúc đo: không biết máy còn dư bao nhiêu → chỉ chắc "thiếu" khi phần cần thêm vượt cả công suất máy (lõi coi kW là công suất cấp). */
+function suoiKhi(P, R, X) {
+  const h = X.h, m = R.meas; if (P.fam === 'tunnel' || m.t == null) return null;
+  const qN = planQ(P, h), qS = R.S ? planQ(R.S, h) : qN, G = 0.335 * qN + h.U * h.Aenv;
+  const need = Math.max(0, 0.335 * (qN - qS) * (m.t - X.To)) + Math.max(0, G * (R.mt - 0.5 - m.t)), kw = h.heater.kw;
+  if (kw == null) return { need, kw: null, thieuC: null };
+  const thieuW = Math.max(0, need - kw * 1000);
+  return { need, kw, thieuC: thieuW / G, conDu: !!(R.S && R.S.suoi) && need > 0 && thieuW === 0 };
+}
+
 /* ---------- Mức theo khí đo được (luật 12) ---------- */
 function gasLevel(co2, nh3) {
   let lv = 0; const notes = [];
@@ -708,18 +744,41 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     }
     /* sàn chất lượng khí trước nhiệt (luật 3, 12; A2 14.85: giữ ≤ 3.000 ppm): CO₂ đo ≥ 3.000 → lưu lượng đưa CO₂ về 2.800
        (cân bằng khối lượng từ lưu lượng đang chạy; 2.800 = chừa 200 ppm dưới 3.000 — quy ước). 2.500–3.000 chỉ theo dõi. */
+    /* B1 (14.102, anh duyệt 25/12): khí độc trước nhiệt — CO₂ ≥ 3.000 hoặc NH₃ ≥ 20 là sàn cứng: lưu lượng ≥ max(đang chạy, Q khí);
+       luật 6, gà lạnh, sức chứa cửa vách chỉ còn là cảnh báo. Q CO₂: cân bằng khối lượng từ lưu lượng đang chạy, đưa về 2.800 (quy ước, chừa 200 ppm).
+       NH₃ ≥ 20: +1 nấc (= +30% gió như nấc hẹn giờ, quy ước) tới trần 2 × sàn; nền ướt là nguyên nhân chính (MSU P2804: thông gió tối thiểu thường không kiềm được NH₃).
+       Gà < 10 ngày mà sưởi không đủ / chưa có kW: chỉ tăng 1 nấc, đo lại CO₂ sau 10 phút. */
     let qCO2 = 0;
-    if (meas.co2 != null && meas.co2 >= 3000) {
-      const qNeed = qS * (meas.co2 - 420) / (2800 - 420); qCO2 = qNeed;
-      if (planQ(N, h) < qNeed) {
-        let P = Object.assign({}, N, { keep: false, fromModel: false }), guard = 0, maxed = false;
-        { const Xc = Object.assign({}, X, { side: R.dirGa != null ? Math.min(R.dirGa, 0) : Math.min(side, 0) }); if (hardCheck(P, Xc).some(k => k.startsWith('gian_') || k === 'khong_co_phun')) P = Object.assign({}, P, { gian: false, phun: false, gianInfo: null }); }
-        while (planQ(P, h) < qNeed && guard++ < 20) { const s1 = stepPlan(P, +1, Object.assign({}, X, { side: R.dirGa != null ? Math.min(R.dirGa, 0) : Math.min(side, 0) }), { noTunnel: (R.dirGa ?? side) <= 0, keepHeat: true }); if (s1.max) { maxed = true; break; } P = s1.P; }
-        N = P; how = (R.dirGa != null && how ? how + ' ' : '') + `CO₂ ${vn(meas.co2, 0)} ppm → tăng thông gió tới ~${vn(qNeed / 1000, 0)} nghìn m³/h${N.suoi ? ', sưởi giữ nhiệt' : ''}${maxed ? ' (chưa đạt trong ràng buộc — kiểm quạt, cửa vách)' : ''}.`;
+    const khiCao = (meas.co2 != null && meas.co2 >= 3000) || (meas.nh3 != null && meas.nh3 >= 20);
+    let qKhi = 0;
+    if (khiCao) {
+      const dirK = R.dirGa ?? side, XK = Object.assign({}, X, { side: Math.min(dirK, 0) });
+      if (meas.co2 != null && meas.co2 >= 3000) qCO2 = qS * (meas.co2 - 420) / (2800 - 420);
+      const nac = q => Math.max(q * 1.3, q + 0.1 * h.qv);
+      const qNH3 = meas.nh3 != null && meas.nh3 >= 20 && qS < 2 * X.floorQ * 0.999 ? Math.min(2 * X.floorQ, nac(qS)) : 0;
+      const qG = Math.max(qCO2, qNH3, qS);
+      const cold = dirK < 0, heatOK = dirK <= 0 && !(h.heater.kw === 0);
+      let r = khiPlan(N, XK, qG, { cold, heat: heatOK && (S.suoi || cold) });
+      let sk = r.P.suoi ? suoiKhi(r.P, R, XK) : null;
+      /* chưa sưởi mà tăng gió làm nguội dưới mục tiêu → bật sưởi (lạnh / trong vùng) */
+      if (!r.P.suoi && heatOK && r.P.fam !== 'tunnel') { const s2 = suoiKhi(r.P, R, XK); if (s2 && s2.need > 500) { r.P = Object.assign({}, r.P, { suoi: true }); sk = s2; } }
+      let tungNac = false;
+      if (d < 10 && r.P.fam !== 'tunnel' && sk && (sk.kw == null || sk.thieuC > 0.5) && qG > nac(qS) * 1.001) {
+        const r1 = khiPlan(N, XK, Math.max(qS, Math.min(qG, nac(qS))), { cold, heat: r.P.suoi }); r = r1; sk = r.P.suoi ? suoiKhi(r.P, R, XK) : null; tungNac = planQ(r.P, h) < qG * 0.999;
       }
+      if (planQ(r.P, h) < qS * 0.999) r = { P: Object.assign({}, S, { keep: false }), max: true };
+      qKhi = planQ(r.P, h);
+      N = r.P;
+      R.khi = { qS, qG, qN: qKhi, suoiK: !!N.suoi, max: r.max && qKhi < qG * 0.999, sk, tungNac, chanDoan: meas.co2 != null && meas.co2 >= 3000 && qS >= X.floorQ * 0.98 };
+      const goal = Math.max(qCO2, qNH3);
+      how = (R.dirGa != null && how ? how + ' ' : lechQuaLon ? 'Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3). ' : '') + `Khí độc ưu tiên trước nhiệt (${[meas.co2 >= 3000 ? `CO₂ ${vn(meas.co2, 0)} ppm` : '', meas.nh3 >= 20 ? `NH₃ ${vn(meas.nh3, 0)} ppm` : ''].filter(Boolean).join(', ')}) → `
+        + (goal > qS * 1.001 ? `tăng thông gió lên ít nhất ~${vn(goal / 1000, 0)} nghìn m³/h` : 'giữ thông gió (đã ở trần 2 × sàn cho NH₃ — xử lý nền)')
+        + (tungNac ? ` — gà < 10 ngày, sưởi ${sk && sk.kw == null ? 'chưa có thông số' : 'không đủ'}: trước mắt tăng 1 nấc (~${vn(qKhi / 1000, 0)} nghìn m³/h), đo lại CO₂ sau 10 phút, còn ≥ 3.000 thì tăng tiếp` : '')
+        + (N.suoi ? ', sưởi giữ nhiệt' : '') + (R.khi.max && !tungNac ? ' (hết quạt — chưa đạt, kiểm quạt / cửa vách)' : '') + '.';
     }
-    /* luật 6 hai đầu (14.96): gà không lạnh, tunnel trong cuộc, cách đạt đủ luật 6 (A) đem so với các số quạt tunnel chỉ vướng đầu giàn */
-    if (side >= 0 && h.fans.n > 0 && (N.fam === 'tunnel' || S.fam === 'tunnel') && !(R.ga && !R.ga.khop)) {
+    /* luật 6 hai đầu (14.96): gà không lạnh, tunnel trong cuộc, cách đạt đủ luật 6 (A) đem so với các số quạt tunnel chỉ vướng đầu giàn.
+       Khí độc cao: bỏ qua (khí trước luật 6 — B1 14.102) */
+    if (!khiCao && side >= 0 && h.fans.n > 0 && (N.fam === 'tunnel' || S.fam === 'tunnel') && !(R.ga && !R.ga.khop)) {
       const rA = okPlan(N, X) ? { P: N, why: [] } : repair(N, X, M), A = rA.P;
       const c = chonQuatLuat6(R, X, A, S, qCO2, LV[lvT.muc][2]);
       const moTaA = A.fam === 'tunnel' ? `${A.n} quạt tunnel` : A.fam === 'chuyen_tiep' ? 'về chuyển tiếp qua cửa vách' : 'về thông gió tối thiểu';
@@ -748,7 +807,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       }
     }
     /* cách đã cân theo luật 6 hai đầu (N.l6): đầu giàn lạnh là chấp nhận có cảnh báo, không sửa lại */
-    if (!hardCheck(N, X).every(k => k === 'dau_gian_lanh' && N.l6)) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
+    if (!hardCheck(N, X).every(k => k === 'dau_gian_lanh' && (N.l6 || khiCao))) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
+    /* khí độc: sửa ràng buộc không được kéo lưu lượng dưới mức đã chọn cho khí (B1) */
+    if (khiCao && planQ(N, h) < qKhi * 0.999) { const XK = Object.assign({}, X, { side: Math.min(R.dirGa ?? side, 0) }); N = khiPlan(N, XK, qKhi, { cold: (R.dirGa ?? side) < 0, heat: !!(R.khi && R.khi.suoiK) }).P; }
+    if (khiCao && hardCheck(N, X).includes('dau_gian_lanh')) { const g = dauGian(N, X); R.l6 = { lech: g.lech, do: g.do, n: N.n }; }
     /* dòng cửa vách cho cách chạy không lấy từ mô hình: tính theo đúng lưu lượng của cách đó */
     if (!N.fromModel && N.fam !== 'tunnel') N.cua = C.inlets(h, (N.T1 && N.T2 != null) ? planQ(Object.assign({}, N, { T1: null, T2: null }), h) : Math.max(planQ(N, h), 1));
   } else {
@@ -822,8 +884,16 @@ const qlDanShown = R => toiDa(R) && R.lv.phia === 'nong' && LV[R.lv.muc][2] >= 2
    chiếm chỗ còn lại tới 3 việc, thừa thì gộp một dòng (soát 24/12 vòng 1 mục 1) */
 function viec(R) {
   const lv = R.lv, N = R.N, d = R.d, m = R.meas, khi = [], kiem = [];
-  if (m.co2 != null && m.co2 >= 2500) khi.push(m.co2 >= 3000 ? 'CO₂ ≥ 3.000: rút thời gian nghỉ / thêm quạt ngay (xem bảng).' : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
-  if (m.nh3 != null && m.nh3 >= 10) khi.push(d <= 14 && m.co2 != null && m.co2 >= 3000 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
+  const K = R.khi;
+  if (m.co2 != null && m.co2 >= 2500) khi.push(m.co2 >= 3000
+    ? (K ? `CO₂ ≥ 3.000: khí độc ưu tiên trước nhiệt — tăng gió ngay theo bảng${K.tungNac ? ' (1 nấc vì gà con thiếu sưởi)' : ''}, đo lại CO₂ sau 10 phút.` : 'CO₂ ≥ 3.000: rút thời gian nghỉ / thêm quạt ngay — ghi cách đang chạy (bước 3) để app tính lưu lượng cần.')
+    : 'CO₂ 2.500–3.000: đạt chuẩn, theo dõi; đo lại cuối pha quạt nghỉ.');
+  if (m.nh3 != null && m.nh3 >= 10) khi.push(m.nh3 >= 20 ? (K && K.qN <= K.qS * 1.001 ? 'NH₃ ≥ 20: gió đã ở trần thải ẩm (2 × sàn) — xử lý nền ướt, máng uống rò nước; thông gió một mình thường không đủ.' : 'NH₃ ≥ 20: tăng 1 nấc gió (bảng) và xử lý nền ướt, máng uống rò nước — thông gió một mình thường không đủ.')
+    : d <= 14 && m.co2 != null && m.co2 >= 3000 ? 'NH₃ + CO₂ cao → thiếu thông gió: tăng thời gian bật.' : 'NH₃ cao: xử lý nền ướt, máng uống, rò nước.');
+  if (K && K.sk && K.sk.kw == null && N.suoi) kiem.push('Bật sưởi khi tăng gió đẩy khí — chưa có thông số kW máy sưởi nên app chưa biết đủ hay thiếu; xem gà có dồn cục không.');
+  else if (K && K.sk && K.sk.thieuC > 0.5) kiem.push(`Sưởi không đủ khi tăng gió: gà lạnh hơn mục tiêu ~${vn(K.sk.thieuC)}°C trong lúc đẩy khí — giới hạn thiết bị: thiếu sưởi; giảm dần gió khi CO₂ về dưới 3.000.`);
+  else if (K && K.sk && K.sk.conDu && N.suoi) kiem.push(`Tăng gió đẩy khí cần thêm ~${vn(K.sk.need / 1000, 0)} kW sưởi — kiểm máy sưởi còn dư công suất không (máy ${vn(K.sk.kw, 0)} kW đang chạy); gà dồn cục thì giảm 1 nấc gió.`);
+  if (K && K.chanDoan) kiem.push('Lưu lượng đang chạy theo tính toán đủ giữ CO₂ dưới 3.000 mà đo vẫn cao → quạt thực cấp ít hơn khai báo: kiểm quạt bẩn / dây curoa chùng, cửa vách kẹt đóng, hẹn giờ có chạy không, máy sưởi rò khói.');
   const changed = R.rows.filter(r => r.doi), maxedHot = lv.phia === 'nong' && toiDa(R), luat6 = lv.phia === 'nong' && !!R.S && R.maxed && !toiDa(R) && !R.canKiem && !(R.ga && !R.ga.khop) && R.luat6Thuc;
   if (lv.phia === 'lanh') kiem.push(d < 10 ? `Gà con bị lạnh — kiểm sưởi chạy đủ chưa, quây úm, gió lùa; xem gà có dồn cục không.${N.T1 ? ' Quạt chạy đúng hẹn giờ trong bảng.' : ''}` : 'Gà bị lạnh — kiểm gió lùa, chuồng hở.');
   else if (maxedHot) kiem.push('Đã hết khả năng thiết bị — giữ chạy tối đa như bảng' + (qlDanShown(R) ? '; áp dụng quản lý đàn khi nóng.' : '.'));

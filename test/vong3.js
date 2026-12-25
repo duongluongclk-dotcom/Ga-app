@@ -406,6 +406,22 @@ t('Soát 14.99 v2-N3: chưa ghi trạng thái, gà dồn cục → bảng không
 t('Soát 14.99 v2-N4: tunnel chưa chạy hết → không nói "tunnel đã chạy hết"', () => {
   const r = RP({ mode: 'tunnel', seg: { segGa: 'ratnong' }, vals: { age: 8, sN: 5, mT: 30.6, mR: 65, oT: 30, oR: 65 } }); return !/tunnel đã chạy hết/.test(r.html);
 });
+/* ---- soát 14.99 vòng 3 ---- */
+const cap = 54 * 3000;
+t('Soát 14.99 v3-C1 gà nóng + CO2 3600, 18 ngày, tunnel 3 + giàn (giàn trái luật tuổi) → lưu lượng đủ CO2 (bỏ gà thì đạt)', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'nong' }, vals: { age: 18, oT: 34, oR: 55, mT: 26, mR: 75, sN: 3, sGian: true, mCO2: 3600 } });
+  return r.dbg.qN >= r.dbg.qS * (3600 - 420) / 2380 * 0.98; });
+t('Soát 14.99 v3-C1b gà 🥵 6 ngày, 36°C, tunnel 2 + giàn → nếu tắt giàn thì phải thêm gió (không ấm hơn)', () => {
+  const r = RP({ mode: 'tunnel', seg: { segGa: 'ratnong' }, vals: { age: 6, oT: 36, oR: 45, mT: 30.5, mR: 67, sN: 2, sGian: true } });
+  return r.dbg.N.gian || r.dbg.qN > r.dbg.qS * 1.001; });
+t('Soát 14.99 v3-C2 lượt nhanh, gà 🥵 + số 🔴 nóng, gà 6 ngày → bảng không bật sưởi', () => {
+  const r = RP({ luot: 'N', seg: { segGa: 'ratnong' }, vals: { age: 6, oT: 20, oR: 85, mT: 35.7 } }); return !r.dbg.N.suoi; });
+t('Soát 14.99 v3-N1 chưa ghi trạng thái, gà dồn cục, sáng 26°C, 38 ngày → bảng không vượt sức chứa cửa vách', () => {
+  const r = RP({ mode: '', seg: { segGa: 'lanh' }, vals: { age: 38, oT: 26, oR: 75, mT: 25 } });
+  return !(r.dbg.N.fam === 'chuyen_tiep' && /chưa đủ diện tích cửa/.test(r.html)); });
+t('Soát 14.99 v3-N2 ẩm ước tính > 80% chặn bật giàn → nhắc đo khô–ướt, không quy cho luật 6 / giới hạn khí hậu', () => {
+  const r = RP({ mode: 'tunnel', vals: { age: 35, oT: 32, oR: 75, mT: 30.5, sN: 9 } });
+  return /khô–ướt/.test(r.html.split('Soát 14.99 v3-<details')[0]) && !/luật 6: gió ngoài mát/.test(r.html); });
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

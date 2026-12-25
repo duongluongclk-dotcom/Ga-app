@@ -3,7 +3,7 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-25.4';
+const APP_VERSION = '2026-12-25.5';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -275,7 +275,7 @@ function gianTxt(P) {
   if (g.kieu === 'gian_lien_tuc') return `Bơm giàn chạy (liên tục, hoặc 1–2 phút / nghỉ ≤ ${g.nghi_toi_da_phut} phút)`;
   /* D1 (anh duyệt 25/12, 14.108): Cobb 2021 không chạy bơm theo đồng hồ chu kỳ → bật / tắt theo nhiệt khí đầu quạt; số phút chỉ để hình dung */
   if (g.theo_nhiet && g.bat_khi_c == null) return 'Bơm giàn bật / tắt theo nhiệt';
-  if (g.bat_khi_c != null && g.tat_khi_c != null) return `Bơm giàn bật khi khí đầu quạt ≥ ${vn(g.bat_khi_c)}°C; tắt khi ≤ ${vn(g.tat_khi_c)}°C hoặc ẩm chuồng ≥ ${g.am_85_90 ? 90 : (g.tat_khi_am || 85)}%${g.tat_dau_gian_c != null ? ` hoặc khí đầu giàn ≤ ${vn(g.tat_dau_gian_c)}°C` : ''} — không chạy theo đồng hồ (mô hình ~1 phút bật / ${g.nghi_phut} phút nghỉ${g.dao_dong_c != null ? `, khí vào dao động ~${vn(g.dao_dong_c)}°C` : ''}${g.bat_khi_kho ? ', giàn khô chậm' : ''})${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
+  if (g.bat_khi_c != null && g.tat_khi_c != null) return `Bơm giàn bật khi khí đầu quạt ≥ ${vn(g.bat_khi_c)}°C; tắt khi ≤ ${vn(g.tat_khi_c)}°C hoặc ẩm chuồng ≥ ${g.am_85_90 ? 90 : (g.tat_khi_am || 85)}%${g.tat_dau_gian_c != null ? ` hoặc khí đầu giàn ≤ ${vn(g.tat_dau_gian_c)}°C` : ''} — không chạy theo đồng hồ${g.nghi_phut != null ? ` (mô hình ~1 phút bật / ${g.nghi_phut} phút nghỉ${g.dao_dong_c != null ? `, khí vào dao động ~${vn(g.dao_dong_c)}°C` : ''}${g.bat_khi_kho ? ', giàn khô chậm' : ''})` : ''}${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   if (g.bat_khi_kho) return `Bơm giàn hẹn giờ: bật 1 phút khi mặt giàn đã khô (mô hình ~${g.nghi_phut} phút — nhìn mặt giàn phía trên khô thì bật)${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
   return `Bơm giàn chạy: 1 phút / nghỉ ${g.nghi_phut} phút${g.dao_dong_c != null ? ` (khí vào dao động ~${vn(g.dao_dong_c)}°C)` : ''}${g.am_85_90 ? ' · ẩm 85–90%' : ''}`;
 }
@@ -323,7 +323,7 @@ function hardCheck(P, X) {
     if (meas.rhUoc) { if (meas.rh > 80 && X.S && !S0cool(X)) bad.push('gian_am_uoc_80'); }
     /* ẩm đo > 85% (luật 7 sửa 14.102, anh duyệt 25/12): giàn chỉ được chạy hẹn giờ đã tính theo ẩm đo (gianDo: 85–90% khi mát hơn ≥ 1°C, > 90% không giàn) */
     else if (meas.rh > 85 && !(P.gian && !P.phun && P.gianInfo && P.gianInfo.doAm && Math.abs(planQ(P, X.h) / P.gianInfo.qDo - 1) < 0.02)) bad.push('gian_am_85');
-    if (d < 25 && !P.phun && meas.t <= C.target(d, meas.rh) + 2.8) bad.push('gian_ga_nho');
+    if (d < 25 && !P.phun) { const k = khongGian(P, X); if (k.t <= C.target(d, k.rh) + 2.8) bad.push('gian_ga_nho'); }
     if (P.phun && !h.fog.co) bad.push('khong_co_phun');
     if (P.fam !== 'tunnel') bad.push('gian_khong_tunnel');
     if (side < 0) bad.push('gian_khi_lanh');
@@ -338,6 +338,14 @@ function hardCheck(P, X) {
   return bad;
 }
 const okPlan = (P, X) => hardCheck(P, X).length === 0;
+/* Luật giàn gà < 25 ngày (khí > mục tiêu + 2,8°C) xét trên khí KHÔNG có giàn, như lõi (soát 14.109 v3, anh duyệt sửa 25/12):
+   giàn đang chạy (tunnel, không phun) → nhiệt / ẩm đo + phần giàn làm mát theo mô hình (cách đang chạy → cách P không giàn); không giàn → số đo như cũ. */
+function khongGian(P, X) {
+  const { h, d, To, RHo, meas } = X, S = X.S;
+  if (!S || S.fam !== 'tunnel' || !S.gian || S.phun || meas.t == null) return { t: meas.t, rh: meas.rh };
+  const a = C.gianTheoPhi(h, d, To, RHo, planQ(S, h), phiGian(S) ?? 1), b = C.gianTheoPhi(h, d, To, RHo, planQ(P, h), 0);
+  return { t: meas.t + (b.Ti - a.Ti), rh: Math.max(1, Math.min(100, (meas.rh ?? a.Ri) + (b.Ri - a.Ri))) };
+}
 /* nhiệt đầu giàn: số đo nếu có; không chạy giàn/phun thì chính là nhiệt ngoài; chạy giàn mà chưa đo thì theo mô hình (bỏ qua khi mô hình lệch quá xa).
    Trả cảm nhận đầu giàn − mục tiêu và nguồn số (đo / ước tính) */
 function dauGian(P, X) {
@@ -442,7 +450,8 @@ function nguongGian(P, X) {
   if (!P || P.fam !== 'tunnel' || !P.gian || P.phun || !P.gianInfo || P.gianInfo.kieu !== 'gian_hen_gio' || P.gianInfo.neo_nhiet != null) return P;
   let g = P.gianInfo;
   if (g.bat_khi_c == null) { const l = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, planQ(P, X.h), phiGian(P) ?? 1).lich; if (!l || l.bat_khi_c == null) return P;
-    g = Object.assign({}, g, { bat_khi_c: l.bat_khi_c, tat_khi_c: l.tat_khi_c, tat_khi_am: g.am_85_90 ? 90 : l.tat_khi_am, tat_dau_gian_c: l.tat_dau_gian_c }); }
+    g = Object.assign({}, g, { bat_khi_c: l.bat_khi_c, tat_khi_c: l.tat_khi_c, tat_khi_am: g.am_85_90 ? 90 : l.tat_khi_am, tat_dau_gian_c: l.tat_dau_gian_c },
+      g.nghi_phut == null ? { nghi_phut: l.nghi_phut, dao_dong_c: l.dao_dong_c, bat_khi_kho: l.bat_khi_kho } : {}); }
   const ln = lechNhiet(X); if (ln) g = neoNguong(g, ln);
   return Object.assign({}, P, { gianInfo: g });
 }
@@ -521,7 +530,7 @@ function stepPlan(S, dir, X, opt) {
   /* giàn hẹn giờ theo ẩm đo phải tính lại cho lưu lượng của từng ứng viên (soát 14.102 v2 C1) */
   const add = (why, ch) => { let P = ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}, dir < 0 ? { gian: false, phun: false } : {}, ch), X);
     if (P.gian && !P.phun && P.fam === 'tunnel' && !X.meas.rhUoc && X.meas.rh > 85 && !ch.gianInfo) P = boGianTraiLuat(Object.assign({}, P, { gianInfo: null }), X);
-    cands.push({ why, P }); };
+    cands.push({ why, P, allowCold: !!ch.allowCold }); };
   if (dir > 0) {
     if (base.suoi && !opt.keepHeat) add('tắt sưởi', {});
     /* 1 nấc hẹn giờ = tăng gió ~30% (tối thiểu thêm 10% công suất 1 quạt) */
@@ -553,6 +562,9 @@ function stepPlan(S, dir, X, opt) {
     /* đã ở trần gió mà bật giàn ngay số quạt này làm đầu giàn quá lạnh (luật 6) → bật giàn, bớt quạt tới khi đầu giàn đạt (như lõi: gió trước hay giàn trước theo cách mát hơn) — B5 14.104 */
     if (capHit && base.fam === 'tunnel' && !base.gian && !base.phun && !(d < 10 && h.fog.co) && base.n > 1) for (let k = base.n - 1; k >= 1; k--) add(`bật bơm giàn, giảm còn ${k} quạt (đầu giàn không quá lạnh)`, { gian: true, n: k });
   } else {
+    /* gà lạnh vì giàn chạy nhiều mà tắt hẳn giàn thì đầu quạt vượt vùng trên (trưa nóng) → nấc nhỏ hơn: giảm giàn (được qua luật "không giàn khi lạnh") */
+    { const gg = giamGian(base, X); if (gg) { const r0 = C.gianTheoPhi(h, d, To, X.RHo, planQ(base, h), 0);
+      { const ac = r0.gfan > C.upperBand(d); add('giảm giàn: bơm bật / tắt theo nhiệt (tắt hẳn thì quá nóng)', Object.assign({ gian: true, phun: false, gianInfo: gg.gianInfo, allowCold: ac }, ac ? { giamGianLanh: true } : {})); } } }
     if (base.gian || base.phun) add('tắt giàn / phun', { gian: false, phun: false });
     if (base.fam === 'tunnel' && h.fans.vfd && base.hz > 30) add('giảm Hz', { hz: Math.max(30, base.hz - 10) });
     if (!timer && base.n > 1) add('bớt 1 quạt', { n: base.n - 1 });
@@ -566,15 +578,29 @@ function stepPlan(S, dir, X, opt) {
     if (!opt.noHeat && !base.suoi && base.fam !== 'tunnel' && !base.gian && !base.phun) add('bật sưởi', { suoi: true, fam: 'toi_thieu' });
   }
   const coolerThan = (P, B) => planQ(P, h) > planQ(B, h) * 1.001 || (B.suoi && !P.suoi) || ((P.gian || P.phun) && !(B.gian || B.phun)) || (P.fam === 'tunnel' && B.fam !== 'tunnel') || (kieuGian(B) === 'hg' && kieuGian(P) === 'lt') || (kieuGian(B) === 'hg' && kieuGian(P) === 'hg' && (phiGian(P) ?? 0) > (phiGian(B) ?? 0) + 0.01);
-  const warmerThan = (P, B) => planQ(P, h) < planQ(B, h) * 0.999 || (P.suoi && !B.suoi) || ((B.gian || B.phun) && !(P.gian || P.phun)) || (B.fam === 'tunnel' && P.fam !== 'tunnel');
+  const warmerThan = (P, B) => planQ(P, h) < planQ(B, h) * 0.999 || (P.suoi && !B.suoi) || ((B.gian || B.phun) && !(P.gian || P.phun)) || (B.fam === 'tunnel' && P.fam !== 'tunnel') || (B.gian && P.gian && !B.phun && !P.phun && (phiGian(P) ?? 1) < (phiGian(B) ?? 1) - 0.01);
   for (const c of cands) {
     const right = dir > 0 ? coolerThan(c.P, base) && !(c.P.suoi && !base.suoi) : warmerThan(c.P, base) && !((c.P.gian || c.P.phun) && !(base.gian || base.phun)) && planQ(c.P, h) <= Math.max(qBase, X.floorQ) * 1.001;
-    if (right && okPlan(c.P, X)) return { P: c.P, why: [c.why], capHit };
+    if (right && (okPlan(c.P, X) || (c.allowCold && hardCheck(c.P, X).every(k => k === 'gian_khi_lanh')))) return { P: c.P, why: [c.why], capHit };
   }
   /* không có nấc nào đạt: ít nhất đưa về sàn khí + luật 8 (và tắt sưởi nếu đang nóng) */
   const fb = ensureFloor(Object.assign({}, base, heatHot ? { suoi: false } : {}), X);
   const changed = planQ(fb, h) !== planQ(S, h) || fb.suoi !== S.suoi || fb.T1 !== S.T1;
   return { P: fb, why: [changed ? (dir > 0 ? 'đưa về sàn khí / luật 8, tắt sưởi' : 'đưa về sàn khí / luật 8') : (dir > 0 ? (capHit ? `gió đã ở trần có ích theo tuổi (~${vn(tranGio(h, d), 2)} m/s) — thêm quạt không mát thêm` : 'đã hết cách tăng làm mát trong ràng buộc') : 'đã ở mức gió sàn — kiểm sưởi, gió lùa, chuồng hở')], max: !changed, capHit };
+}
+/* Giảm giàn thay vì tắt hẳn (anh duyệt sửa 25/12, lỗi gà con giữa trưa nóng): giàn đang chạy nhiều hơn mức bộ điều nhiệt cần
+   (liên tục, hoặc φ lớn hơn) → bơm bật / tắt theo nhiệt ở φ của bộ điều nhiệt đặt đúng (lõi phiTheoNhiet: chặn ẩm 85% và đầu giàn ≥ MT − 2).
+   Trả cách chạy mới hoặc null khi không giảm được. */
+function giamGian(P, X) {
+  if (!P || P.fam !== 'tunnel' || !P.gian || P.phun || X.To < 28) return null;
+  const Q = planQ(P, X.h), phi0 = phiGian(P) ?? 1;
+  /* có ẩm đo: φ theo ẩm đo (gianDo — neo ẩm, chặn 85 / 90% và đầu giàn), để qua được luật ẩm đo của hardCheck */
+  if (!X.meas.rhUoc && X.meas.rh != null) { const g = gianDo(Object.assign({}, P, { gianInfo: null }), X);
+    if (g && g.phi > 0 && g.phi < Math.min(0.999, phi0 - 0.01) && g.info) return Object.assign({}, P, { gianInfo: Object.assign({}, g.info, { phi: g.phi }) }); }
+  const phi = C.phiTheoNhiet(X.h, X.d, X.To, X.RHo, Q);
+  if (!(phi < phi0 - 0.01) || phi >= 0.999) return null;
+  const l = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, Q, phi).lich; if (!l || l.kieu !== 'gian_hen_gio') return null;
+  return Object.assign({}, P, { gianInfo: Object.assign({}, l, { phi }) });
 }
 /* Sửa một cách chạy cho hết vi phạm ràng buộc cứng, theo phía của mức đo; không được thì dùng cách của mô hình nếu nó đạt ràng buộc */
 function repair(P, X, M) {
@@ -591,11 +617,12 @@ function repair(P, X, M) {
      hai đầu theo lõi (đầu giàn dưới MT−2, đầu quạt trên vùng trên — gianTheoPhi), chọn cách nhỏ nhất; bằng nhau giữ cách gần cách đang chạy hơn.
      Số đo lệch dự báo lớn: chỉ bớt 1 quạt mỗi lượt (soát 14.104 v2, v3) */
   const bQ = hardCheck(Q, X);
-  if (X.side >= 0 && Q.fam === 'tunnel' && Q.gian && !Q.phun && Q.n > 1 && bQ.length && bQ.every(k => k === 'dau_gian_lanh')) {
+  if (X.side >= 0 && Q.fam === 'tunnel' && Q.gian && !Q.phun && Q.n >= 1 && bQ.length && bQ.every(k => k === 'dau_gian_lanh')) {
     const up = C.upperBand(X.d), xau = P => { const r = C.gianTheoPhi(X.h, X.d, X.To, X.RHo, planQ(P, X.h), P.gian ? (phiGian(P) ?? 1) : 0); return Math.max(0, -2 - r.gin, r.gfan - up); };
     const ds = [], kMin = X.skipDauGian ? Q.n - 1 : 1;
     const tat = Object.assign({}, Q, { gian: false, phun: false, gianInfo: null });
     if (okPlan(tat, X)) ds.push({ P: tat, x: xau(tat), lo: 0, why: 'tắt giàn / phun (luật 6 đầu giàn)' });
+    const gg = giamGian(Q, X); if (gg && okPlan(gg, X)) ds.push({ P: gg, x: xau(gg), lo: 0, why: 'bơm giàn bật / tắt theo nhiệt thay vì chạy liên tục (đầu giàn không quá lạnh — luật 6)' });
     for (let k = Q.n - 1; k >= kMin; k--) {
       let P = ensureFloor(Object.assign({}, Q, { n: k }), X); if (P.n !== k) break;
       if (P.gianInfo && P.gianInfo.doAm) P = boGianTraiLuat(Object.assign({}, P, { gianInfo: null }), X);
@@ -972,7 +999,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       }
     }
     /* cách đã cân theo luật 6 hai đầu (N.l6): đầu giàn lạnh là chấp nhận có cảnh báo, không sửa lại */
-    if (!hardCheck(N, X).every(k => (k === 'dau_gian_lanh' && (N.l6 || khiCao || N.gaGian)) || (k === 'gian_ga_nho' && N.gaGian))) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
+    if (!hardCheck(N, X).every(k => (k === 'dau_gian_lanh' && (N.l6 || khiCao || N.gaGian)) || (k === 'gian_ga_nho' && N.gaGian) || (k === 'gian_khi_lanh' && N.giamGianLanh))) { const r = repair(N, X, M); N = r.P; if (r.why.length) how += (how ? ' ' : '') + 'Sửa theo ràng buộc: ' + r.why.join(', ') + '.'; }
     /* khí độc: sửa ràng buộc không được kéo lưu lượng dưới mức đã chọn cho khí (B1) */
     if (khiCao && planQ(N, h) < qKhi * 0.999) { const XK = Object.assign({}, X, { side: Math.min(R.dirGa ?? side, 0) }); N = khiPlan(N, XK, qKhi, { cold: (R.dirGa ?? side) < 0, heat: !!(R.khi && R.khi.suoiK) }).P; }
     if (khiCao && hardCheck(N, X).includes('dau_gian_lanh')) { const g = dauGian(N, X); R.l6 = { lech: g.lech, do: g.do, n: N.n }; }

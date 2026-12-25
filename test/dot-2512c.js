@@ -100,6 +100,30 @@ t('D1 lõi: phiTheoNhiet — φ trong [φ nhỏ nhất, 1], không vượt φ gi
 t('D1 bước 3: trại bơm theo nhiệt → bảng hiện ngưỡng khuyến cáo để đối chiếu bộ điều khiển (không chỉ "theo nhiệt")', () => {
   const r = R({ mode: 'tunnel', vals: dungMoHinh(35, 34, 60) }), m = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td><td>[^<]*<\/td><td>([^<]*)<\/td>/); return !!m && /bật khi khí đầu quạt ≥/.test(m[2]); });
 
+/* ---- Luật giàn gà < 25 ngày xét trên khí không giàn (lỗi có từ trước, anh duyệt sửa 25/12) ---- */
+const gaCon = (extra) => { const d = 3, To = 36, R0 = 45, o = C.recommend(H, d, To, R0), n = o.quat.khong_bien_tan.so_quat;
+  const sm = C.simulate(H, d, To, R0, { mode: 'tunnel', so_quat: n, hz: 50, gian: true, gian_phi: o.gian.phi });
+  return R({ mode: 'tunnel', vals: Object.assign({ age: d, sN: n, sGian: true, mT: +sm.t.toFixed(1), mR: Math.round(sm.rh), mTf: +sm.dau_quat.toFixed(1), mRf: Math.round(sm.rh_dau_quat), oT: To, oR: R0 }, extra) }); };
+t('Gà con 3 ngày, ngoài 36°C/45%, 1 quạt + giàn (theo nhiệt), đo trong mục tiêu → không khuyên tắt giàn (tắt thì đầu quạt ~36,8°C)', () => { const r = gaCon({ sGianNhiet: true }); return !!r.dbg.N.gian && !/undefined/.test(r.html); });
+t('Gà con 3 ngày, như trên nhưng trại ghi giàn hẹn giờ nghỉ 120 phút → không khuyên tắt giàn', () => !!gaCon({ sGianNghi: 120 }).dbg.N.gian);
+t('Gà con 3 ngày, như trên, giàn liên tục → không khuyên tắt giàn', () => !!gaCon({}).dbg.N.gian);
+t('Gà con 3 ngày, 36°C/45%, giàn liên tục làm gà lạnh 🟠 (số đo = mô hình liên tục) → giảm giàn (bật / tắt theo nhiệt), không tắt hẳn (tắt thì đầu quạt ~36,8°C)', () => {
+  const sm = C.simulate(H, 3, 36, 45, { mode: 'tunnel', so_quat: 1, hz: 50, gian: true });
+  const r = R({ mode: 'tunnel', vals: { age: 3, sN: 1, sGian: true, mT: +sm.t.toFixed(1), mR: Math.round(sm.rh), mTf: +sm.dau_quat.toFixed(1), mRf: Math.round(sm.rh_dau_quat), oT: 36, oR: 45 } });
+  const g = r.dbg.N.gianInfo; return r.dbg.N.gian && !!g && g.kieu === 'gian_hen_gio' && g.phi < 0.95; });
+t('Gà 30 ngày, ngoài 29°C/60%, giàn liên tục, gà lạnh, tắt giàn vẫn không quá nóng → tắt giàn như cũ (không giữ giàn khi lạnh)', () => {
+  const sm = C.simulate(H, 30, 29, 60, { mode: 'tunnel', so_quat: 4, hz: 50, gian: true });
+  const r = R({ mode: 'tunnel', vals: { age: 30, sN: 4, sGian: true, mT: +(sm.t - 2).toFixed(1), mR: Math.round(sm.rh), oT: 29, oR: 60 } });
+  return r.dbg.phia !== 'lanh' || !r.dbg.N.gian; });
+t('Bất biến gà < 25 ngày, ngoài 36°C/45%, đang chạy giàn (liên tục / theo nhiệt), số đo = mô hình → nếu khuyên tắt giàn thì tắt xong đầu quạt không vượt vùng trên quá 1°C (6 ca)', () => {
+  for (const d of [2, 5, 14]) for (const nhiet of [false, true]) { const o = C.recommend(H, d, 36, 45); if (!o.gian || o.gian.kieu === 'phun_suong') continue; const k = o.quat.khong_bien_tan.so_quat;
+    const sm = C.simulate(H, d, 36, 45, { mode: 'tunnel', so_quat: k, hz: 50, gian: true, gian_phi: nhiet ? o.gian.phi : 1 });
+    const r = R({ mode: 'tunnel', vals: Object.assign({ age: d, sN: k, sGian: true, mT: +sm.t.toFixed(1), mR: Math.round(sm.rh), mTf: +sm.dau_quat.toFixed(1), mRf: Math.round(sm.rh_dau_quat), oT: 36, oR: 45 }, nhiet ? { sGianNhiet: true } : {}) }), N = r.dbg.N;
+    if (N.fam === 'tunnel' && !N.gian && C.gianTheoPhi(H, d, 36, 45, C.tunQ(H, N.n, N.hz || 50), 0).gfan > C.upperBand(d) + 1) return false; }
+  return true; });
+t('Gà con 10 ngày, ngoài 30°C/60%, tunnel không giàn, đo dưới mục tiêu + 2,8 → vẫn không bật giàn (luật gà nhỏ giữ nguyên khi không giàn)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 10, sN: 2, mT: 28.5, mR: 60, oT: 30, oR: 60 } }); return !r.dbg.N.gian; });
+
 /* ---- D3: ẩm ngoài > 75% chỉ cảnh báo ---- */
 t('D3 lõi: chạy giàn khi ẩm ngoài > 75% → ghi chú gian_am_ngoai_75; ẩm ngoài ≤ 75% thì không', () => {
   const a = C.recommend(H, 35, 32, 80), b = C.recommend(H, 35, 34, 60);

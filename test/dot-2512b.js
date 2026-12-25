@@ -41,6 +41,27 @@ t('B3′-3 11 ngày, tunnel 1, ngoài 22°C, đo 29°C (đầu giàn lạnh hơn
   const r = R({ mode: 'tunnel', vals: { age: 11, sN: 1, mT: 29, mR: 75, oT: 22, oR: 75 } });
   return r.dbg.N.fam !== 'tunnel' && /nóng thêm khi về cửa vách/.test(r.dbg.how) && !/đã hết cách/.test(r.dbg.how); });
 
+/* ---- Soát độc lập 14.104 vòng 1 (đỏ trên aa5a14e) ---- */
+/* 1 (Chặn): bật giàn khi mô hình không chạy giàn — dauGian lấy Tp = nhiệt ngoài (bỏ qua làm mát của giàn) và MT ở ẩm 80%
+   → đầu giàn ước tính "ấm hơn" khi bật giàn. Đòi: bảng bật giàn thì đầu giàn theo lõi (gianTheoPhi, φ=1, lưu lượng bảng)
+   không được vừa dưới MT−2 vừa lạnh hơn khi không bật giàn. */
+const gianLamDauGianLanh = (r, d, To, RHo) => {
+  const N = r.dbg.N; if (!N.gian) return false;
+  const g = C.gianTheoPhi(H, d, To, RHo, r.dbg.qN, 1), v = r.dbg.qN / (H.A * 3600), khong = C.feel(To, v, d) - C.target(d, RHo);
+  return g.gin < -2 && g.gin < khong - 0.5;
+};
+for (const [age, sN, mT, mR, oT, oR] of [[10, 3, 32.2, 65, 29, 55], [14, 3, 33, 55, 30, 45], [10, 3, 33, 55, 30, 45]])
+  t(`1 ${age} ngày, tunnel ${sN}, ngoài ${oT}°C/${oR}%, đo ${mT}°C → không bật giàn làm đầu giàn lạnh hơn MT−2 (lõi)`, () => {
+    const r = R({ mode: 'tunnel', vals: { age, sN, mT, mR, oT, oR } }); return !r.err && !gianLamDauGianLanh(r, age, oT, oR); });
+
+/* 2 (Nên sửa): có biến tần — nấc "tăng Hz" không qua trần gió có ích (B5: có biến tần thì gió ≤ trần) */
+const tran = d => Math.min(d >= 29 ? H.vmax : Math.min(C.ugaWind(d), C.vsat(d)), H.vmax);
+for (const [age, sN, sHz] of [[12, 4, 40], [12, 5, 30]])
+  t(`2 biến tần ${age} ngày, tunnel ${sN} × ${sHz} Hz, ngoài 32°C, đo 34°C → gió bảng ≤ trần ${tran(age).toFixed(2)} m/s (hoặc giữ gió đang chạy)`, () => {
+    const r = R({ mode: 'tunnel', vals: { age, sN, sHz, mT: 34, mR: 60, oT: 32, oR: 60 } }, { vfd: true });
+    const v = r.dbg.qN / (H.A * 3600), vS = r.dbg.qS / (H.A * 3600); return v <= Math.max(tran(age), vS) + 1e-6; });
+
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll, T };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

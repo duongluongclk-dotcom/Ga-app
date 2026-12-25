@@ -2154,6 +2154,12 @@ function dauGian(P, X) {
   const cool = P.gian || P.phun, modelTp = X.rec.khi && X.rec.khi.dau_gian != null ? X.rec.khi.dau_gian : To;
   /* số đo đầu giàn chỉ dùng cho cách chạy cùng trạng thái làm mát lúc đo (soát 14.96 v1 N1) */
   const dung = meas.dau_gian != null && !!cool === S0cool(X);
+  /* giàn (không phun) chưa đo đầu giàn: tính bằng lõi cho đúng lưu lượng và φ của cách chạy này — khí vào qua giàn chỉ phụ thuộc thời tiết ngoài
+     và giàn, không phụ thuộc chỗ mô hình chuồng lệch số đo (soát 14.104 v1: trước lấy khí ngoài khi mô hình không giàn → đầu giàn ấm sai chiều) */
+  if (!dung && P.gian && !P.phun && h.pad.area > 0) {
+    const r = C.gianTheoPhi(h, d, To, RHo, planQ(P, h), phiGian(P) ?? 1);
+    return { lech: r.gin, do: false, Tp: r.Tp, v: r.v };
+  }
   const Tp = dung ? meas.dau_gian : (cool ? (X.skipDauGian ? null : modelTp) : To);
   if (Tp == null) return { lech: null, do: false };
   return { lech: C.feel(Tp, v, d) - C.target(d, cool ? Math.max(RHo, 80) : RHo), do: dung, Tp, v };
@@ -2300,7 +2306,12 @@ function stepPlan(S, dir, X, opt) {
     /* 1 nấc hẹn giờ = tăng gió ~30% (tối thiểu thêm 10% công suất 1 quạt) */
     if (timer) { const t = timerFor(Math.max(qBase * 1.3, qBase + 0.1 * h.qv), h); add(t.T1 == null ? 'quạt chạy liên tục' : 'tăng thời gian bật / rút thời gian nghỉ', t); }
     if (!timer && base.n === 0) add('bật 1 quạt hẹn giờ', timerFor(Math.max(X.floorQ, 0.3 * h.qv), h));
-    if (!timer && base.hz < 50 && base.n > 0) add('tăng Hz', { hz: Math.min(50, base.hz + 10) });
+    if (!timer && base.hz < 50 && base.n > 0) {
+      /* tunnel có biến tần: chỉ tăng Hz tới mức còn trong trần gió có ích (B5, soát 14.104 v1) */
+      let hz = Math.min(50, base.hz + 10);
+      if (base.fam === 'tunnel') while (hz > base.hz && !trongTran(Object.assign({}, base, { hz }), h, d)) hz--;
+      if (hz > base.hz) add('tăng Hz', { hz }); else if (base.fam === 'tunnel') capHit = true;
+    }
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n && planQ(Object.assign({}, base, { n: base.n + 1, hz: 50 }), h) <= h.inletCapQ * 1.05) add('thêm 1 quạt', { n: base.n + 1, fam: 'chuyen_tiep' });
     if (base.fam !== 'tunnel' && !timer && base.n >= 1 && base.n < h.fans.n) {
       /* cửa vách hết sức chứa → mở thêm gió qua giàn (bơm tắt) tới khi đầu giàn chạm MT−2 (14.75) */

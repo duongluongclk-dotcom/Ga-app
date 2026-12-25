@@ -118,7 +118,7 @@ const ngay = C.tongHopNgay([r1, r2 /* … các cửa sổ trong ngày */]);
   `node kiem-loi-chung.js <lõi.js> <golden_v4_3.json> <golden_cam_bien_v1.json> <thoi-tiet-dong.json> <thoi-tiet-he.json>`
 
 ## 6b. Hai hàm thêm ngày 25/12 (14.99)
-- `amTuKhoUot(T, Tw, P = 1013,25 hPa)` → ẩm % từ nhiệt kế khô T và ướt Tw (°C), công thức máy khô–ướt có gió qua bầu ướt, A = 6,53·10⁻⁴ /K (WMO-No.8; ISO 7726 gió ≥ 3–5 m/s). Trả `null` khi Tw > T hoặc số vào sai.
+- `amTuKhoUot(T, Tw, P = 1013,25 hPa)` → ẩm % từ nhiệt kế khô T và ướt Tw (°C), công thức máy khô–ướt có gió qua bầu ướt, A = 6,53·10⁻⁴ /K (WMO-No.8; ISO 7726 gió ≥ 3–5 m/s). Trả `null` khi Tw > T + 0,05°C (sai số đọc) hoặc số vào sai; Tw lớn hơn T trong 0,05°C coi như Tw = T.
 - `gioiHan(h, d, To, RHo)` → phân rã giới hạn khi nóng:
   - `twb`: nhiệt kế ướt ngoài;
   - `gio_co_ich` = min(UGA, gió bão hòa);

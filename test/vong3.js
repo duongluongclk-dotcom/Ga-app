@@ -372,6 +372,16 @@ t('14.99-3: lõi gioiHan — làm mát không hạ quá ẩm 85%; cảm nhận k
   const h = C.house({ W: 14, L: 90, H: 2, N: 12600, fans: { n: 9, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, heater: { kw: 40 } });
   const g = C.gioiHan(h, 35, 35, 55); return g.kh.rh <= 85.01 && g.kh.cn <= g.chuong.cn + 1e-9 && g.twb > 27 && g.twb < 28.5 && g.kh.t >= g.twb;
 });
+/* ---- soát 14.99 vòng 1 ---- */
+t('Soát 14.99 v1-C1 CO2 3300 + dồn cục: không bớt gió dưới đang chạy', ()=>{ const r=RP({ mode:'chuyen_tiep', seg:{segGa:'lanh'}, vals:{ age:21, sN:2, mT:24.4, mR:63, mCO2:3300, oT:15, oR:75 } }); return r.dbg.qN >= r.dbg.qS*0.999; });
+t('Soát 14.99 v1-C1b CO2 3300 + dồn cục hẹn giờ: không giảm T1', ()=>{ const r=RP({ mode:'toi_thieu', seg:{segGa:'lanh'}, vals:{ age:10, sN:1, sT1:60, sT2:240, sSuoi:true, mT:31, mR:63, mCO2:3300, oT:12, oR:75 } }); return r.dbg.qN >= r.dbg.qS*0.999; });
+t('Soát 14.99 v1-C2 số lạnh 👁 + gà há mỏ, 6 quạt + giàn, ngoài 33: không tắt giàn', ()=>{ const r=RP({ mode:'tunnel', seg:{segGa:'nong'}, vals:{ age:35, sN:6, sGian:true, mT:22, mR:80, oT:33, oR:60 } }); return r.dbg.N.gian===true; });
+t('Soát 14.99 v1-N1 số đạt + gà há mỏ, đủ 9 quạt + giàn: không "hết khả năng thiết bị", có kiểm 6 điểm', ()=>{ const r=RP({ mode:'tunnel', seg:{segGa:'nong'}, vals:{ age:35, sN:9, sGian:true, mT:24.5, mR:80, oT:33, oR:60 } }); return !/hết khả năng thiết bị|Đang chạy tối đa thiết bị|thiết bị đã chạy tối đa/.test(r.html) && /Kiểm 6 điểm/.test(r.html); });
+t('Soát 14.99 v1-N2 lượt nhanh, số lạnh + gà há mỏ: không khuyên bật sưởi', ()=>{ const r=RP({ luot:'N', seg:{segGa:'nong'}, vals:{ age:10, mT:26, mR:60, oT:15, oR:80 } }); return !r.dbg.N.suoi && !/Chạy theo bảng: Sưởi/.test(r.html); });
+t('Soát 14.99 v1-N3 hồ sơ thiếu số quạt/lưu lượng: không ra số "chuồng theo hồ sơ ~x°C"', ()=>{ const r=RP({ prof:Object.assign({},S2,{fans_n:null,Qtun:null}), luot:'N', vals:{ age:35, mT:31.5, mR:75, oT:35, oR:55 } }); return !/chuồng theo hồ sơ[^;.]*~[\d,]+°C/.test(r.html); });
+t('Soát 14.99 v1-N4 mùa đông cửa vách lệch dự báo quá lớn: không bắt kiểm 6 điểm tunnel/giàn', ()=>{ const r=RP({ mode:'chuyen_tiep', vals:{ age:21, sN:2, mT:28, mR:60, oT:10, oR:80 } }); return !/Kiểm 6 điểm/.test(r.html); });
+t('Soát 14.99 v1-N6 chia sẻ: phía theo gà không đi với lệch ngược dấu', ()=>{ const r=RP({ mode:'toi_thieu', seg:{segGa:'lanh'}, vals:{ age:10, sN:1, sT1:60, sT2:240, sSuoi:true, mT:31, mR:63, oT:12, oR:75 } }); return !/lạnh: lệch [\d]/.test(r.share); });
+t('Soát 14.99 v1-N7 CSV có nguồn ẩm + hành vi gà', ()=>{ const r=RP({ mode:'tunnel', seg:{segGa:'nong'}, vals:{ age:30, sN:6, mT:30, oT:33, oR:60 } }); const h=r.csv.split('\n')[0]; return /am_nguon/.test(h) && /hanh_vi/.test(h); });
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

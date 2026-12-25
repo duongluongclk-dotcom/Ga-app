@@ -122,13 +122,16 @@ t('Bất biến gà < 25 ngày, ngoài 36°C/45%, đang chạy giàn (liên tụ
     if (N.fam === 'tunnel' && !N.gian && C.gianTheoPhi(H, d, 36, 45, C.tunQ(H, N.n, N.hz || 50), 0).gfan > C.upperBand(d) + 1) return false; }
   return true; });
 const khongKetLanh = r => { const row = r.html.match(/<tr class="(chg)?"><td>Giàn \/ phun<\/td>/), lanh = r.dbg.phia === 'lanh' && (r.dbg.muc === 'can_chu_y' || r.dbg.muc === 'khan');
-  return !(lanh && /Giữ cách đang chạy/.test(r.share || '')) && !(/giảm giàn/.test(r.dbg.how || '') && !(row && row[1])); };
+  return !(lanh && /Giữ cách đang chạy/.test(r.share || '') && !/giới hạn thiết bị/.test(r.dbg.how || '')) && !(/giảm giàn/.test(r.dbg.how || '') && !(row && row[1])); };
 t('Soát giàn gà con v1 Chặn: bơm theo nhiệt, gà con 🟠 lạnh (2 / 3 / 8 ngày, trưa nóng) → không kẹt "Giữ cách đang chạy"; nói giảm giàn thì dòng giàn đổi', () =>
   [{ age: 2, sN: 1, sGian: true, sGianNhiet: true, mT: 30.0, mR: 77, mTf: 30.3, mRf: 76, oT: 36, oR: 55 }, { age: 3, sN: 1, sGian: true, sGianNhiet: true, mT: 30.1, mR: 70, mTf: 30.5, mRf: 69, oT: 36, oR: 45 },
    { age: 8, sN: 1, sGian: true, sGianNhiet: true, mT: 27.7, mR: 68, mTf: 28.5, mRf: 67, oT: 34, oR: 40 }].every(v => khongKetLanh(R({ mode: 'tunnel', vals: v }))));
 t('Soát giàn gà con v1 Nên sửa: bơm theo nhiệt, gà 👁 lạnh (16 / 12 ngày, trưa nóng) → không khuyên tắt giàn khi chính app dự kiến 🔴 nóng', () =>
   [{ age: 16, sN: 2, sGian: true, sGianNhiet: true, mT: 26.8, mR: 68, mTf: 27.7, mRf: 67, oT: 34, oR: 40 }, { age: 12, sN: 2, sGian: true, sGianNhiet: true, mT: 28.0, mR: 68, mTf: 28.6, mRf: 67, oT: 36, oR: 40 }]
-    .every(v => { const r = R({ mode: 'tunnel', vals: v }); return !(/Khẩn nóng/.test(r.html.replace(/<[^>]+>/g, ' ').match(/Dự kiến sau chỉnh[^<]*?(Khẩn nóng)?/)?.[0] || '') && !r.dbg.N.gian); }));
+    .every(v => !/Dự kiến sau chỉnh: [^→]*→ 🔴 Khẩn nóng/.test(txt(R({ mode: 'tunnel', vals: v })))));   // soát v2: biểu thức cũ không bao giờ đỏ
+t('Soát giàn gà con v2: chỉ còn nấc tắt giàn mà dự kiến xấu hơn hiện tại (8 ngày 36°C/40%, 12 ngày 33°C/40%, 1 quạt + giàn theo nhiệt, gà hơi lạnh) → không tắt giàn, báo giới hạn', () =>
+  [{ age: 8, sN: 1, sGian: true, sGianNhiet: true, mT: 28.6, mR: 68, mTf: 29.3, mRf: 67, oT: 36, oR: 40 }, { age: 12, sN: 1, sGian: true, sGianNhiet: true, mT: 26.2, mR: 68, mTf: 27.3, mRf: 67, oT: 33, oR: 40 }]
+    .every(v => { const x = txt(R({ mode: 'tunnel', vals: v })); return !/Dự kiến sau chỉnh: [^→]*→[^.]*xấu hơn hiện tại/.test(x) && !/Dự kiến sau chỉnh[^.]*nóng[^.]*— xấu hơn/.test(x); }));
 t('Hai lượt nối tiếp: gà 3 ngày 36°C/45%, giàn liên tục làm gà lạnh → làm theo bảng (bơm theo nhiệt) → lượt 2 số đo = mô hình cách mới: không quay lại liên tục, không tắt giàn', () => {
   const s1 = C.simulate(H, 3, 36, 45, { mode: 'tunnel', so_quat: 1, hz: 50, gian: true });
   const r1 = R({ mode: 'tunnel', vals: { age: 3, sN: 1, sGian: true, mT: +s1.t.toFixed(1), mR: Math.round(s1.rh), mTf: +s1.dau_quat.toFixed(1), mRf: Math.round(s1.rh_dau_quat), oT: 36, oR: 45 } }), N1 = r1.dbg.N;

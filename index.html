@@ -2426,7 +2426,7 @@ function stepPlan(S, dir, X, opt) {
     /* đã ở trần gió mà bật giàn ngay số quạt này làm đầu giàn quá lạnh (luật 6) → bật giàn, bớt quạt tới khi đầu giàn đạt (như lõi: gió trước hay giàn trước theo cách mát hơn) — B5 14.104 */
     if (capHit && base.fam === 'tunnel' && !base.gian && !base.phun && !(d < 10 && h.fog.co) && base.n > 1) for (let k = base.n - 1; k >= 1; k--) add(`bật bơm giàn, giảm còn ${k} quạt (đầu giàn không quá lạnh)`, { gian: true, n: k });
   } else {
-    { const nn = namAmGian(base, X); if (nn) return { P: nn.P, why: [nn.why], capHit }; }
+    { const nn = namAmGian(base, X); if (nn) return { P: nn.P, why: [].concat(nn.why), capHit, max: !!nn.max }; }
     /* gà lạnh vì giàn chạy nhiều mà tắt hẳn giàn thì đầu quạt vượt vùng trên (trưa nóng) → nấc nhỏ hơn: giảm giàn (được qua luật "không giàn khi lạnh") */
     { const gg = giamGian(base, X); if (gg) { const r0 = C.gianTheoPhi(h, d, To, X.RHo, planQ(base, h), 0);
       { const ac = r0.gfan > C.upperBand(d); add('giảm giàn: bơm bật / tắt theo nhiệt (tắt hẳn thì quá nóng)', Object.assign({ gian: true, phun: false, gianInfo: gg.gianInfo, allowCold: ac }, ac ? { giamGianLanh: true } : {})); } } }
@@ -2482,6 +2482,10 @@ function namAmGian(base, X) {
   if (base.n > 1) { const P = ensureFloor(Object.assign({}, base, { n: base.n - 1 }), X); if (P.n === base.n - 1) { const x = diem(P); if (x != null) ds.push({ P, x, why: 'bớt 1 quạt, giữ giàn' }); } }
   { const P = Object.assign({}, base, { gian: false, phun: false, gianInfo: null }), x = diem(P); if (x != null) ds.push({ P, x, why: 'tắt giàn / phun' }); }
   const hop = ds.filter(c => hardCheck(c.P, X).every(k => k === 'gian_khi_lanh' && c.P.gian));
+  /* so với giữ cách đang chạy (soát giàn gà con v2): không nấc nào tốt hơn hiện tại quá 0,05°C → giữ, báo giới hạn thiết bị (tránh bật / tắt giàn qua lại) */
+  const xNay = diem(base);
+  if (xNay != null && (!hop.length || Math.min(...hop.map(c => c.x)) >= xNay - 0.05))
+    return { P: Object.assign({}, base, { giamGianLanh: true }), why: ['giữ giàn — giới hạn thiết bị: giàn chạy ngắn nhất vẫn hơi lạnh, tắt thì nóng hơn; nâng ngưỡng bật bơm, hoặc lắp phun sương ngoài trước giàn (mịn hơn)'], max: true };
   if (!hop.length) return null;
   const xMin = Math.min(...hop.map(c => c.x)), c = hop.find(c => c.x <= xMin + 0.05);
   return { P: c.P.gian ? Object.assign({}, c.P, { giamGianLanh: true }) : c.P, why: c.why };

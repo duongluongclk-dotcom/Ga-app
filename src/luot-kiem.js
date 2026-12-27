@@ -3,11 +3,13 @@
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-27.1';
+const APP_VERSION = '2026-12-27.2';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /* làm tròn về 0 thì không hiện dấu âm ("-0,0") — soát chữ 27/12 */
+/* số theo kiểu Việt, giữ số lẻ có thật (1,5 · 0,01) — cho dải và kích thước hồ sơ */
+const soVn = x => x == null || !isFinite(+x) ? '?' : vn(+x, +x === Math.round(+x) ? 0 : Math.round(+x * 10) === +x * 10 ? 1 : 2);
 const vn = (x, n = 1) => x == null || !isFinite(x) ? '—' : (Math.abs(+x) < 0.5 * Math.pow(10, -n) ? 0 : +x).toLocaleString('vi-VN', { minimumFractionDigits: n, maximumFractionDigits: n });
 const num = id => { const e = $(id); if (!e) return null; const v = String(e.value ?? '').trim(); if (v === '') return null; const x = parseFloat(v.replace(',', '.')); return isFinite(x) ? x : null; };
 const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -69,8 +71,15 @@ const FIELDS = [['trai', 'Trại', 'text'], ['ten', 'Chuồng', 'text'], ['W', '
   ['kw', 'Sưởi lắp đặt (kW, tổng)'], ['inl_n', 'Tổng số cửa vách'], ['inl_len', 'Dài 1 cửa (m)'], ['inl_max', 'Độ mở tối đa (cm)'],
   ['inl_type', 'Loại cửa (m³/h/cửa)', 'sel', [3000, 2500, 1450, 1350]], ['tight', 'Mức kín', 'sel', [[6, 'Kín tốt'], [10, 'Trung bình'], [15, 'Hở']]],
   ['quay', 'Quây úm', 'bool'], ['pad_rem', 'Giàn có rèm/cửa che chỉnh được', 'bool']];
-const DEF = { trai: 'Trại mẫu', ten: 'S2', W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, fog_cap: null, fog_lpm: null,
+/* hồ sơ đầu tiên = chuồng mẫu, số giả định (mau: true → báo ở dòng chuồng và mục thiếu thông số; 14.112) */
+const DEF = { trai: 'Chuồng mẫu', ten: 'S2', mau: true, W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, fog_cap: null, fog_lpm: null,
   kw: null, inl_n: null, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10, quay: false, pad_rem: false };
+/* chuồng mới: ô số để trống ("chưa có thông số"), không chép số chuồng mẫu (14.112 Chặn 2) */
+const TRONG = { W: null, L: null, H: null, N: null, fans_n: null, Qmin: null, Qtun: null, vfd: false, pad: null, fog: false, fog_cap: null, fog_lpm: null,
+  kw: null, inl_n: null, inl_len: null, inl_max: null, inl_type: 3000, tight: 10, quay: false, pad_rem: false };
+/* dải hợp lý khi lưu hồ sơ (quy ước 14.112): ngoài dải coi là gõ nhầm (mất dấu phẩy, thừa số 0) */
+const DAI_HS = { W: [5, 40], L: [10, 300], H: [1.5, 6], N: [100, 200000], fans_n: [1, 60], Qmin: [3000, 80000], Qtun: [3000, 80000], pad: [1, 500],
+  fog_cap: [1, 10], fog_lpm: [0.01, 5], kw: [0, 2000], inl_n: [0, 300], inl_len: [0.2, 5], inl_max: [1, 60] };
 const MISS = { 'chuong.rong': 'rộng chuồng', 'chuong.dai': 'dài chuồng', 'chuong.cao': 'cao chuồng', 'chuong.so_ga': 'số gà', 'quat.so_luong': 'số quạt',
   'quat.luu_luong_cua_vach': 'lưu lượng quạt cửa vách', 'quat.luu_luong_tunnel': 'lưu lượng quạt tunnel', 'gian.dien_tich': 'diện tích giàn',
   'may_suoi.kw': 'công suất máy sưởi', 'cua_vach.so_luong': 'số cửa vách thực' };
@@ -94,7 +103,7 @@ const toCore = p => ({ W: val(p.W), L: val(p.L), H: val(p.H), N: val(p.N),
   heater: { kw: blank(p.kw) ? null : +p.kw }, inlets: { n: blank(p.inl_n) ? null : +p.inl_n, len: val(p.inl_len), maxOpen: blank(p.inl_max) ? undefined : +p.inl_max / 100, type: +p.inl_type || 3000 },
   tight: +p.tight || 10 });
 const label = p => `${p.trai || 'Trại'} – ${p.ten || 'Chuồng'}`;
-const missText = h => { const m = h.missing.map(k => MISS[k] || k); const p = prof(); if (p.fog && (blank(p.fog_cap) || blank(p.fog_lpm))) m.push('cấp béc / lưu lượng béc phun sương'); return m; };
+const missText = h => { const m = h.missing.map(k => MISS[k] || k); const p = prof(); if (p.mau) m.unshift('đang dùng chuồng mẫu (số giả định) — khai chuồng thật ở tab Hồ sơ'); if (p.fog && (blank(p.fog_cap) || blank(p.fog_lpm))) m.push('cấp béc / lưu lượng béc phun sương'); return m; };
 
 function fillSelects() { for (const id of ['selChuong', 'selEdit']) { const s = $(id); s.innerHTML = profs.map(p => `<option value="${esc(p.id)}">${esc(label(p))}</option>`).join(''); s.value = actId; } }
 function renderForm() {
@@ -103,7 +112,7 @@ function renderForm() {
   for (const [k, l, t, o] of FIELDS) {
     if (t === 'bool') h += `<label class="chk"><input type="checkbox" id="pf_${k}" ${p[k] ? 'checked' : ''}>${l}</label>`;
     else if (t === 'sel') h += `<div class="f"><label>${l}</label><select id="pf_${k}">${o.map(x => Array.isArray(x) ? `<option value="${x[0]}" ${+p[k] === x[0] ? 'selected' : ''}>${x[1]}</option>` : `<option value="${x}" ${+p[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`;
-    else h += `<div class="f"><label>${l}</label><input id="pf_${k}" ${t === 'text' ? 'type="text"' : 'type="number" inputmode="decimal"'} value="${esc(p[k] ?? '')}"></div>`;
+    else h += `<div class="f"><label>${l}</label><input id="pf_${k}" ${t === 'text' ? 'type="text"' : 'type="text" inputmode="decimal" autocomplete="off"'} value="${esc(p[k] ?? '')}"></div>`;
   }
   const cal = [];
   if (p.eta_gian) cal.push(`Hiệu suất giàn đo ${vn(p.eta_gian.gia_tri, 2)} ngày ${esc(p.eta_gian.ngay)}`);
@@ -112,8 +121,14 @@ function renderForm() {
   h += '<button class="btn" id="saveProf">Lưu hồ sơ</button>';
   $('pform').innerHTML = h;
   $('saveProf').onclick = () => {
-    const q = prof();
-    for (const [k, , t] of FIELDS) { const e = $('pf_' + k); if (!e) continue; if (t === 'bool') q[k] = !!e.checked; else if (t === 'text') q[k] = String(e.value).trim(); else q[k] = String(e.value).trim() === '' ? null : +String(e.value).replace(',', '.'); }
+    const q = prof(), moi = {};
+    for (const [k, l, t] of FIELDS) { const e = $('pf_' + k); if (!e) continue; if (t === 'bool') moi[k] = !!e.checked; else if (t === 'text') moi[k] = String(e.value).trim(); else if (t === 'sel') moi[k] = +e.value;
+      else { const v = String(e.value).trim(); if (v === '') { moi[k] = null; continue; } const x = parseFloat(v.replace(',', '.')), r = DAI_HS[k];
+        if (!isFinite(x) || (r && (x < r[0] || x > r[1]))) { say(`${l}: đọc được "${v}" — ngoài dải hợp lý ${soVn(r ? r[0] : 0)}–${soVn(r ? r[1] : 0)}. Kiểm lại số (dấu thập phân dùng phẩy hoặc chấm, không dùng dấu phân cách nghìn). Chưa lưu.`); return; }
+        moi[k] = x; } }
+    /* chuồng mẫu: sửa số chuồng / quạt / giàn thì thành chuồng thật */
+    if (q.mau && ['W', 'L', 'H', 'N', 'fans_n', 'Qmin', 'Qtun', 'pad'].some(k => moi[k] !== DEF[k])) delete q.mau;
+    Object.assign(q, moi);
     saveProfiles(); fillSelects(); refreshCtx(); renderTK(); say('Đã lưu hồ sơ chuồng.');
   };
 }
@@ -137,10 +152,10 @@ function setState(s) {
   $('sGian').checked = !!s?.gian; $('sGianNhiet').checked = !!s?.gian_nhiet; $('sGianNghi').value = s?.gian_nghi ?? ''; $('sPhun').checked = !!s?.phun; $('sSuoi').checked = !!s?.suoi; toggleFields();
 }
 /* trả {err} nếu nhập thiếu/sai, null nếu "Chưa ghi" */
-function getState() {
+function getState(p) {
   const mode = segVal('segMode');
   if (!mode) return null;
-  const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
+  const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: mode === 'tunnel' ? null : num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
   /* D1 (soát 14.109 v2–v3): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết → φ bộ điều nhiệt đặt đúng (phiGian) */
   s.gian_nhiet = s.gian && mode === 'tunnel' && !!$('sGianNhiet').checked;
@@ -149,6 +164,11 @@ function getState() {
   if (s.so_quat == null || s.so_quat < 0) return { err: 'Bước 3: nhập số quạt đang bật (hoặc chọn "Chưa ghi").' };
   if (s.so_quat === 0 && s.mode !== 'toi_thieu') return { err: 'Bước 3: tunnel / chuyển tiếp mà 0 quạt — nếu quạt tắt hết, chọn "Tối thiểu" với 0 quạt.' };
   if (s.so_quat > 0 && s.so_quat !== Math.round(s.so_quat)) return { err: 'Bước 3: số quạt phải là số nguyên.' };
+  /* 14.112: số quạt / số cửa không vượt hồ sơ; cửa vách là số cửa (cái), không phải m² */
+  const nq = p && !blank(p.fans_n) ? +p.fans_n : null, nc = p && !blank(p.inl_n) ? +p.inl_n : null;
+  if (nq != null && s.so_quat > nq) return { err: `Bước 3: ghi ${s.so_quat} quạt đang bật nhưng hồ sơ chuồng chỉ có ${nq} quạt — sửa số quạt đang bật, hoặc sửa hồ sơ (tab Hồ sơ).` };
+  if (s.cua != null && (s.cua < 0 || s.cua !== Math.round(s.cua))) return { err: 'Bước 3: cửa vách mở là số cửa đang mở (cái, số nguyên) — không phải diện tích m².' };
+  if (s.cua != null && nc != null && s.cua > nc) return { err: `Bước 3: ghi ${s.cua} cửa vách mở nhưng hồ sơ chỉ có ${nc} cửa — đếm số cửa (cái), không phải m²; hoặc sửa tổng số cửa ở tab Hồ sơ.` };
   if ((s.T1 == null) !== (s.T2 == null)) return { err: 'Bước 3: nhập đủ cả T1 (bật) và T2 (nghỉ), hoặc để trống cả hai nếu quạt chạy liên tục.' };
   if (s.T1 != null && (s.T1 <= 0 || s.T2 < 0)) return { err: 'Bước 3: T1 phải lớn hơn 0 giây.' };
   if (s.hz < 10 || s.hz > 60) return { err: 'Bước 3: Hz biến tần phải trong 10–60.' };
@@ -167,11 +187,13 @@ function toggleFields() {
   $('stateFields').style.display = (!q && m) ? '' : 'none';
   $('tunFields').style.display = (!q && m === 'tunnel') ? '' : 'none';
   $('minFields').style.display = (!q && m && m !== 'tunnel') ? '' : 'none';
+  for (const id of ['fInl', 'hintInl']) if ($(id)) $(id).style.display = m === 'tunnel' ? 'none' : '';
   $('rowGianNghi').style.display = (!q && m === 'tunnel' && $('sGian').checked) ? '' : 'none';
   $('rowGianPhut').style.display = $('sGianNhiet').checked ? 'none' : '';
 }
 $('sGian').addEventListener('change', toggleFields); $('sGianNhiet').addEventListener('change', toggleFields);
-function refreshCtx() { const p = prof(); const a = num('age'); $('ctx').textContent = `Đang kiểm tra: ${label(p)} · ${p.W ?? '?'}×${p.L ?? '?'} m · ${blank(p.N) ? '? con' : (+p.N).toLocaleString('vi-VN') + ' con'} · ngày ${a ?? '?'}`; }
+function refreshCtx() { const p = prof(); const a = num('age'); $('ctx').textContent = `Đang kiểm tra: ${label(p)} · ${blank(p.W) ? '?' : soVn(p.W)}×${blank(p.L) ? '?' : soVn(p.L)} m · ${blank(p.N) ? '? con' : (+p.N).toLocaleString('vi-VN') + ' con'} · ngày ${a ?? '?'}${p.mau ? ' · chuồng mẫu (số giả định)' : ''}`;
+  if ($('sInl')) $('sInl').placeholder = blank(p.inl_n) ? 'số cái' : `cái / ${p.inl_n}`; }
 function switchProfile(id) {
   actId = id; LS.set(K_ACT, actId); fillSelects(); renderForm(); applyLast(); refreshCtx(); renderTK();
   $('result').innerHTML = ''; before = null; lastRes = null;
@@ -179,7 +201,7 @@ function switchProfile(id) {
 document.querySelectorAll('nav.tabbar button').forEach(b => b.addEventListener('click', () => { document.body.classList.toggle('lkmode', b.dataset.t === 'tab-kiem' || b.dataset.t === 'tab-chuong'); }));
 $('selChuong').onchange = e => switchProfile(e.target.value);
 $('selEdit').onchange = e => switchProfile(e.target.value);
-$('newBtn').onclick = () => { const p = Object.assign({ id: 'c' + Date.now() }, DEF, { ten: 'Chuồng mới' }); profs.push(p); saveProfiles(); switchProfile(p.id); };
+$('newBtn').onclick = () => { const p = Object.assign({ id: 'c' + Date.now() }, TRONG, { trai: prof().mau ? '' : (prof().trai || ''), ten: 'Chuồng mới' }); profs.push(p); saveProfiles(); switchProfile(p.id); };
 $('delBtn').onclick = async () => {
   if (profs.length < 2) { say('Cần giữ ít nhất 1 hồ sơ.'); return; }
   if (!(await ask('Xóa hồ sơ ' + label(prof()) + '?'))) return;
@@ -738,6 +760,16 @@ function gasLevel(co2, nh3) {
 
 /* ---------- Tính ---------- */
 let before = null, lastRes = null;
+/* dải hợp lý của số đo tay (quy ước 14.112): ngoài dải là gõ nhầm (mất dấu phẩy "28,5" → 285, dấu chấm nghìn "1.250" → 1,25) — báo, không tính */
+const DAI_DO = { oT: ['Bước 2: nhiệt ngoài', '°C', -10, 50], oR: ['Bước 2: ẩm ngoài', '%', 1, 100], mT: ['Bước 4: nhiệt giữa chuồng', '°C', 5, 50], mR: ['Bước 4: ẩm giữa chuồng', '%', 1, 100],
+  mTw: ['Bước 4: nhiệt kế ướt', '°C', 0, 50], mTp: ['Bước 4: nhiệt đầu giàn', '°C', 5, 50], mTf: ['Bước 4: nhiệt đầu quạt', '°C', 5, 50], mRf: ['Bước 4: ẩm đầu quạt', '%', 1, 100],
+  mV1: ['Bước 4: gió trái', ' m/s', 0, 10], mV2: ['Bước 4: gió giữa', ' m/s', 0, 10], mV3: ['Bước 4: gió phải', ' m/s', 0, 10], mKhe: ['Bước 4: gió khe cửa vách', ' m/s', 0, 20],
+  mCO2: ['Bước 4: CO₂', ' ppm', 300, 10000], mNH3: ['Bước 4: NH₃', ' ppm', 0, 100] };
+function ngoaiDai(ids) {
+  for (const id of ids) { const x = num(id), r = DAI_DO[id]; if (x == null || !r) continue;
+    if (x < r[2] || x > r[3]) return `${r[0]} đọc được ${vn(x, x === Math.round(x) ? 0 : 2)}${r[1]} — ngoài dải hợp lý ${vn(r[2], 0)}–${vn(r[3], 0)}${r[1]}. Kiểm lại số: dấu thập phân dùng phẩy hoặc chấm (28,5), không dùng dấu phân cách nghìn (CO₂ viết 1250).`; }
+  return null;
+}
 async function calc() {
   /* chụp chuồng lúc bấm: sau await không đọc lại chuồng đang mở (CLAUDE.md) */
   const id0 = actId, p = prof(), h = C.house(toCore(p));
@@ -746,6 +778,7 @@ async function calc() {
   const d = Math.round(age); refreshCtx();
   const oT = num('oT'), oR = num('oR');
   if (oT == null && oR != null) { await say('Bước 2: có ẩm ngoài thì nhập cả nhiệt ngoài, hoặc để trống cả hai để dùng Open-Meteo.'); return; }
+  { const loi = ngoaiDai(['oT', 'oR']); if (loi) { await say(loi); return; } }
   let To, RHo, src;
   if (oT != null && oR != null) { To = oT; RHo = oR; src = 'kestrel'; }
   else if (oT != null) {
@@ -761,10 +794,13 @@ async function calc() {
   if ((src === 'open_meteo' || src === 'nhiet_tay') && wx && wx.at && Date.now() - wx.at > 3 * 3600e3) { await say(`Số thời tiết GPS đã cũ (lấy lúc ${hhmm(wx.at)}) — bấm "Lấy thời tiết GPS" lại, hoặc nhập số ngoài trời.`); return; }
   const isQuick = quick();
   let st = null;
-  if (!isQuick) { const s = getState(); if (s && s.err) { await say(s.err); return; } st = s; }
+  if (!isQuick) { const s = getState(p); if (s && s.err) { await say(s.err); return; } st = s; }
   /* 14.99 việc 1: nhiệt giữa chuồng bắt buộc; ẩm: máy đo → nhiệt kế khô–ướt → ước tính (trong compute) */
   const mT = num('mT'), mR0 = num('mR'), mTw = num('mTw');
   if (mT == null) { await say('Cần đo nhiệt giữa chuồng (tầm lưng gà) — đây là số bắt buộc.'); return; }
+  { const tv = !isQuick && st && st.mode === 'tunnel', mv = !isQuick && st && st.mode !== 'tunnel';
+    const loi = ngoaiDai(['mT', 'mR', 'mTw', 'mNH3', 'mCO2'].concat(tv ? ['mTp', 'mTf', 'mRf', 'mV1', 'mV2', 'mV3'] : [], mv ? ['mKhe'] : []));
+    if (loi) { await say(loi); return; } }
   let mR = null, rhNguon = 'uoc_tinh';
   if (mR0 != null) { if (mR0 < 1 || mR0 > 100) { await say('Ẩm giữa chuồng phải trong 1–100%.'); return; } mR = mR0; rhNguon = 'do'; }
   else if (mTw != null) { const r = C.amTuKhoUot(mT, mTw); if (r == null) { await say('Nhiệt kế ướt phải thấp hơn hoặc bằng nhiệt giữa chuồng (nhiệt kế khô) — kiểm lại vải ướt và chỗ đặt.'); return; }

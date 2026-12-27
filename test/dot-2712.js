@@ -6,7 +6,7 @@ const { run } = require('./luot-kiem.js');
 const F = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '../index.html');
 const HTML = fs.readFileSync(F, 'utf8');
 const S2 = { trai: 'Trại mẫu', ten: 'S2', W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, kw: 40, inl_n: 20, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10 };
-const R = (sc, p) => run(F, Object.assign({ prof: Object.assign({}, S2, p || {}) }, sc));
+const R = (sc, p) => { const r = run(F, Object.assign({ prof: Object.assign({}, S2, p || {}) }, sc)); r.msg = (r.msg || '').replace(/&quot;/g, '"'); return r; };
 const T = [], t = (n, f) => T.push([n, f]);
 const txt = r => r.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 const coKQ = r => /id="bangChay"/.test(r.html);
@@ -20,8 +20,8 @@ t('P1 ô số hồ sơ chuồng cũng giữ dấu phẩy (rộng "13,5" không t
 t('P1 "28,5" đọc đúng 28,5°C (cảm nhận 28,5)', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: '28,5', mR: 70 }) }); return coKQ(r) && /Cảm nhận 28,5°C/.test(txt(r)); });
 t('P1 nhiệt giữa chuồng 285 (mất dấu phẩy) → báo ngoài dải, không tính', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 285 }) }); return /ngoài dải/.test(r.msg) && /28,5/.test(r.msg) && !coKQ(r); });
 t('P1 nhiệt ngoài 160 → báo ngoài dải bước 2', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { oT: 160, mT: 27, mR: 70 }) }); return /Bước 2: nhiệt ngoài/.test(r.msg) && !coKQ(r); });
-t('P2 ẩm 705 → báo ngoài dải (đọc được 705), không tính', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: 705 }) }); return /ẩm giữa chuồng đọc được 705/.test(r.msg) && !coKQ(r); });
-t('P1 CO₂ "1.250" (dấu chấm nghìn → 1,25) → báo, gợi ý viết 1250', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: 70, mCO2: '1.250' }) }); return /CO₂ đọc được/.test(r.msg) && /1250/.test(r.msg) && !coKQ(r); });
+t('P2 ẩm 705 → báo ngoài dải, nhắc lại chuỗi đã gõ, không tính', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: 705 }) }); return /ẩm giữa chuồng: gõ "705" → đọc được 705%/.test(r.msg) && !coKQ(r); });
+t('P1 CO₂ "1.250" (dấu chấm nghìn → 1,25) → báo, gợi ý viết 1250', () => { const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: 70, mCO2: '1.250' }) }); return /CO₂: gõ "1\.250" → đọc được 1,25 ppm/.test(r.msg) && /1250/.test(r.msg) && !coKQ(r); });
 t('P1 gió tunnel 25 m/s → báo; ô ẩn (gió khe khi đang tunnel) không chặn', () => {
   const a = R({ mode: 'tunnel', vals: { age: 35, sN: 9, mT: 30, mR: 65, mV2: 25, oT: 33, oR: 60 } });
   const b = R({ mode: 'tunnel', vals: { age: 35, sN: 9, mT: 30, mR: 65, mKhe: 999, oT: 33, oR: 60 } });
@@ -38,7 +38,21 @@ t('Chặn 2: hồ sơ trống vẫn tính, ghi "chưa có thông số" rộng / 
 t('Chặn 2: chuồng mẫu (mau) → dòng chuồng và mục thiếu thông số ghi "chuồng mẫu (số giả định)"', () => {
   const r = R({ mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } }, { mau: true });
   return /chuồng mẫu \(số giả định\)/.test(r.ctx) && /chuồng mẫu/.test(txt(r)) && !/Hồ sơ chuồng đủ thông số/.test(txt(r)); });
+t('Chặn 2: hồ sơ cũ có 8 số chính trùng mẫu (tạo bằng "Chuồng mới" bản cũ) → ghi chuồng mẫu; khác 1 số → không', () => {
+  const sc = { mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } };
+  const a = R(sc, { trai: 'Trại A', ten: 'Chuồng mới' }), b = R(sc, { trai: 'Trại A', ten: 'Chuồng 2', W: 13 });
+  return /chuồng mẫu \(số giả định\)/.test(a.ctx) && !/chuồng mẫu/.test(b.ctx) && !/chuồng mẫu/.test(txt(b)); });
 t('Chặn 2: hồ sơ đầu tiên của app là chuồng mẫu có cờ mau', () => /const DEF = \{ trai: 'Chuồng mẫu', ten: 'S2', mau: true/.test(HTML));
+
+t('Chặn 2 (bấm thật): nút "Chuồng mới" → chuồng trống, dòng chuồng "?×?", mục thiếu thông số có rộng / số quạt, không chữ chuồng mẫu', () => {
+  const r = R({ click: ['newBtn'], mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } }, { mau: true });
+  const x = txt(r); return coKQ(r) && /Chuồng mới · \?×\? m · \? con/.test(r.ctx) && /rộng chuồng/.test(x) && /số quạt/.test(x) && !/chuồng mẫu/.test(r.ctx); });
+t('Soát v1 Nên sửa 2: hồ sơ đã lưu rộng 135 (mất dấu phẩy ở bản cũ) → báo kiểm hồ sơ, không tính', () => {
+  const r = R({ mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } }, { W: 135 }); return /Hồ sơ chuồng — Rộng \(m\)/.test(r.msg) && /135/.test(r.msg) && !coKQ(r); });
+t('Hồ sơ đã lưu 9,5 quạt → báo số nguyên, không tính', () => { const r = R({ mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } }, { fans_n: 9.5 }); return /số nguyên/.test(r.msg) && !coKQ(r); });
+t('Gợi ý soát v1: "2 8" / "28.5.1" không lặng lẽ thành 2 / 28,5 → báo "không phải số viết đúng" kèm chuỗi đã gõ', () => {
+  const a = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: '2 8', mR: 70 }) }), b = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: '28.5.1' }) });
+  return /"2 8" không phải số/.test(a.msg) && !coKQ(a) && /"28\.5\.1" không phải số/.test(b.msg) && !coKQ(b); });
 
 /* ---- Chặn 3: số quạt bật ≤ hồ sơ ---- */
 t('Chặn 3: ghi 12 quạt bật, hồ sơ 9 quạt → báo, không tính', () => { const r = R({ mode: 'tunnel', vals: { age: 35, sN: 12, mT: 31, mR: 65, oT: 33, oR: 60 } }); return /chỉ có 9 quạt/.test(r.msg) && !coKQ(r); });

@@ -36,6 +36,8 @@ setSeg('segLuot', sc.luot || 'A');
 if (sc.mode !== undefined) setSeg('segMode', sc.mode);
 for (const [k, v] of Object.entries(sc.seg || {})) setSeg(k, v);
 const set = (o) => { for (const [k, v] of Object.entries(o || {})) { if (typeof v === 'boolean') get(k).checked = v; else get(k).value = v == null ? '' : String(v); } };
+/* bấm nút trước khi điền (ví dụ newBtn → chuồng mới) */
+for (const id of sc.click || []) { const b = get(id); if (b.onclick) b.onclick(); }
 set(sc.vals);
 (async () => {
   get('calcBtn').onclick();

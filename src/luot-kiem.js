@@ -80,6 +80,19 @@ const TRONG = { W: null, L: null, H: null, N: null, fans_n: null, Qmin: null, Qt
 /* dải hợp lý khi lưu hồ sơ (quy ước 14.112): ngoài dải coi là gõ nhầm (mất dấu phẩy, thừa số 0) */
 const DAI_HS = { W: [5, 40], L: [10, 300], H: [1.5, 6], N: [100, 200000], fans_n: [1, 60], Qmin: [3000, 80000], Qtun: [3000, 80000], pad: [1, 500],
   fog_cap: [1, 10], fog_lpm: [0.01, 5], kw: [0, 2000], inl_n: [0, 300], inl_len: [0.2, 5], inl_max: [1, 60] };
+const NGUYEN_HS = ['N', 'fans_n', 'inl_n', 'fog_cap'];
+/* số viết đúng kiểu: 28 · 28,5 · 28.5 · -3 (không chữ, không cách, không hai dấu) */
+const SO_DUNG = /^-?\d+([.,]\d+)?$/;
+/* kiểm 1 ô hồ sơ: trả câu báo hoặc null */
+function loiHS(k, l, v) {
+  const r = DAI_HS[k], x = parseFloat(String(v).replace(',', '.'));
+  if (!SO_DUNG.test(String(v).trim())) return `${l}: "${v}" không phải số viết đúng (ví dụ 13,5).`;
+  if (r && (x < r[0] || x > r[1])) return `${l}: đọc được "${v}" — ngoài dải hợp lý ${soVn(r[0])}–${soVn(r[1])}. Kiểm lại số (dấu thập phân dùng phẩy hoặc chấm, không dùng dấu phân cách nghìn).`;
+  if (NGUYEN_HS.includes(k) && x !== Math.round(x)) return `${l}: "${v}" phải là số nguyên.`;
+  return null;
+}
+/* hồ sơ đã lưu từ bản trước có thể mang số sai (mất dấu phẩy: rộng 13,5 → 135) — kiểm trước khi tính (soát 14.112 v1) */
+function loiHoSo(p) { for (const [k, l, t] of FIELDS) { if (t || p[k] == null || p[k] === '') continue; const e = loiHS(k, l, p[k]); if (e) return 'Hồ sơ chuồng — ' + e + ' Sửa ở tab Hồ sơ rồi tính lại.'; } return null; }
 const MISS = { 'chuong.rong': 'rộng chuồng', 'chuong.dai': 'dài chuồng', 'chuong.cao': 'cao chuồng', 'chuong.so_ga': 'số gà', 'quat.so_luong': 'số quạt',
   'quat.luu_luong_cua_vach': 'lưu lượng quạt cửa vách', 'quat.luu_luong_tunnel': 'lưu lượng quạt tunnel', 'gian.dien_tich': 'diện tích giàn',
   'may_suoi.kw': 'công suất máy sưởi', 'cua_vach.so_luong': 'số cửa vách thực' };
@@ -91,6 +104,9 @@ if (!profs) {
   else if (raw) { LS.set(K_PROF + '_hong', raw); setTimeout(() => say('Hồ sơ chuồng trên máy này bị hỏng — đã cất bản sao và tạo lại hồ sơ mặc định.'), 0); }
 }
 if (!profs || !profs.length) profs = [Object.assign({ id: 'c' + Date.now() }, DEF)];
+/* hồ sơ tạo bằng "Chuồng mới" ở bản cũ chép nguyên số mẫu: 8 số chính trùng mẫu → coi là chuồng mẫu (14.112) */
+const SO_MAU = ['W', 'L', 'H', 'N', 'fans_n', 'Qmin', 'Qtun', 'pad'];
+for (const q of profs) if (q && !q.mau && SO_MAU.every(k => q[k] != null && q[k] !== '' && +q[k] === DEF[k])) q.mau = true;
 if (!profsLocked) saveProfiles();
 let actId = LS.get(K_ACT, profs[0].id);
 if (!profs.find(p => p.id === actId)) actId = profs[0].id;
@@ -123,11 +139,11 @@ function renderForm() {
   $('saveProf').onclick = () => {
     const q = prof(), moi = {};
     for (const [k, l, t] of FIELDS) { const e = $('pf_' + k); if (!e) continue; if (t === 'bool') moi[k] = !!e.checked; else if (t === 'text') moi[k] = String(e.value).trim(); else if (t === 'sel') moi[k] = +e.value;
-      else { const v = String(e.value).trim(); if (v === '') { moi[k] = null; continue; } const x = parseFloat(v.replace(',', '.')), r = DAI_HS[k];
-        if (!isFinite(x) || (r && (x < r[0] || x > r[1]))) { say(`${l}: đọc được "${v}" — ngoài dải hợp lý ${soVn(r ? r[0] : 0)}–${soVn(r ? r[1] : 0)}. Kiểm lại số (dấu thập phân dùng phẩy hoặc chấm, không dùng dấu phân cách nghìn). Chưa lưu.`); return; }
-        moi[k] = x; } }
+      else { const v = String(e.value).trim(); if (v === '') { moi[k] = null; continue; } const loi = loiHS(k, l, v);
+        if (loi) { say(loi + ' Chưa lưu.'); return; }
+        moi[k] = parseFloat(v.replace(',', '.')); } }
     /* chuồng mẫu: sửa số chuồng / quạt / giàn thì thành chuồng thật */
-    if (q.mau && ['W', 'L', 'H', 'N', 'fans_n', 'Qmin', 'Qtun', 'pad'].some(k => moi[k] !== DEF[k])) delete q.mau;
+    if (q.mau && SO_MAU.some(k => moi[k] !== DEF[k])) delete q.mau;
     Object.assign(q, moi);
     saveProfiles(); fillSelects(); refreshCtx(); renderTK(); say('Đã lưu hồ sơ chuồng.');
   };
@@ -766,13 +782,16 @@ const DAI_DO = { oT: ['Bước 2: nhiệt ngoài', '°C', -10, 50], oR: ['Bướ
   mV1: ['Bước 4: gió trái', ' m/s', 0, 10], mV2: ['Bước 4: gió giữa', ' m/s', 0, 10], mV3: ['Bước 4: gió phải', ' m/s', 0, 10], mKhe: ['Bước 4: gió khe cửa vách', ' m/s', 0, 20],
   mCO2: ['Bước 4: CO₂', ' ppm', 300, 10000], mNH3: ['Bước 4: NH₃', ' ppm', 0, 100] };
 function ngoaiDai(ids) {
-  for (const id of ids) { const x = num(id), r = DAI_DO[id]; if (x == null || !r) continue;
-    if (x < r[2] || x > r[3]) return `${r[0]} đọc được ${vn(x, x === Math.round(x) ? 0 : 2)}${r[1]} — ngoài dải hợp lý ${vn(r[2], 0)}–${vn(r[3], 0)}${r[1]}. Kiểm lại số: dấu thập phân dùng phẩy hoặc chấm (28,5), không dùng dấu phân cách nghìn (CO₂ viết 1250).`; }
+  for (const id of ids) { const r = DAI_DO[id], raw = $(id) ? String($(id).value ?? '').trim() : ''; if (!r || raw === '') continue;
+    if (!SO_DUNG.test(raw)) return `${r[0]}: "${raw}" không phải số viết đúng (ví dụ 28,5). Kiểm lại số.`;
+    const x = num(id);
+    if (x < r[2] || x > r[3]) return `${r[0]}: gõ "${raw}" → đọc được ${soVn(x)}${r[1]} — ngoài dải hợp lý ${soVn(r[2])}–${soVn(r[3])}${r[1]}. Kiểm lại số: dấu thập phân dùng phẩy hoặc chấm (28,5), không dùng dấu phân cách nghìn (CO₂ viết 1250).`; }
   return null;
 }
 async function calc() {
   /* chụp chuồng lúc bấm: sau await không đọc lại chuồng đang mở (CLAUDE.md) */
   const id0 = actId, p = prof(), h = C.house(toCore(p));
+  { const loi = loiHoSo(p); if (loi) { await say(loi); return; } }
   const age = num('age');
   if (age == null || age < 1 || age > 56) { await say('Nhập ngày tuổi 1–56 (bước 1).'); return; }
   const d = Math.round(age); refreshCtx();

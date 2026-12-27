@@ -2274,13 +2274,21 @@ function cuaKQ(P, h) {
   /* gió qua giàn (bơm tắt) gánh phần vượt sức chứa ống — như lõi trừ Q_qua_gian với cửa lật (soát 27.5 v1) */
   /* sức chứa ống mở hết ở áp ném gió, tính thẳng từ số ống (không qua số cửa tương đương đã làm tròn trong lõi) */
   const o = CTX.ong, k = 13717 * Math.sqrt(h.Pthrow / 24.9), capQ = o.n == null ? Infinity : k * (h.leak + (o.n - (o.n % 2)) * o.a1);
-  const he = P.keep ? !!P.gianHe : !!P.quaGian;
-  if (he) Q = P.qGian > 0 && !P.keep ? Math.max(1, Q - P.qGian) : Math.min(Q, capQ);
+  /* mô hình / bước chỉnh đã mở gió qua giàn (bơm tắt): ống gánh phần còn lại */
+  /* dùng hết ống trước, phần còn lại qua giàn (không lấy phần chia của lõi — lõi chia theo số cửa tương đương đã làm tròn) */
+  if (!P.keep && P.quaGian) return Object.assign(ongMo(h, Math.min(Q, capQ), o), Q > capQ ? { qua_gian: true } : {});
+  /* giữ nguyên mà giàn đang hé: chỉ nói gió qua giàn khi lưu lượng vượt sức chứa ống (soát 27.5 v2) */
+  if (P.keep && P.gianHe) return Object.assign(ongMo(h, Math.min(Q, capQ), o), Q > capQ ? { qua_gian: true } : {});
   const r = ongMo(h, Q, o);
-  if (he) return Object.assign(r, { qua_gian: true });
-  /* mở hết ống vẫn thiếu → phần vượt đi qua giàn hé (bơm tắt), ống chạy ở áp ném gió */
-  if (r.canh_bao === 'thieu_ong') return Object.assign(ongMo(h, Math.min(Q, capQ), o), { qua_gian: true, thieu_goc: true, can: r.can });
-  return r;
+  if (r.canh_bao !== 'thieu_ong') return r;
+  /* giữ nguyên, giàn đóng: chỉ báo thiếu ống / áp cao, không nhắc giàn (dòng Giàn giữ "Tắt") */
+  if (P.keep) return Object.assign(r, { khong_gian: true });
+  /* bước chỉnh từ cách đang chạy (mang theo giàn đang hé) mà ống thiếu → giữ giàn hé, không khuyên đóng (đóng thì áp vượt) */
+  if (P.gianHe) return Object.assign(ongMo(h, Math.min(Q, capQ), o), { qua_gian: true, thieu_goc: true, can: r.can });
+  /* mở hết ống vẫn thiếu → hé giàn (bơm tắt) cho phần vượt CHỈ KHI đầu giàn vẫn ≥ mục tiêu −2°C (luật đầu giàn, như lõi) — soát 27.5 v2 Chặn */
+  const vp = (Q - capQ) / (h.A * 3600);
+  if (CTX.d != null && C.feel(CTX.To, Math.max(0, vp), CTX.d) - C.target(CTX.d, CTX.RHo) >= -2) return Object.assign(ongMo(h, Math.min(Q, capQ), o), { qua_gian: true, thieu_goc: true, can: r.can });
+  return Object.assign(r, { khong_gian: true, dau_gian_lanh: true });
 }
 function ongTxt(c, P) {
   if (P && P.fam === 'tunnel') return 'Bịt kín hết ống';
@@ -2289,6 +2297,7 @@ function ongTxt(c, P) {
   if (c.canh_bao === 'chuong_qua_ho') return 'Chuồng quá hở — bịt kín chỗ hở trước, gió đang vào qua khe rò';
   const gd = c.gia_dinh_so_ong ? ' · chưa có tổng số ống (tab Hồ sơ)' : '';
   if (c.thieu_goc) return `Mở hết ${c.so_ong_mo} ống (ống thiếu: cả lượng gió cần ~${c.can} ống) · phần gió còn lại qua giàn hé (bơm tắt) hoặc lắp thêm ống · ~${c.ap_pa} Pa${gd}`;
+  if (c.khong_gian) return `Mở hết ${c.so_ong_mo} ống · ⚠ ống thiếu: lúc quạt chạy áp ~${c.ap_pa} Pa, quạt yếu đi — lắp thêm ống (cần ~${c.can})${c.dau_gian_lanh ? '; không hé giàn vì khí ngoài vào đầu giàn sẽ lạnh dưới mục tiêu −2°C' : ''}${gd}`;
   if (c.canh_bao === 'thieu_ong') return `Mở hết ${c.so_ong_mo} ống · ⚠ còn thiếu: cần ~${c.can} ống (${c.can / 2} mỗi bên) → hé giàn lấy gió (bơm tắt) hoặc lắp thêm ống · ~${c.ap_pa} Pa${gd}`;
   const bit = c.bit != null ? (c.bit % 2 === 0 ? `bịt ${c.bit / 2} ống mỗi bên · ` : `bịt ${c.bit} ống · `) : '';
   return `Mở ${c.moi_ben} ống mỗi bên (tổng ${c.so_ong_mo}${c.tong != null ? '/' + c.tong : ''}) · ${bit}~${c.ap_pa} Pa${c.qua_gian ? ' · phần gió còn lại qua giàn hé (bơm tắt)' : ''}${gd}`;
@@ -3426,7 +3435,7 @@ function render() {
     if (laOng(R.p)) { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / CD_ONG, 2); notes.push(`Gió trong miệng ống ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa; hệ số ống quy ước, chưa hiệu chuẩn; đọc ở tâm ống thường cao hơn trung bình nên áp ước có thể hơi cao).`); }
     else { const P = 0.5 * 1.2 * Math.pow(R.meas.khe / 0.95, 2); notes.push(`Gió khe cửa ${vn(R.meas.khe)} m/s → áp ~${vn(P, 0)} Pa (cần ~${vn(R.h.Pthrow, 0)} Pa để ném gió tới giữa).`); } }
   { const c = R.N && CTX && CTX.ong ? cuaKQ(R.N, R.h) : null;
-    if (c && c.thieu_goc) notes.push(`Ống không đủ cho lượng gió lúc quạt bật (cần ~${c.can} ống, có ${c.tong}) — lắp thêm ống là cách bền; hé giàn (bơm tắt) chỉ tạm, đầu giàn dễ lạnh với gà nhỏ.`); }
+    if (c && (c.thieu_goc || c.khong_gian)) notes.push(`Ống không đủ cho lượng gió lúc quạt bật (cần ~${c.can} ống, có ${c.tong}) — lắp thêm ống là cách bền${c.thieu_goc ? '; hé giàn (bơm tắt) chỉ tạm, đầu giàn dễ lạnh với gà nhỏ' : ''}.`); }
   if (R.st && R.st.gian_he) notes.push('Đang hé giàn lấy gió: gió vào cả qua giàn — số cửa / ống và áp ở bảng tính khi đóng giàn; đầu giàn dễ lạnh với gà nhỏ.');
   /* ngoài < 20°C (quy ước): gió vào lạnh, ống tròn thổi ngang chưa có nguồn tầm ném → nhắc đo gió tầm gà */
   if (laOng(R.p) && R.st && R.st.mode !== 'tunnel' && R.To < 20) notes.push('Ống thổi ngang: đo gió tầm lưng gà cách vách 1–3 m; vượt gió Cobb theo tuổi là gió lùa — bớt ống mở, giữ áp.');

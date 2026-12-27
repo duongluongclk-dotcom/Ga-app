@@ -24,8 +24,8 @@ t('Ống: bảng ghi dòng "Ống gió vách", khuyên số ống mỗi bên, t�
 t('Ống: số ống mở lệch ≤ 10% so khuyến cáo → không tô đổi', () => {
   const r0 = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }), n = +(rows(r0.html)['Ống gió vách'].nen.match(/tổng (\d+)/) || [])[1];
   const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: n + 6 }, lanh) }); return n > 0 && !rows(r.html)['Ống gió vách'].doi; });
-t('Ống: tổng ống ít (60) → "Mở hết 60 ống (ống thiếu …)", phần còn lại qua giàn hé (bơm tắt) hoặc lắp thêm ống', () => {
-  const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }); return /Mở hết 60 ống \(ống thiếu: cả lượng gió cần ~\d+ ống\) · phần gió còn lại qua giàn hé \(bơm tắt\) hoặc lắp thêm ống/.test(r.html); });
+t('Ống: tổng ống ít (60), gà 10 ngày, ngoài 14°C → mở hết, báo áp cao, lắp thêm ống; không hé giàn (đầu giàn lạnh)', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }); return /Mở hết 60 ống · ⚠ ống thiếu: lúc quạt chạy áp ~\d+ Pa, quạt yếu đi — lắp thêm ống \(cần ~\d+\); không hé giàn vì khí ngoài vào đầu giàn sẽ lạnh/.test(r.html); });
 t('Ống: chưa có tổng số ống → vẫn tính, ghi "chưa có tổng số ống" + mục thiếu thông số "tổng số ống"', () => {
   const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }, { ong_n: null }); return coKQ(r) && /chưa có tổng số ống/.test(r.html) && /tổng số ống/.test(txt(r)) && !/số cửa vách thực/.test(txt(r)); });
 t('Ống: ghi 300 ống mở khi hồ sơ 240 → báo, không tính; "2,5" ống → báo số nguyên', () => {
@@ -57,7 +57,7 @@ t('Soát v1: có gió qua giàn (240 ống, 21 ngày, 24°C, 2 → 3 quạt) →
   const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sInl: 240, oT: 24, oR: 75, mT: 26, mR: 70 } }), c = (rows(r.html)['Ống gió vách'] || {}).nen || '';
   const ap = +c.replace(/.*~(\d+) Pa.*/, '$1'); return ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && !/654/.test(c) && /Hé giàn lấy gió/.test(rows(r.html)['Giàn / phun'].nen); });
 t('Soát v1: đường kính ống trống → thiếu thông số "đường kính ống"', () => /đường kính ống/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }, { ong_d: null }))));
-t('Ống thiếu (60 ống, gà 10 ngày) → lưu ý lắp thêm ống là cách bền, hé giàn chỉ tạm', () => /lắp thêm ống là cách bền; hé giàn \(bơm tắt\) chỉ tạm/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }))));
+t('Ống thiếu (60 ống, gà 10 ngày) → lưu ý lắp thêm ống là cách bền', () => /lắp thêm ống là cách bền/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }))));
 t('Ống + hẹn giờ: số ống tính theo lưu lượng lúc quạt bật (120/180 s và 60/240 s ra cùng số ống)', () => {
   const n = v => ((rows(R({ mode: 'cua_vach', vals: Object.assign({}, lanh, v, { sInl: 100 }) }).html)['Ống gió vách'] || {}).nen || '').replace(/.*tổng (\d+).*/, '$1');
   const a = n({ sT1: 120, sT2: 180 }), b = n({ sT1: 60, sT2: 240 }); return a && a === b; });
@@ -69,6 +69,21 @@ t('Bất biến: không dòng nào tô "đổi" khi cột đang chạy và nên 
     [{}, { mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }], [{}, { mode: 'cua_vach', vals: { age: 28, sN: 3, sInl: 240, oT: 24, oR: 75, mT: 24, mR: 70 } }],
     [{}, { mode: 'tunnel', vals: { age: 35, sN: 9, oT: 33, oR: 60, mT: 31, mR: 65 } }]];
   for (const [p, sc] of ca) { const r = R(sc, p); if (!coKQ(r)) return false; for (const [k, v] of Object.entries(rows(r.html))) if (v.doi && v.dang === v.nen) return false; }
+  return true; });
+
+/* ---- soát 27.5 v2 ---- */
+t('Soát v2 Chặn: 60 ống, gà 3 ngày, ngoài 10°C (lượt nhanh) → không khuyên hé giàn (đầu giàn sẽ lạnh dưới MT − 2); báo lắp thêm ống', () => {
+  const r = R({ luot: 'N', mode: '', vals: { age: 3, oT: 10, oR: 80, mT: 31, mR: 60 } }, { ong_n: 60 }), x = rows(r.html);
+  return coKQ(r) && !/Hé giàn/.test((x['Giàn / phun'] || {}).nen || '') && /lắp thêm ống/.test((x['Ống gió vách'] || {}).nen || '') && /đầu giàn sẽ lạnh/.test((x['Ống gió vách'] || {}).nen || ''); });
+t('Soát v2: giữ nguyên, 60 ống, gà 4 ngày, hẹn giờ 60/240, giàn đóng → dòng Giàn "Tắt", dòng Ống không nhắc giàn hé', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 4, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 60, oT: 18, oR: 80, mT: 32, mR: 60 } }, { ong_n: 60 }), x = rows(r.html);
+  const g = (x['Giàn / phun'] || {}).nen || '', c = (x['Ống gió vách'] || {}).nen || ''; return coKQ(r) && !/Hé giàn/.test(g) && !/giàn hé/.test(c); });
+t('Soát v2 gợi ý: giữ nguyên, giàn đang hé, ống còn dư → không ghi "phần gió còn lại qua giàn hé"', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 1, sInl: 140, sGianHe: true, oT: 16, oR: 80, mT: 23, mR: 70 } }); return coKQ(r) && !/phần gió còn lại qua giàn hé/.test((rows(r.html)['Ống gió vách'] || {}).nen || ''); });
+
+t('Ống thiếu, đầu giàn đạt (gà 28 / 21 ngày, ngoài 21°C, hơi nóng) → mở hết 60 ống, phần vượt qua giàn hé (bơm tắt); không vừa hé giàn vừa bịt ống', () => {
+  for (const v of [{ age: 28, mT: 24 }, { age: 21, mT: 25 }]) { const r = R({ mode: 'cua_vach', vals: Object.assign({ sN: 1, sInl: 60, oT: 21, oR: 75, mR: 70 }, v) }, { ong_n: 60 }), x = rows(r.html), c = (x['Ống gió vách'] || {}).nen || '';
+    if (!coKQ(r) || !/Mở 30 ống mỗi bên \(tổng 60\/60\)/.test(c) || !/phần gió còn lại qua giàn hé/.test(c) || !/Hé giàn lấy gió/.test((x['Giàn / phun'] || {}).nen || '')) return false; }
   return true; });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }

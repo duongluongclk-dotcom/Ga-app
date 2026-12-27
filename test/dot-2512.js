@@ -40,7 +40,7 @@ t('B1-8 bất biến: CO₂ ≥ 3.000 hoặc NH₃ ≥ 20 thì lưu lượng đ�
 const gi = r => r.dbg.N.gian ? (r.dbg.N.gianInfo || {}) : null;
 t('B2-1 35 ngày, ngoài 34°C/60%, 9 quạt + giàn liên tục, đo 30°C/86% → giữ giàn, chuyển hẹn giờ (không tắt giàn làm gà nóng thêm ~5°C)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30, mR: 86, oT: 34, oR: 60 } }); const g = gi(r);
-  return g && g.kieu === 'gian_hen_gio' && g.doAm && /hẹn giờ theo ẩm đo/.test(r.dbg.how); });
+  return g && g.kieu === 'gian_hen_gio' && g.doAm && /bật \/ tắt theo ẩm chuồng \(đang đo/.test(r.dbg.how); });
 t('B2-2 35 ngày, ngoài 33°C/70%, giàn liên tục, đo 89% → giàn bật / tắt; nghỉ > 30 phút ghi "giàn khô chậm" (D1 25/12: ngưỡng theo nhiệt đầu quạt)', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, mT: 30.5, mR: 89, oT: 33, oR: 70 } }); const g = gi(r);
   return g && g.kieu === 'gian_hen_gio' && g.bat_khi_c > g.tat_khi_c && (g.nghi_phut <= 30 || /mặt giàn đã khô|giàn khô chậm/.test(txt(r))); });
@@ -92,7 +92,7 @@ t('Soát V2-C1a gà có dấu hiệu nóng, 5/9 quạt tunnel + giàn, ẩm đo 
   return r.dbg.N.n > 5; });
 t('Soát V2-C1b 🔴 khẩn nóng, 5/9 quạt + giàn, ẩm đo 87%, ngoài 34°C/60% → phải thêm quạt, không "đã hết cách tăng làm mát"', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 5, sGian: true, mT: 31, mR: 87, oT: 34, oR: 60 } });
-  return r.dbg.N.n > 5 && !/đã hết cách tăng làm mát/.test(r.dbg.how); });
+  return r.dbg.N.n > 5 && !/đã hết cách tăng làm mát|làm mát đã chạy tối đa/.test(r.dbg.how); });
 t('Soát V2-C2 🔴 khẩn nóng, 9 quạt + giàn hẹn giờ nghỉ 20 phút, ẩm 72% (≤ 85) → phải khuyên giàn liên tục / rút nghỉ, không "Đã hết khả năng thiết bị"', () => {
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, sGianNghi: 20, mT: 29, mR: 72, oT: 34, oR: 50 } });
   const g = r.dbg.N.gianInfo; return r.dbg.N.gian && (!g || g.kieu !== 'gian_hen_gio' || g.nghi_phut < 20) && !/Đã hết khả năng thiết bị/.test(txt(r)); });

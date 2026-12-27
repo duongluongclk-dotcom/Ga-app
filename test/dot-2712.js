@@ -54,6 +54,14 @@ t('Gợi ý soát v1: "2 8" / "28.5.1" không lặng lẽ thành 2 / 28,5 → b�
   const a = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: '2 8', mR: 70 }) }), b = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: '28.5.1' }) });
   return /"2 8" không phải số/.test(a.msg) && !coKQ(a) && /"28\.5\.1" không phải số/.test(b.msg) && !coKQ(b); });
 
+t('Soát v2 Nên sửa: ô lưu lượng béc 6 (không dùng để tính) không chặn lượt kiểm, có / không phun sương', () => {
+  const sc = { mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } };
+  return coKQ(R(sc, { fog: false, fog_cap: 2, fog_lpm: 6 })) && coKQ(R(sc, { fog: true, fog_cap: 2, fog_lpm: 6 })); });
+t('Soát v2 gợi ý: hồ sơ cũ lưu chuỗi "13,5" → đọc 13,5 (dòng chuồng 13,5×90), không thành "?"', () => {
+  const r = R({ mode: '', vals: { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 } }, { W: '13,5' }); return coKQ(r) && /13,5×90 m/.test(r.ctx); });
+t('Soát v2 gợi ý: gõ tắt ",5" m/s ở gió khe được nhận là 0,5', () => {
+  const r = R({ mode: 'toi_thieu', vals: Object.assign({}, lanh, { mT: 27, mR: 70, mKhe: ',5' }) }); return coKQ(r) && /Gió khe cửa 0,5 m\/s/.test(txt(r)); });
+
 /* ---- Chặn 3: số quạt bật ≤ hồ sơ ---- */
 t('Chặn 3: ghi 12 quạt bật, hồ sơ 9 quạt → báo, không tính', () => { const r = R({ mode: 'tunnel', vals: { age: 35, sN: 12, mT: 31, mR: 65, oT: 33, oR: 60 } }); return /chỉ có 9 quạt/.test(r.msg) && !coKQ(r); });
 t('Chặn 3: 9 quạt = hồ sơ → tính bình thường; hồ sơ chưa có số quạt → không chặn', () =>

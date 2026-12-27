@@ -1946,8 +1946,8 @@ const TRONG = { W: null, L: null, H: null, N: null, fans_n: null, Qmin: null, Qt
 const DAI_HS = { W: [5, 40], L: [10, 300], H: [1.5, 6], N: [100, 200000], fans_n: [1, 60], Qmin: [3000, 80000], Qtun: [3000, 80000], pad: [1, 500],
   fog_cap: [1, 10], fog_lpm: [0.01, 5], kw: [0, 2000], inl_n: [0, 300], inl_len: [0.2, 5], inl_max: [1, 60] };
 const NGUYEN_HS = ['N', 'fans_n', 'inl_n', 'fog_cap'];
-/* số viết đúng kiểu: 28 · 28,5 · 28.5 · -3 (không chữ, không cách, không hai dấu) */
-const SO_DUNG = /^-?\d+([.,]\d+)?$/;
+/* số viết đúng kiểu: 28 · 28,5 · 28.5 · ,5 · -3 (không chữ, không cách, không hai dấu) */
+const SO_DUNG = /^-?(\d+([.,]\d*)?|[.,]\d+)$/;
 /* kiểm 1 ô hồ sơ: trả câu báo hoặc null */
 function loiHS(k, l, v) {
   const r = DAI_HS[k], x = parseFloat(String(v).replace(',', '.'));
@@ -1957,7 +1957,8 @@ function loiHS(k, l, v) {
   return null;
 }
 /* hồ sơ đã lưu từ bản trước có thể mang số sai (mất dấu phẩy: rộng 13,5 → 135) — kiểm trước khi tính (soát 14.112 v1) */
-function loiHoSo(p) { for (const [k, l, t] of FIELDS) { if (t || p[k] == null || p[k] === '') continue; const e = loiHS(k, l, p[k]); if (e) return 'Hồ sơ chuồng — ' + e + ' Sửa ở tab Hồ sơ rồi tính lại.'; } return null; }
+/* ô phun sương (cấp béc, lưu lượng béc) chưa vào phần tính → không chặn lượt kiểm (soát 14.112 v2); khi lưu vẫn kiểm */
+function loiHoSo(p) { for (const [k, l, t] of FIELDS) { if (t || p[k] == null || p[k] === '' || k === 'fog_cap' || k === 'fog_lpm') continue; const e = loiHS(k, l, p[k]); if (e) return 'Hồ sơ chuồng — ' + e + ' Sửa ở tab Hồ sơ rồi tính lại.'; } return null; }
 const MISS = { 'chuong.rong': 'rộng chuồng', 'chuong.dai': 'dài chuồng', 'chuong.cao': 'cao chuồng', 'chuong.so_ga': 'số gà', 'quat.so_luong': 'số quạt',
   'quat.luu_luong_cua_vach': 'lưu lượng quạt cửa vách', 'quat.luu_luong_tunnel': 'lưu lượng quạt tunnel', 'gian.dien_tich': 'diện tích giàn',
   'may_suoi.kw': 'công suất máy sưởi', 'cua_vach.so_luong': 'số cửa vách thực' };
@@ -1971,6 +1972,8 @@ if (!profs) {
 if (!profs || !profs.length) profs = [Object.assign({ id: 'c' + Date.now() }, DEF)];
 /* hồ sơ tạo bằng "Chuồng mới" ở bản cũ chép nguyên số mẫu: 8 số chính trùng mẫu → coi là chuồng mẫu (14.112) */
 const SO_MAU = ['W', 'L', 'H', 'N', 'fans_n', 'Qmin', 'Qtun', 'pad'];
+/* hồ sơ cũ có thể lưu số dạng chuỗi ("13,5") → đổi về số để lõi không đọc NaN (soát 14.112 v2) */
+for (const q of profs) if (q) for (const [k, , t] of FIELDS) if (!t && typeof q[k] === 'string') { const v = q[k].trim(); q[k] = v === '' ? null : (SO_DUNG.test(v) ? parseFloat(v.replace(',', '.')) : q[k]); }
 for (const q of profs) if (q && !q.mau && SO_MAU.every(k => q[k] != null && q[k] !== '' && +q[k] === DEF[k])) q.mau = true;
 if (!profsLocked) saveProfiles();
 let actId = LS.get(K_ACT, profs[0].id);

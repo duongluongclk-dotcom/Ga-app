@@ -68,7 +68,7 @@ t('Chặn 3: 9 quạt = hồ sơ → tính bình thường; hồ sơ chưa có s
   coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, mT: 31, mR: 65, oT: 33, oR: 60 } })) && coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 12, mT: 31, mR: 65, oT: 33, oR: 60 } }, { fans_n: null })));
 
 /* ---- Cửa vách: số cửa (cái) ---- */
-t('Cửa vách: ô ghi "cái / tổng" theo hồ sơ, có câu "không phải m²"', () => /placeholder="số cái"/.test(HTML) && /\$\('sInl'\)\.placeholder = blank\(p\.inl_n\) \? 'số cái' : `cái \/ \$\{p\.inl_n\}`/.test(HTML) && /không phải m²/.test(HTML));
+t('Cửa vách: ô ghi "cái / tổng" theo hồ sơ, có câu "không phải m²"', () => /placeholder="số cái"/.test(HTML) && /blank\(p\.inl_n\) \? 'số cái' : `cái \/ \$\{p\.inl_n\}`/.test(HTML) && /không phải m²/.test(HTML));
 t('Cửa vách: 25 cửa khi hồ sơ 20 cửa → báo "không phải m²", không tính', () => { const r = R({ mode: 'chuyen_tiep', vals: Object.assign({}, lanh, { sInl: 25, mT: 27, mR: 70 }) }); return /chỉ có 20 cửa/.test(r.msg) && /m²/.test(r.msg) && !coKQ(r); });
 t('Cửa vách: 2,5 cửa (số lẻ) → báo số nguyên', () => { const r = R({ mode: 'chuyen_tiep', vals: Object.assign({}, lanh, { sInl: '2,5', mT: 27, mR: 70 }) }); return /số nguyên/.test(r.msg) && !coKQ(r); });
 t('Cửa vách: 10 cửa / 20 → tính bình thường, bảng ghi "10 cửa mở"', () => { const r = R({ mode: 'chuyen_tiep', vals: Object.assign({}, lanh, { sInl: 10, mT: 27, mR: 70 }) }); return coKQ(r) && /10 cửa mở/.test(r.html); });

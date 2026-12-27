@@ -1,4 +1,4 @@
-# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.1, 25/12/2026)
+# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.2, 27/12/2026)
 
 Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.3) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.4) đang dùng, có đối chiếu với nguồn gốc. v1 (25/12) là bảng hiện trạng; v1.1 (25/12 tối) ghi các quyết định D1–D12 anh duyệt sau khi chạy số thật (hồ sơ 14.108, làm ở 14.109).
 
@@ -162,6 +162,20 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | R-K7 | Chẩn đoán quạt thực yếu khi lưu lượng đang chạy ≥ 1,25 × sàn mà CO₂ ≥ 3.000 | hồi tố |
 | R-K8 | Luật giàn gà < 25 ngày (khí > MT + 2,8°C) ở lượt kiểm xét trên khí **không giàn**, như lõi: giàn đang chạy thì nhiệt / ẩm đo + phần giàn làm mát theo mô hình (`khongGian`) | 14.110 (anh duyệt 25/12) |
 | R-K9 | Gà lạnh khi đang chạy tunnel + giàn, ngoài ≥ 28°C: so "giảm giàn" / "bớt 1 quạt, giữ giàn" / "tắt giàn" / **giữ cách đang chạy** bằng phần lệch lớn nhất của dự báo neo số đo; không nấc nào tốt hơn hiện tại > 0,05°C thì giữ và báo giới hạn thiết bị (`namAmGian`) | 14.110 (anh duyệt 25/12) |
+
+## M. Cửa gió vách bằng ống tròn (hồ sơ 14.113, anh duyệt 27/12, app 2026-12-27.5)
+
+| Mã | Luật / tham số | Tên trong mã | Nguồn | Loại | Ghi chú |
+|---|---|---|---|---|---|
+| P-M1 | Hệ số chảy ống thẳng ngắn xuyên vách 0,75 (K ≈ 1,78) | `CD_ONG` | ASHRAE fitting 1-1 (ống gắn trong vách, t/D ≈ 0,02, L/D ≥ 0,5 → 0,72) + 2-1 (miệng xả 1,0) + ma sát ~0,06; khoảng 0,75–0,80 | QU | Chọn đầu thấp; hiệu chuẩn bằng gió đo trong miệng ống |
+| P-M2 | Thành ống 3 mm (lòng = đường kính ngoài − 6 mm) | `THANH_ONG_MM` | — | QU | Ø110 → lòng 104 mm |
+| P-M3 | Hệ số cửa lật trong lõi ≈ 0,59 (13.717 m³/h·m² ở 24,9 Pa) | `CD_CUA` | lõi (cửa vách) | — | Dùng để quy diện tích ống về "diện tích cửa" của lõi |
+| R-M4 | Ống đối xứng hai bên: số ống khuyên luôn chẵn, ghi mỗi bên; lệch ≤ 10% (≥ 4 ống) không tô đổi | `ongMo`, `same.cua` | anh 27/12 | QU | |
+| R-M5 | "Thiếu ống" chỉ khi mở hết vẫn vượt 1,1 × áp ném gió | `ongMo` | — | QU | Lõi làm tròn số cửa tương đương |
+| R-M6 | Thiếu ống: dùng hết ống trước (áp ném gió), phần vượt qua giàn hé (bơm tắt) chỉ khi đầu giàn ≥ mục tiêu −2°C (như lõi) | `cuaKQ` | luật đầu giàn 14.53–14.81 | CN | |
+| R-M7 | Đầu giàn sẽ lạnh nhưng quạt chạy liên tục mà đóng giàn thì áp > 37 Pa → giữ giàn hé, cảnh báo đầu giàn lạnh, khuyên lắp thêm ống (sàn khí ưu tiên trước nhiệt). Quạt hẹn giờ → đóng giàn, bù bằng thời gian bật | `cuaKQ` | thứ tự ưu tiên đã chốt; anh duyệt 27/12 | CN | |
+| R-M8 | Gió trong miệng ống → áp = ½ρ(v / 0,75)² | ghi chú `khe` | P-M1 | QU | Đọc ở tâm ống cao hơn trung bình → áp ước có thể hơi cao |
+| R-M9 | Ngoài < 20°C, chuồng ống ở cửa vách → nhắc đo gió tầm lưng gà cách vách 1–3 m | ghi chú | chưa có nguồn tầm ném tia ống ngang | QU | |
 
 ## L. Cảm biến (`danhGiaCamBien`, quy ước 24/12)
 

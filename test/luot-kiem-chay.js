@@ -33,13 +33,20 @@ vm.runInContext(core.code, ctx);
 vm.runInContext(ui.code, ctx);
 const setSeg = (id, v) => get(id).btns.forEach(b => b.classList.toggle('on', b.dataset.v === v));
 setSeg('segLuot', sc.luot || 'A');
-if (sc.mode !== undefined) setSeg('segMode', sc.mode);
+/* 7B (14.112): tên cũ Tối thiểu / Chuyển tiếp → nút "Cửa vách" khi trang không còn nút tên cũ */
+if (sc.mode !== undefined) { const has = get('segMode').btns.some(b => b.dataset.v === sc.mode); setSeg('segMode', has || !/^(toi_thieu|chuyen_tiep)$/.test(sc.mode) ? sc.mode : 'cua_vach'); }
 for (const [k, v] of Object.entries(sc.seg || {})) setSeg(k, v);
 const set = (o) => { for (const [k, v] of Object.entries(o || {})) { if (typeof v === 'boolean') get(k).checked = v; else get(k).value = v == null ? '' : String(v); } };
+/* bấm nút trước khi điền (ví dụ newBtn → chuồng mới) */
+for (const id of sc.click || []) { const b = get(id); if (b.onclick) b.onclick(); }
 set(sc.vals);
 (async () => {
   get('calcBtn').onclick();
   await new Promise(r => setTimeout(r, 300));
+  /* hộp hỏi: sc.yes → bấm Đồng ý (ví dụ hỏi đổi phút → giây) */
+  if (sc.yes) { const y = get('lkYes'); if (y.onclick) { y.onclick(); await new Promise(r => setTimeout(r, 300)); } }
+  /* sau khi tính: điền ô rồi bấm nút trong kết quả (ví dụ Kiểm 6 điểm → Tính lại) */
+  if (sc.after) { set(sc.after.vals); const b = get(sc.after.click); if (b.onclick) { b.onclick(); await new Promise(r => setTimeout(r, 300)); } }
   if (sc.redo) {
     get('redoBtn').onclick && get('redoBtn').onclick();
     set(sc.redo); for (const [k, v] of Object.entries(sc.redoSeg || {})) setSeg(k, v); get('calcBtn').onclick(); await new Promise(r => setTimeout(r, 300));

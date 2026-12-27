@@ -299,7 +299,7 @@ nav.tabbar{background:#FFFFFF}
   <div class="hint" id="hintTimer">Quạt hẹn giờ: ghi giây (4 phút = 240 giây). Quạt chạy liên tục: để trống cả hai.</div>
   <label class="chk"><input type="checkbox" id="sGian">Bơm giàn mát đang chạy</label>
   <div id="rowGianNghi"><label class="chk"><input type="checkbox" id="sGianNhiet">Bơm bật / tắt theo nhiệt (bộ điều khiển, hoặc theo nhiệt kế đầu quạt)</label>
-   <div class="f" id="rowGianPhut"><label>Hoặc bơm chạy đồng hồ: nghỉ (phút) — bật ngắn ~1 phút</label><input id="sGianNghi" type="text" inputmode="numeric" autocomplete="off" placeholder="trống = giàn chạy liên tục"></div></div>
+   <div class="f" id="rowGianPhut"><label>Hoặc bơm chạy đồng hồ: nghỉ (phút) — bật ngắn ~1 phút</label><input id="sGianNghi" type="text" inputmode="decimal" autocomplete="off" placeholder="trống = giàn chạy liên tục"></div></div>
   <label class="chk"><input type="checkbox" id="sPhun">Phun sương ngoài đang chạy</label>
   <label class="chk"><input type="checkbox" id="sSuoi">Máy sưởi đang chạy</label>
   </div>
@@ -2108,7 +2108,7 @@ function toggleFields() {
   $('rowGianPhut').style.display = $('sGianNhiet').checked ? 'none' : '';
 }
 $('sGian').addEventListener('change', toggleFields); $('sGianNhiet').addEventListener('change', toggleFields);
-function refreshCtx() { const p = prof(); const a = num('age'); $('ctx').textContent = `Đang kiểm tra: ${label(p)} · ${blank(p.W) ? '?' : soVn(p.W)}×${blank(p.L) ? '?' : soVn(p.L)} m · ${blank(p.N) ? '? con' : (+p.N).toLocaleString('vi-VN') + ' con'} · ngày ${a ?? '?'}${p.mau ? ' · chuồng mẫu (số giả định)' : ''}`;
+function refreshCtx() { const p = prof(); const a = num('age'); $('ctx').textContent = `Đang kiểm tra: ${label(p)} · ${blank(p.W) ? '?' : soVn(p.W)}×${blank(p.L) ? '?' : soVn(p.L)} m · ${blank(p.N) ? '? con' : (+p.N).toLocaleString('vi-VN') + ' con'} · ngày ${a == null ? '?' : soVn(a)}${p.mau ? ' · chuồng mẫu (số giả định)' : ''}`;
   if ($('sInl')) $('sInl').placeholder = blank(p.inl_n) ? 'số cái' : `cái / ${p.inl_n}`; }
 function switchProfile(id) {
   actId = id; LS.set(K_ACT, actId); fillSelects(); renderForm(); applyLast(); refreshCtx(); renderTK();
@@ -2742,7 +2742,7 @@ async function calc() {
      Hỏi sau khi đã chụp mọi số đo (soát 27.3 v1: sau await không đọc lại ô nhập); bấm "Không" thì không hỏi lại tới khi T1 / T2 đổi */
   if (st && st.T1 != null && st.T2 != null && (st.T1 < C.ON_MIN - 0.5 || st.T1 + st.T2 < 60) && st.T1 <= 30 && st.T2 <= 60 && tuChoiPhut !== id0 + '|' + st.T1 + '|' + st.T2) {
     const a1 = st.T1 * 60, a2 = st.T2 * 60;
-    if (await ask(`Bước 3: quạt bật ${st.T1} giây / nghỉ ${st.T2} giây — ngắn bất thường. Bộ điều khiển đang ghi phút? Đồng ý = đổi thành bật ${a1} / nghỉ ${a2} giây.`)) {
+    if (await ask(`Bước 3: quạt bật ${soVn(st.T1)} giây / nghỉ ${soVn(st.T2)} giây — ngắn bất thường. Bộ điều khiển đang ghi phút? Đồng ý = đổi thành bật ${soVn(a1)} / nghỉ ${soVn(a2)} giây.`)) {
       st = Object.assign({}, st, { T1: a1, T2: a2 }); if (actId === id0) { $('sT1').value = a1; $('sT2').value = a2; } }
     else tuChoiPhut = id0 + '|' + st.T1 + '|' + st.T2;
   }
@@ -3376,7 +3376,7 @@ function render() {
   $('shareBtn').onclick = share;
   if ($('k6Box')) {
     K6.forEach((_, i) => { const b = $('k6_' + i); if (b) b.onclick = e => { const t = e.target.closest && e.target.closest('button'); if (!t) return; R.k6[i] = t.dataset.v; seg('k6_' + i, t.dataset.v); if ($('k6Ket')) $('k6Ket').textContent = k6Ket(R); }; });
-    if ($('k6Tinh')) $('k6Tinh').onclick = async () => { const n = num('k6N'); if (n == null || n < 1 || n !== Math.round(n) || n > R.h.fans.n) { await say(`Nhập số quạt quay thật 1–${R.h.fans.n}.`); return; } $('sN').value = n; calc(); };
+    if ($('k6Tinh')) $('k6Tinh').onclick = async () => { const loi = loiOSo([['k6N', 'Số quạt quay thật', true]]); if (loi) { await say(loi); return; } const n = num('k6N'); if (n == null || n < 1 || n !== Math.round(n) || n > R.h.fans.n) { await say(`Nhập số quạt quay thật 1–${R.h.fans.n}.`); return; } $('sN').value = n; calc(); };
   }
   const idLs = R.chuongId;
   if ($('lsCsv')) $('lsCsv').onclick = () => { try { const b = new Blob([xuatCSV(idLs)], { type: 'text/csv;charset=utf-8' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'lich-su-luot-kiem.csv'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch (e) { say('Không xuất được file trên máy này.'); } };

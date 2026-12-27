@@ -77,6 +77,10 @@ t('27.4 ngày tuổi "21,5" → báo số nguyên; số quạt "2 3" → báo kh
 t('27.4 ô ẩn (Hz khi không biến tần, cửa / hẹn giờ khi tunnel) có chữ sai không chặn', () =>
   coKQ(R({ mode: 'cua_vach', vals: { age: 28, sN: 3, sHz: 'abc', oT: 24, oR: 75, mT: 24, mR: 70 } })) && coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, sInl: '1,5', sT1: 'x', oT: 33, oR: 60, mT: 31, mR: 65 } })));
 
+t('27.4 soát v1: Kiểm 6 điểm gõ số quạt quay thật "1 0" → báo không phải số viết đúng (không đọc thành 1)', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, oT: 33, oR: 60, mT: 31, mR: 65 }, after: { vals: { k6N: '1 0' }, click: 'k6Tinh' } });
+  return /Số quạt quay thật: "1 0" không phải số viết đúng/.test(r.msg); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

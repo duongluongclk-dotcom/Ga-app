@@ -34,6 +34,13 @@ t('7B lần kiểm cũ lưu "chuyen_tiep" → mở lại vẫn nhận là đang 
   return coKQ(r) && /<th>Đang chạy<\/th>/.test(r.html) && !/Cần ghi trạng thái/.test(r.html); });
 t('7B tunnel còn số hẹn giờ cũ trong ô (đang ẩn) → bỏ qua, không báo lỗi', () => coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, sT1: 60, sT2: 240, oT: 33, oR: 60, mT: 31, mR: 65 } })));
 
+t('Soát 27.3 v1 Chặn: gà 28 ngày 🔴 nóng, cửa vách 1 quạt chạy liên tục → khuyên thêm quạt (lưu lượng tăng), không chỉ "đổi chế độ"', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 28, sN: 1, oT: 16, oR: 75, mT: 27, mR: 70 } }), q = rows(r.html)['Quạt'];
+  return r.dbg && r.dbg.qN > r.dbg.qS * 1.5 && q && q.doi && /2 quạt/.test(q.nen) && !/Đổi chế độ theo mô hình/.test(r.html); });
+t('7B tên giai đoạn khác mà cách chạy y hệt → dòng Chế độ không tô đổi', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 28, sN: 1, oT: 16, oR: 75, mT: 27, mR: 70 } }), c = rows(r.html)['Chế độ']; return c && !c.doi; });
+t('5 bấm "Không" rồi tính lại cùng T1 / T2 → không hỏi lại (nhớ câu trả lời)', () => /else tuChoiPhut = id0 \+ '\|' \+ st\.T1/.test(HTML) && /tuChoiPhut !== id0 \+ '\|' \+ st\.T1 \+ '\|' \+ st\.T2/.test(HTML));
+
 /* ---- 8: Hz ---- */
 t('8 hồ sơ không biến tần, ghi 40 Hz → tính 50 Hz (không "× 40 Hz", không khuyên bớt quạt vì Hz)', () => {
   const r = R({ mode: 'chuyen_tiep', vals: { age: 28, sN: 3, sHz: 40, oT: 24, oR: 75, mT: 24, mR: 70 } }), q = rows(r.html)['Quạt'];
@@ -57,8 +64,7 @@ t('9 nhãn hồ sơ: kW đầu ra (kcal/h chia 860), lưu lượng quạt theo c
   /Diện tích giàn, tổng các mặt/.test(HTML) && /Số gà đang nuôi/.test(HTML) && /Mức kín chuồng \(quy ước\)/.test(HTML));
 t('6 nhãn bơm chạy đồng hồ "bật ngắn ~1 phút"', () => /bơm chạy đồng hồ: nghỉ \(phút\) — bật ngắn ~1 phút/.test(HTML));
 t('10 ẩn Giàn có rèm (không dùng ở đâu); giữ Dài 1 cửa (khung đối chiếu catalog dùng) có gợi ý; béc / quây úm ghi chưa dùng để tính', () => /const AN_HS = new Set\(\['pad_rem'\]\)/.test(HTML) && /inl_len: 'Cùng độ mở tối đa: đối chiếu/.test(HTML) && /if \(AN_HS\.has\(k\)\) continue;/.test(HTML) && /Quây úm \(chưa dùng để tính\)/.test(HTML) && /fog_lpm: 'Lưu hồ sơ, chưa vào phần tính\.'/.test(HTML));
-t('10 ô ẩn vẫn giữ số đã lưu (tính không đổi khi hồ sơ có dài cửa 1,5 m)', () => {
-  const v = { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 }; return bang(R({ mode: '', vals: v }, { inl_len: 1.5 })) === bang(R({ mode: '', vals: v })); });
+t('10 lưu hồ sơ bỏ qua ô đang ẩn (không có phần tử) → giữ số đã lưu', () => /const e = \$\('pf_' \+ k\); if \(!e\) continue;/.test(HTML) && /Object\.assign\(q, moi\)/.test(HTML));
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

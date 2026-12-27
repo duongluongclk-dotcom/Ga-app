@@ -2161,6 +2161,11 @@ const QLDAN = ['Ngừng cho ăn ~6 giờ trước đỉnh nóng buổi chiều, 
   'Chạy tunnel: quây lưới chia ô dọc chuồng chống gà dồn về đầu giàn.', 'Giữ gà yên giờ nóng: không cân, không lùa, hạn chế vào chuồng.', 'Điện giải / khẩu phần: theo hướng dẫn dinh dưỡng của công ty.', 'Lứa sau: cân nhắc giảm mật độ mùa nóng.'];
 
 /* ---------- Kế hoạch chạy: cùng một dạng cho "đang chạy" và "nên chạy" để so đúng ---------- */
+/* 7B (14.112, soát 27.3 v1 Chặn): tối thiểu / chuyển tiếp là tên giai đoạn của lõi, cùng một kiểu chạy cửa vách —
+   chỉ đổi giữa cửa vách và tunnel mới là đổi chế độ; tên không được làm đổi lời khuyên */
+const nhom = f => f === 'tunnel' ? 'tunnel' : 'vach';
+/* hai cách chạy cửa vách khác nhau thật (số quạt, hẹn giờ, lưu lượng > 2%) — tên giai đoạn khác mà cách chạy y hệt thì không tính là đổi */
+const khacCach = (A, B, h) => A.n !== B.n || !!(A.T1 && A.T2 != null) !== !!(B.T1 && B.T2 != null) || Math.abs(planQ(A, h) - planQ(B, h)) > 0.02 * Math.max(1, planQ(B, h));
 const famOf = cd => cd.startsWith('tunnel') ? 'tunnel' : (cd === 'chuyen_tiep' ? 'chuyen_tiep' : 'toi_thieu');
 function planFromRec(r, vfd) {
   const q = r.quat, P = { fam: famOf(r.che_do), gian: !!(r.gian && r.gian.kieu !== 'phun_suong'), phun: !!(r.gian && r.gian.kieu === 'phun_suong'), suoi: r.suoi_kw > 0, gianInfo: r.gian, cua: r.cua };
@@ -2224,7 +2229,7 @@ function rows(S, N, rec) {
   const suoiTxt = P => !P.suoi ? 'Tắt' : (P === N && N.fromModel && k.suoi_kw > 0 ? (blank(prof().kw) ? `Bật · cần ~${vn(k.suoi_kw)} kW (chưa có thông số máy)` : `Bật ~${vn(k.suoi_kw)}/${vn(+prof().kw, 0)} kW${k.muc && k.muc.thieu_suoi ? ' (hết công suất)' : ''}`) : 'Bật');
   /* so theo khóa (không theo chữ): Hz lệch ≤ 2, T1 lệch ≤ 15 giây coi như giống */
   const same = {
-    che_do: (a, b) => a.fam === b.fam && !!a.gian === !!b.gian && !!a.phun === !!b.phun,
+    che_do: (a, b) => nhom(a.fam) === nhom(b.fam) && !!a.gian === !!b.gian && !!a.phun === !!b.phun,
     quat: (a, b) => a.n === b.n && Math.abs((a.hz || 50) - (b.hz || 50)) <= 2 && (!!a.T1 === !!b.T1) && (!a.T1 || (Math.abs(a.T1 - b.T1) <= 15 && Math.abs((a.T2 || 0) - (b.T2 || 0)) <= 15)),
     /* giàn liên tục ≠ giàn hẹn giờ; hai hẹn giờ lệch > 10 phút nghỉ là đổi (soát 14.102 v1 C1) */
     /* D1 (soát 14.109 v2): đang chạy bơm theo đồng hồ (trạng thái không có ngưỡng) mà bảng ghi bật / tắt theo nhiệt → là một việc chỉnh */
@@ -2664,7 +2669,7 @@ function gasLevel(co2, nh3) {
 }
 
 /* ---------- Tính ---------- */
-let before = null, lastRes = null;
+let before = null, lastRes = null, tuChoiPhut = null;
 /* dải hợp lý của số đo tay (quy ước 14.112): ngoài dải là gõ nhầm (mất dấu phẩy "28,5" → 285, dấu chấm nghìn "1.250" → 1,25) — báo, không tính */
 const DAI_DO = { oT: ['Bước 2: nhiệt ngoài', '°C', -10, 50], oR: ['Bước 2: ẩm ngoài', '%', 1, 100], mT: ['Bước 4: nhiệt giữa chuồng', '°C', 5, 50], mR: ['Bước 4: ẩm giữa chuồng', '%', 1, 100],
   mTw: ['Bước 4: nhiệt kế ướt', '°C', 0, 50], mTp: ['Bước 4: nhiệt đầu giàn', '°C', 5, 50], mTf: ['Bước 4: nhiệt đầu quạt', '°C', 5, 50], mRf: ['Bước 4: ẩm đầu quạt', '%', 1, 100],
@@ -2703,12 +2708,7 @@ async function calc() {
   const isQuick = quick();
   let st = null;
   if (!isQuick) { const s = getState(p); if (s && s.err) { await say(s.err); return; } st = s; }
-  /* mục 5 (14.112): bộ điều khiển nhiều trại hiện phút — T1 / T2 ngắn bất thường thì hỏi đổi phút → giây (dùng giá trị chụp lúc bấm) */
-  if (st && st.T1 != null && st.T2 != null && (st.T1 < C.ON_MIN - 0.5 || st.T1 + st.T2 < 60) && st.T1 <= 30 && st.T2 <= 60) {
-    const a1 = st.T1 * 60, a2 = st.T2 * 60;
-    if (await ask(`Bước 3: quạt bật ${st.T1} giây / nghỉ ${st.T2} giây — ngắn bất thường. Bộ điều khiển đang ghi phút? Đồng ý = đổi thành bật ${a1} / nghỉ ${a2} giây.`)) {
-      st = Object.assign({}, st, { T1: a1, T2: a2 }); if (actId === id0) { $('sT1').value = a1; $('sT2').value = a2; } }
-  }
+
   /* 14.99 việc 1: nhiệt giữa chuồng bắt buộc; ẩm: máy đo → nhiệt kế khô–ướt → ước tính (trong compute) */
   const mT = num('mT'), mR0 = num('mR'), mTw = num('mTw');
   if (mT == null) { await say('Cần đo nhiệt giữa chuồng (tầm lưng gà) — đây là số bắt buộc.'); return; }
@@ -2726,6 +2726,14 @@ async function calc() {
   const vs = tunVis ? ['mV1', 'mV2', 'mV3'].map(num).filter(x => x != null) : [];
   meas.gio_mat_cat = vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
 
+  /* mục 5 (14.112): bộ điều khiển nhiều trại hiện phút — T1 / T2 ngắn bất thường thì hỏi đổi phút → giây.
+     Hỏi sau khi đã chụp mọi số đo (soát 27.3 v1: sau await không đọc lại ô nhập); bấm "Không" thì không hỏi lại tới khi T1 / T2 đổi */
+  if (st && st.T1 != null && st.T2 != null && (st.T1 < C.ON_MIN - 0.5 || st.T1 + st.T2 < 60) && st.T1 <= 30 && st.T2 <= 60 && tuChoiPhut !== id0 + '|' + st.T1 + '|' + st.T2) {
+    const a1 = st.T1 * 60, a2 = st.T2 * 60;
+    if (await ask(`Bước 3: quạt bật ${st.T1} giây / nghỉ ${st.T2} giây — ngắn bất thường. Bộ điều khiển đang ghi phút? Đồng ý = đổi thành bật ${a1} / nghỉ ${a2} giây.`)) {
+      st = Object.assign({}, st, { T1: a1, T2: a2 }); if (actId === id0) { $('sT1').value = a1; $('sT2').value = a2; } }
+    else tuChoiPhut = id0 + '|' + st.T1 + '|' + st.T2;
+  }
   const btn = $('calcBtn'), old = btn.textContent; btn.textContent = '⏳ Đang tính…'; btn.disabled = true;
   await new Promise(r => setTimeout(r, 20));
   try {
@@ -2866,7 +2874,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         ? (qM >= qS * 0.98 && !((S.gian || S.phun) && !(M.gian || M.phun)) && !M.suoi)
         : (qM <= qS * 1.02 && !(M.gian || M.phun) && !(M.fam === 'tunnel' && S.fam !== 'tunnel') && !(S.suoi && !Mw.suoi));
       if (cons && khopT && okPlan(Mw, X)) { N = Mw; if (Mw !== M) R.giuSuoi = true; }
-      else if (cons && Mw.fam !== S.fam && okPlan(Mw, X)) { N = Mw; if (Mw !== M) R.giuSuoi = true; how = 'Đổi chế độ theo mô hình (cùng phía với số đo)' + (Mw !== M ? ', giữ sưởi vì gà đang lạnh' : '') + ' — chờ rồi đo lại.'; }
+      else if (cons && (nhom(Mw.fam) !== nhom(S.fam) || (Mw.fam !== S.fam && khacCach(Mw, S, h))) && okPlan(Mw, X)) { N = Mw; if (Mw !== M) R.giuSuoi = true; how = 'Đổi chế độ theo mô hình (cùng phía với số đo)' + (Mw !== M ? ', giữ sưởi vì gà đang lạnh' : '') + ' — chờ rồi đo lại.'; }
       /* G3 (14.96, anh duyệt 24/12): 🔴 nóng, mô hình cùng chiều số đo, không nghi nhập sai → chạy ngay theo mô hình, không chỉnh từng nấc */
       else if (side > 0 && LV[lvT.muc][2] >= 3 && S.fam === 'tunnel' && M.fam === 'tunnel' && qM > qS * 1.001 && !M.suoi && (() => {
         /* lấy số quạt / Hz của mô hình; làm mát lấy cách nào mát hơn (giàn liên tục đang chạy không đổi sang hẹn giờ) */

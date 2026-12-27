@@ -48,14 +48,14 @@ t('Hồ sơ: chọn kiểu ống ẩn ô cửa lật (số cửa, dài, độ m�
   /for \(const k of \['ong_d', 'ong_n'\]\)/.test(HTML) && /for \(const k of \['inl_n', 'inl_len', 'inl_max', 'inl_type'\]\)/.test(HTML) && /moi\[k\] = isNaN\(\+e\.value\) \? e\.value : \+e\.value/.test(HTML));
 
 /* ---- soát 27.5 v1 ---- */
-t('Soát v1 (a): biến tần 130 ống, 2 quạt dưới f_min, đang hé giàn → dòng Giàn không ghi "Đóng giàn"; dòng Ống không ra áp vượt (~51 Pa)', () => {
+t('Soát v1 (a) + v3: biến tần 130 ống, 2 quạt chạy liên tục, đang hé giàn, đóng thì áp > 37 Pa → giữ giàn hé (sàn khí trước), cảnh báo đầu giàn lạnh; ống ở áp ném gió', () => {
   const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sHz: 35, sInl: 130, sGianHe: true, oT: 18, oR: 75, mT: 23, mR: 70 } }, { vfd: true, ong_n: 130 }), x = rows(r.html);
   const ap = +((x['Ống gió vách'] || {}).nen || '').replace(/.*~(\d+) Pa.*/, '$1');
-  return coKQ(r) && !/Đóng giàn/.test(x['Giàn / phun'].nen) && ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow; });
+  return coKQ(r) && !/Đóng giàn/.test(x['Giàn / phun'].nen) && ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && /đầu giàn lạnh dưới mục tiêu −2°C — giữ giàn hé/.test(x['Ống gió vách'].nen); });
 t('Soát v1 (b): 130 ống, 1 quạt, trong mục tiêu → không "⚠" chỉ vì lệch vài Pa', () => { const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 1, sInl: 130, oT: 18, oR: 75, mT: 23, mR: 70 } }, { ong_n: 130 }); return coKQ(r) && !/⚠/.test((rows(r.html)['Ống gió vách'] || {}).nen || '?'); });
 t('Soát v1: có gió qua giàn (240 ống, 21 ngày, 24°C, 2 → 3 quạt) → áp ống ≤ 1,1 × áp ném gió, không ra số ống không thể (~654)', () => {
   const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sInl: 240, oT: 24, oR: 75, mT: 26, mR: 70 } }), c = (rows(r.html)['Ống gió vách'] || {}).nen || '';
-  const ap = +c.replace(/.*~(\d+) Pa.*/, '$1'); return ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && !/654/.test(c) && /Hé giàn lấy gió/.test(rows(r.html)['Giàn / phun'].nen); });
+  const ap = +c.replace(/.*~(\d+) Pa.*/, '$1'); return ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && !/Mở \d+ ống mỗi bên \(tổng 654/.test(c) && /Hé giàn lấy gió/.test(rows(r.html)['Giàn / phun'].nen); });
 t('Soát v1: đường kính ống trống → thiếu thông số "đường kính ống"', () => /đường kính ống/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }, { ong_d: null }))));
 t('Ống thiếu (60 ống, gà 10 ngày) → lưu ý lắp thêm ống là cách bền', () => /lắp thêm ống là cách bền/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }))));
 t('Ống + hẹn giờ: số ống tính theo lưu lượng lúc quạt bật (120/180 s và 60/240 s ra cùng số ống)', () => {
@@ -83,8 +83,13 @@ t('Soát v2 gợi ý: giữ nguyên, giàn đang hé, ống còn dư → không 
 
 t('Ống thiếu, đầu giàn đạt (gà 28 / 21 ngày, ngoài 21°C, hơi nóng) → mở hết 60 ống, phần vượt qua giàn hé (bơm tắt); không vừa hé giàn vừa bịt ống', () => {
   for (const v of [{ age: 28, mT: 24 }, { age: 21, mT: 25 }]) { const r = R({ mode: 'cua_vach', vals: Object.assign({ sN: 1, sInl: 60, oT: 21, oR: 75, mR: 70 }, v) }, { ong_n: 60 }), x = rows(r.html), c = (x['Ống gió vách'] || {}).nen || '';
-    if (!coKQ(r) || !/Mở 30 ống mỗi bên \(tổng 60\/60\)/.test(c) || !/phần gió còn lại qua giàn hé/.test(c) || !/Hé giàn lấy gió/.test((x['Giàn / phun'] || {}).nen || '')) return false; }
+    if (!coKQ(r) || !/Mở hết 60 ống/.test(c) || /bịt [1-9]/.test(c) || !/phần gió còn lại qua giàn hé/.test(c) || !/Hé giàn lấy gió/.test((x['Giàn / phun'] || {}).nen || '')) return false; }
   return true; });
+
+/* ---- soát 27.5 v3 ---- */
+t('Soát v3 Chặn: 60 ống, gà 4 ngày lạnh, ngoài 10°C, đang hé giàn → dòng Giàn đổi sang "Đóng giàn"; dòng Ống không nói gió qua giàn', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 4, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sGianHe: true, sInl: 60, oT: 10, oR: 85, mT: 27, mR: 60 } }, { ong_n: 60 }), x = rows(r.html), g = x['Giàn / phun'] || {};
+  return coKQ(r) && g.doi && /Đóng giàn/.test(g.nen) && !/qua giàn hé/.test((x['Ống gió vách'] || {}).nen || ''); });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

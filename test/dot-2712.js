@@ -76,7 +76,7 @@ t('Cửa vách: đang tunnel, ô cửa còn số cũ → bỏ qua (ô ẩn), kh�
   const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, sInl: 50, mT: 31, mR: 65, oT: 33, oR: 60 } });
   const row = (r.html.match(/<tr class="(chg)?"><td>Cửa vách<\/td>/) || [])[1];
   return coKQ(r) && !row; });
-t('Cửa vách: ô cửa và câu gợi ý ẩn khi chọn Tunnel', () => /for \(const id of \['fInl', 'hintInl'\]\) if \(\$\(id\)\) \$\(id\)\.style\.display = m === 'tunnel' \? 'none' : ''/.test(HTML));
+t('Cửa vách: ô cửa và câu gợi ý ẩn khi chọn Tunnel', () => /for \(const id of \['fInl', 'hintInl'[^\]]*\]\) if \(\$\(id\)\) \$\(id\)\.style\.display = m === 'tunnel' \? 'none' : ''/.test(HTML));
 t('Gió khe cửa: bỏ chữ "M4", ghi đo sát khe', () => !/M4, nếu đo/.test(HTML) && /Gió ở khe cửa vách m\/s \(đo sát khe/.test(HTML));
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }

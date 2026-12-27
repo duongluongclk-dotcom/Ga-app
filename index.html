@@ -287,17 +287,19 @@ nav.tabbar{background:#FFFFFF}
   <button class="btn alt" id="wxBtn">Lấy thời tiết GPS</button>
  </div>
  <div class="card" id="cardState"><p class="step">Bước 3 · Đang chạy gì (đọc ở tủ điện)</p>
-  <div class="f"><label>Chế độ</label><div class="seg" id="segMode"><button data-v="" class="on">Chưa ghi</button><button data-v="toi_thieu">Tối thiểu</button><button data-v="chuyen_tiep">Chuyển tiếp</button><button data-v="tunnel">Tunnel</button></div></div>
+  <div class="f"><label>Chế độ</label><div class="seg" id="segMode"><button data-v="" class="on">Chưa ghi</button><button data-v="cua_vach">Cửa vách</button><button data-v="tunnel">Tunnel</button></div></div>
+  <div class="hint">Cửa vách: gió vào qua cửa sườn — app tự gọi tối thiểu (hẹn giờ / 1 quạt) hay chuyển tiếp (từ 2 quạt chạy liên tục). Tunnel: gió vào qua giàn.</div>
   <div id="stateFields">
   <div class="row3"><div class="f"><label>Quạt đang bật *</label><input id="sN" type="number" inputmode="numeric" min="0"></div>
-   <div class="f"><label>Hz (biến tần)</label><input id="sHz" type="number" inputmode="numeric" placeholder="50"></div>
+   <div class="f" id="fHz"><label>Hz (biến tần)</label><input id="sHz" type="number" inputmode="numeric" placeholder="50"></div>
    <div class="f" id="fInl"><label id="lblInl">Cửa vách mở</label><input id="sInl" type="number" inputmode="numeric" min="0" step="1" placeholder="số cái"></div></div>
   <div class="hint" id="hintInl" style="margin-bottom:8px">Cửa vách mở: đếm số cửa sườn đang mở (cái), không phải m²; không tính giàn / rèm giàn. Đo gió ở khe cửa (bước 4) để app ước áp.</div>
-  <div class="row2" id="rowTimer"><div class="f"><label>T1 bật (giây)</label><input id="sT1" type="number" inputmode="numeric" placeholder="trống = chạy liên tục"></div>
-   <div class="f"><label>T2 nghỉ (giây)</label><input id="sT2" type="number" inputmode="numeric" placeholder="trống = chạy liên tục"></div></div>
+  <div class="row2" id="rowTimer"><div class="f"><label>T1 bật (giây)</label><input id="sT1" type="number" inputmode="numeric" placeholder="giây"></div>
+   <div class="f"><label>T2 nghỉ (giây)</label><input id="sT2" type="number" inputmode="numeric" placeholder="giây"></div></div>
+  <div class="hint" id="hintTimer">Quạt hẹn giờ: ghi giây (4 phút = 240 giây). Quạt chạy liên tục: để trống cả hai.</div>
   <label class="chk"><input type="checkbox" id="sGian">Bơm giàn mát đang chạy</label>
   <div id="rowGianNghi"><label class="chk"><input type="checkbox" id="sGianNhiet">Bơm bật / tắt theo nhiệt (bộ điều khiển, hoặc theo nhiệt kế đầu quạt)</label>
-   <div class="f" id="rowGianPhut"><label>Hoặc giàn hẹn giờ: nghỉ (phút)</label><input id="sGianNghi" type="number" inputmode="numeric" placeholder="trống = giàn chạy liên tục"></div></div>
+   <div class="f" id="rowGianPhut"><label>Hoặc bơm chạy đồng hồ: nghỉ (phút) — bật ngắn ~1 phút</label><input id="sGianNghi" type="number" inputmode="numeric" placeholder="trống = giàn chạy liên tục"></div></div>
   <label class="chk"><input type="checkbox" id="sPhun">Phun sương ngoài đang chạy</label>
   <label class="chk"><input type="checkbox" id="sSuoi">Máy sưởi đang chạy</label>
   </div>
@@ -1868,7 +1870,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-27.2';
+const APP_VERSION = '2026-12-27.3';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1930,13 +1932,23 @@ const ask = msg => new Promise(res => { queue.push({ msg, ask: true, res }); nex
 LK.say = say;
 
 /* ---------- Hồ sơ chuồng ---------- */
-const FIELDS = [['trai', 'Trại', 'text'], ['ten', 'Chuồng', 'text'], ['W', 'Rộng (m)'], ['L', 'Dài (m)'], ['H', 'Cao TB (m)'], ['N', 'Số gà (con)'],
-  ['fans_n', 'Số quạt 130 cm'], ['Qmin', 'Lưu lượng 1 quạt ở 30 Pa (m³/h)'], ['Qtun', 'Lưu lượng 1 quạt tunnel khi chạy đủ quạt, ~35 Pa (m³/h)'], ['vfd', 'Có biến tần', 'bool'],
-  ['pad', 'Diện tích giàn (m²)'], ['fog', 'Có phun sương ngoài trước giàn', 'bool'], ['fog_cap', 'Số cấp béc'], ['fog_lpm', 'Lưu lượng béc (L/phút)'],
-  ['kw', 'Sưởi lắp đặt (kW, tổng)'], ['inl_n', 'Tổng số cửa vách'], ['inl_len', 'Dài 1 cửa (m)'], ['inl_max', 'Độ mở tối đa (cm)'],
-  ['inl_type', 'Loại cửa (m³/h/cửa)', 'sel', [3000, 2500, 1450, 1350]], ['tight', 'Mức kín', 'sel', [[6, 'Kín tốt'], [10, 'Trung bình'], [15, 'Hở']]],
-  ['quay', 'Quây úm', 'bool'], ['pad_rem', 'Giàn có rèm/cửa che chỉnh được', 'bool']];
+const FIELDS = [['trai', 'Trại', 'text'], ['ten', 'Chuồng', 'text'], ['W', 'Rộng (m)'], ['L', 'Dài (m)'], ['H', 'Cao TB nền → trần (m)'], ['N', 'Số gà đang nuôi (con)'],
+  ['fans_n', 'Số quạt 130 cm'], ['Qmin', 'Lưu lượng 1 quạt khi chạy cửa vách (m³/h)'], ['Qtun', 'Lưu lượng 1 quạt khi chạy tunnel đủ quạt (m³/h)'], ['vfd', 'Có biến tần', 'bool'],
+  ['pad', 'Diện tích giàn, tổng các mặt (m²)'], ['fog', 'Có phun sương ngoài trước giàn', 'bool'], ['fog_cap', 'Số cấp béc'], ['fog_lpm', 'Lưu lượng béc (L/phút)'],
+  ['kw', 'Công suất nhiệt sưởi, tổng (kW đầu ra)'], ['inl_n', 'Tổng số cửa vách'], ['inl_len', 'Dài 1 cửa (m)'], ['inl_max', 'Độ mở tối đa (cm)'],
+  ['inl_type', 'Công suất 1 cửa vách theo catalog (m³/h)', 'sel', [3000, 2500, 1450, 1350]], ['tight', 'Mức kín chuồng (quy ước)', 'sel', [[6, 'Kín tốt'], [10, 'Trung bình'], [15, 'Hở']]],
+  ['quay', 'Quây úm (chưa dùng để tính)', 'bool'], ['pad_rem', 'Giàn có rèm/cửa che chỉnh được', 'bool']];
 /* hồ sơ đầu tiên = chuồng mẫu, số giả định (mau: true → báo ở dòng chuồng và mục thiếu thông số; 14.112) */
+/* 14.112 mục 9–10: cách lấy số dưới từng ô; ô không dùng ở đâu thì ẩn (giữ số đã lưu). Dài 1 cửa giữ: khung Cửa gió vách đối chiếu kích thước với catalog */
+const HINT_HS = { Qmin: 'Đo gió mặt quạt lúc chạy cửa vách × diện tích mặt quạt, hoặc catalog ở 30 Pa.',
+  Qtun: 'Đo gió mặt quạt lúc chạy tunnel đủ quạt × diện tích mặt quạt, hoặc catalog ở ~35 Pa.',
+  pad: 'Cao × dài từng mặt giàn, cộng tất cả các mặt.',
+  kw: 'Nhiệt máy cấp vào chuồng. Máy ghi kcal/h: chia 860. Catalog chỉ ghi công suất đốt: nhân hiệu suất theo catalog.',
+  inl_type: 'Concept Combi De Heus: 3.000 m³/h mỗi cửa.',
+  tight: 'Khe rò quy ước 6 / 10 / 15 cm² mỗi m² sàn — chưa đo được tại trại.',
+  fog_cap: 'Lưu hồ sơ, chưa vào phần tính.', fog_lpm: 'Lưu hồ sơ, chưa vào phần tính.',
+  inl_len: 'Cùng độ mở tối đa: đối chiếu với công suất cửa catalog (khung Cửa gió vách bên dưới); phần tính lấy theo công suất catalog.' };
+const AN_HS = new Set(['pad_rem']);
 const DEF = { trai: 'Chuồng mẫu', ten: 'S2', mau: true, W: 14, L: 90, H: 2, N: 12600, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, fog_cap: null, fog_lpm: null,
   kw: null, inl_n: null, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10, quay: false, pad_rem: false };
 /* chuồng mới: ô số để trống ("chưa có thông số"), không chép số chuồng mẫu (14.112 Chặn 2) */
@@ -1994,9 +2006,11 @@ function renderForm() {
   const p = prof();
   let h = '<p class="step">Thông số chuồng — ô trống = "chưa có thông số", app dùng mặc định an toàn</p>';
   for (const [k, l, t, o] of FIELDS) {
+    if (AN_HS.has(k)) continue;
     if (t === 'bool') h += `<label class="chk"><input type="checkbox" id="pf_${k}" ${p[k] ? 'checked' : ''}>${l}</label>`;
     else if (t === 'sel') h += `<div class="f"><label>${l}</label><select id="pf_${k}">${o.map(x => Array.isArray(x) ? `<option value="${x[0]}" ${+p[k] === x[0] ? 'selected' : ''}>${x[1]}</option>` : `<option value="${x}" ${+p[k] === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>`;
     else h += `<div class="f"><label>${l}</label><input id="pf_${k}" ${t === 'text' ? 'type="text"' : 'type="text" inputmode="decimal" autocomplete="off"'} value="${esc(p[k] ?? '')}"></div>`;
+    if (HINT_HS[k]) h += `<div class="hint" style="margin:-2px 0 10px">${HINT_HS[k]}</div>`;
   }
   const cal = [];
   if (p.eta_gian) cal.push(`Hiệu suất giàn đo ${vn(p.eta_gian.gia_tri, 2)} ngày ${esc(p.eta_gian.ngay)}`);
@@ -2013,7 +2027,7 @@ function renderForm() {
     /* chuồng mẫu: sửa số chuồng / quạt / giàn thì thành chuồng thật */
     if (q.mau && SO_MAU.some(k => moi[k] !== DEF[k])) delete q.mau;
     Object.assign(q, moi);
-    saveProfiles(); fillSelects(); refreshCtx(); renderTK(); say('Đã lưu hồ sơ chuồng.');
+    saveProfiles(); fillSelects(); refreshCtx(); toggleFields(); renderTK(); say('Đã lưu hồ sơ chuồng.');
   };
 }
 
@@ -2031,7 +2045,8 @@ function applyLast() {
   }
 }
 function setState(s) {
-  seg('segMode', s ? s.mode : '');
+  /* lần kiểm cũ lưu toi_thieu / chuyen_tiep → nút Cửa vách (7B) */
+  seg('segMode', !s || !s.mode ? '' : s.mode === 'tunnel' ? 'tunnel' : 'cua_vach');
   $('sN').value = s?.so_quat ?? ''; $('sHz').value = s?.hz ?? ''; $('sInl').value = s?.cua ?? ''; $('sT1').value = s?.T1 ?? ''; $('sT2').value = s?.T2 ?? '';
   $('sGian').checked = !!s?.gian; $('sGianNhiet').checked = !!s?.gian_nhiet; $('sGianNghi').value = s?.gian_nghi ?? ''; $('sPhun').checked = !!s?.phun; $('sSuoi').checked = !!s?.suoi; toggleFields();
 }
@@ -2039,14 +2054,17 @@ function setState(s) {
 function getState(p) {
   const mode = segVal('segMode');
   if (!mode) return null;
-  const s = { mode, so_quat: num('sN'), hz: num('sHz') ?? 50, cua: mode === 'tunnel' ? null : num('sInl'), T1: num('sT1'), T2: num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
+  /* 7B (14.112): người dùng chỉ chọn Cửa vách / Tunnel; app tự gọi tối thiểu / chuyển tiếp theo số quạt + hẹn giờ (cuối hàm).
+     Mục 8: hồ sơ không biến tần → ô Hz ẩn, tính 50 Hz. Tunnel: bỏ qua ô cửa vách, ô hẹn giờ (đang ẩn). */
+  const tun = mode === 'tunnel', vfd = !!(p && p.vfd);
+  const s = { mode, so_quat: num('sN'), hz: vfd ? (num('sHz') ?? 50) : 50, cua: tun ? null : num('sInl'), T1: tun ? null : num('sT1'), T2: tun ? null : num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
   /* D1 (soát 14.109 v2–v3): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết → φ bộ điều nhiệt đặt đúng (phiGian) */
   s.gian_nhiet = s.gian && mode === 'tunnel' && !!$('sGianNhiet').checked;
   s.gian_nghi = s.gian && mode === 'tunnel' && !s.gian_nhiet ? num('sGianNghi') : null;
   if (s.gian_nghi != null && !(s.gian_nghi >= 1 && s.gian_nghi <= 240)) return { err: 'Bước 3: phút nghỉ của giàn hẹn giờ phải trong 1–240 (trống nếu giàn chạy liên tục).' };
   if (s.so_quat == null || s.so_quat < 0) return { err: 'Bước 3: nhập số quạt đang bật (hoặc chọn "Chưa ghi").' };
-  if (s.so_quat === 0 && s.mode !== 'toi_thieu') return { err: 'Bước 3: tunnel / chuyển tiếp mà 0 quạt — nếu quạt tắt hết, chọn "Tối thiểu" với 0 quạt.' };
+  if (s.so_quat === 0 && tun) return { err: 'Bước 3: tunnel mà 0 quạt — quạt tắt hết thì chọn "Cửa vách" với 0 quạt.' };
   if (s.so_quat > 0 && s.so_quat !== Math.round(s.so_quat)) return { err: 'Bước 3: số quạt phải là số nguyên.' };
   /* 14.112: số quạt / số cửa không vượt hồ sơ; cửa vách là số cửa (cái), không phải m² */
   const nq = p && !blank(p.fans_n) ? +p.fans_n : null, nc = p && !blank(p.inl_n) ? +p.inl_n : null;
@@ -2056,7 +2074,8 @@ function getState(p) {
   if ((s.T1 == null) !== (s.T2 == null)) return { err: 'Bước 3: nhập đủ cả T1 (bật) và T2 (nghỉ), hoặc để trống cả hai nếu quạt chạy liên tục.' };
   if (s.T1 != null && (s.T1 <= 0 || s.T2 < 0)) return { err: 'Bước 3: T1 phải lớn hơn 0 giây.' };
   if (s.hz < 10 || s.hz > 60) return { err: 'Bước 3: Hz biến tần phải trong 10–60.' };
-  if (s.mode === 'tunnel' && (s.T1 != null)) return { err: 'Bước 3: chạy tunnel không hẹn giờ quạt (luật 8) — xóa T1/T2 hoặc chọn chế độ khác.' };
+  /* tên theo cách lõi gọi (famOf / timerFor): hẹn giờ hoặc ≤ 1 quạt = tối thiểu; từ 2 quạt chạy liên tục = chuyển tiếp */
+  if (!tun) s.mode = (s.T1 != null && s.T2 != null) || !(s.so_quat >= 2) ? 'toi_thieu' : 'chuyen_tiep';
   return s;
 }
 
@@ -2071,7 +2090,9 @@ function toggleFields() {
   $('stateFields').style.display = (!q && m) ? '' : 'none';
   $('tunFields').style.display = (!q && m === 'tunnel') ? '' : 'none';
   $('minFields').style.display = (!q && m && m !== 'tunnel') ? '' : 'none';
-  for (const id of ['fInl', 'hintInl']) if ($(id)) $(id).style.display = m === 'tunnel' ? 'none' : '';
+  for (const id of ['fInl', 'hintInl', 'rowTimer', 'hintTimer']) if ($(id)) $(id).style.display = m === 'tunnel' ? 'none' : '';
+  /* mục 8: ô Hz chỉ hiện khi hồ sơ có biến tần */
+  if ($('fHz')) $('fHz').style.display = prof() && prof().vfd ? '' : 'none';
   $('rowGianNghi').style.display = (!q && m === 'tunnel' && $('sGian').checked) ? '' : 'none';
   $('rowGianPhut').style.display = $('sGianNhiet').checked ? 'none' : '';
 }
@@ -2682,6 +2703,12 @@ async function calc() {
   const isQuick = quick();
   let st = null;
   if (!isQuick) { const s = getState(p); if (s && s.err) { await say(s.err); return; } st = s; }
+  /* mục 5 (14.112): bộ điều khiển nhiều trại hiện phút — T1 / T2 ngắn bất thường thì hỏi đổi phút → giây (dùng giá trị chụp lúc bấm) */
+  if (st && st.T1 != null && st.T2 != null && (st.T1 < C.ON_MIN - 0.5 || st.T1 + st.T2 < 60) && st.T1 <= 30 && st.T2 <= 60) {
+    const a1 = st.T1 * 60, a2 = st.T2 * 60;
+    if (await ask(`Bước 3: quạt bật ${st.T1} giây / nghỉ ${st.T2} giây — ngắn bất thường. Bộ điều khiển đang ghi phút? Đồng ý = đổi thành bật ${a1} / nghỉ ${a2} giây.`)) {
+      st = Object.assign({}, st, { T1: a1, T2: a2 }); if (actId === id0) { $('sT1').value = a1; $('sT2').value = a2; } }
+  }
   /* 14.99 việc 1: nhiệt giữa chuồng bắt buộc; ẩm: máy đo → nhiệt kế khô–ướt → ước tính (trong compute) */
   const mT = num('mT'), mR0 = num('mR'), mTw = num('mTw');
   if (mT == null) { await say('Cần đo nhiệt giữa chuồng (tầm lưng gà) — đây là số bắt buộc.'); return; }

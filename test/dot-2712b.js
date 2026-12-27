@@ -1,0 +1,65 @@
+// Đợt 27/12 chiều (hồ sơ 14.112 mục 5–10, anh duyệt 27/12 "duyệt, và 7b"): bản 2026-12-27.3.
+// 7B gộp Tối thiểu / Chuyển tiếp thành nút "Cửa vách" (app tự gọi tên theo số quạt + hẹn giờ); 8 ẩn Hz khi không biến tần;
+// 5 hỏi T1/T2 ghi phút; 9 nhãn hồ sơ; 6 nhãn bơm chạy đồng hồ; 10 ẩn ô không dùng.
+// Chạy: node test/dot-2712b.js [đường dẫn index.html]
+const fs = require('fs'), path = require('path');
+const { run } = require('./luot-kiem.js');
+const F = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '../index.html');
+const HTML = fs.readFileSync(F, 'utf8');
+const S2 = { trai: 'Trại A', ten: 'A1', W: 14, L: 90, H: 2, N: 12000, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, kw: 40, inl_n: 20, inl_len: 1.2, inl_max: 7.5, inl_type: 3000, tight: 10 };
+const R = (sc, p) => { const r = run(F, Object.assign({ prof: Object.assign({}, S2, p || {}) }, sc)); r.msg = (r.msg || '').replace(/&quot;/g, '"'); return r; };
+const T = [], t = (n, f) => T.push([n, f]);
+const coKQ = r => /id="bangChay"/.test(r.html);
+const rows = h => { const o = {}; for (const m of h.matchAll(/<tr class="(chg)?"><td>([^<]+)<\/td>(?:<td>([^<]*)<\/td>)?<td>([^<]*)<\/td><\/tr>/g)) o[m[2]] = { doi: !!m[1], dang: m[3], nen: m[4] }; return o; };
+const bang = r => JSON.stringify(rows(r.html));
+
+/* ---- 7B ---- */
+t('7B nút chế độ chỉ còn Chưa ghi / Cửa vách / Tunnel', () => { const m = HTML.match(/id="segMode">([\s\S]*?)<\/div>/); return m && [...m[1].matchAll(/data-v="([^"]*)"/g)].map(x => x[1]).join(',') === ',cua_vach,tunnel'; });
+t('7B cùng thiết bị, ghi "Tối thiểu" hay "Chuyển tiếp" → cùng một bảng (gà 3 ngày lạnh, 3 quạt liên tục: trước đây 3→2 quạt vs →1 quạt hẹn giờ)', () => {
+  const v = { age: 3, sN: 3, sSuoi: true, oT: 10, oR: 80, mT: 27, mR: 70 };
+  const a = R({ mode: 'toi_thieu', vals: v }), b = R({ mode: 'chuyen_tiep', vals: v });
+  return coKQ(a) && bang(a) === bang(b) && /T1 = bật 45 giây/.test(rows(a.html)['Quạt'].nen); });
+t('7B 1 quạt hẹn giờ ghi "Chuyển tiếp" → app gọi tối thiểu, không ra dòng "đổi chế độ" chỉ vì tên (gà 21 ngày, 20°C, lạnh nhẹ)', () => {
+  const r = R({ mode: 'chuyen_tiep', vals: { age: 21, sN: 1, sT1: 240, sT2: 120, oT: 16, oR: 80, mT: 20, mR: 70 } }), c = rows(r.html)['Chế độ'];
+  return c && !c.doi && /tối thiểu/i.test(c.dang); });
+t('7B từ 2 quạt chạy liên tục → cột đang chạy ghi "Chuyển tiếp (cửa vách)"', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 28, sN: 3, oT: 24, oR: 75, mT: 24, mR: 70 } }); return /Chuyển tiếp/.test((rows(r.html)['Chế độ'] || {}).dang || ''); });
+t('7B cửa vách 0 quạt → tính được; tunnel 0 quạt → báo chọn "Cửa vách"', () => {
+  const a = R({ mode: 'chuyen_tiep', vals: { age: 3, sN: 0, sSuoi: true, oT: 10, oR: 80, mT: 27, mR: 70 } });
+  const b = R({ mode: 'tunnel', vals: { age: 30, sN: 0, oT: 33, oR: 60, mT: 30, mR: 65 } });
+  return coKQ(a) && /Cửa vách/.test(b.msg) && !coKQ(b); });
+t('7B lần kiểm cũ lưu "chuyen_tiep" → mở lại vẫn nhận là đang ghi trạng thái (nút Cửa vách)', () => {
+  const last = { schema: 1, data: { c1: { date: Date.now(), age: 21, state: { mode: 'chuyen_tiep', so_quat: 1, hz: 50, T1: 240, T2: 120, suoi: false } } } };
+  const r = R({ store: { khga_v2_last: JSON.stringify(last) }, vals: { age: 21, oT: 16, oR: 80, mT: 23, mR: 70 } });
+  return coKQ(r) && /<th>Đang chạy<\/th>/.test(r.html) && !/Cần ghi trạng thái/.test(r.html); });
+t('7B tunnel còn số hẹn giờ cũ trong ô (đang ẩn) → bỏ qua, không báo lỗi', () => coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, sT1: 60, sT2: 240, oT: 33, oR: 60, mT: 31, mR: 65 } })));
+
+/* ---- 8: Hz ---- */
+t('8 hồ sơ không biến tần, ghi 40 Hz → tính 50 Hz (không "× 40 Hz", không khuyên bớt quạt vì Hz)', () => {
+  const r = R({ mode: 'chuyen_tiep', vals: { age: 28, sN: 3, sHz: 40, oT: 24, oR: 75, mT: 24, mR: 70 } }), q = rows(r.html)['Quạt'];
+  return q && !/40 Hz/.test(q.dang) && /3 quạt chạy hết/.test(q.dang); });
+t('8 hồ sơ có biến tần, ghi 40 Hz → vẫn dùng 40 Hz', () => {
+  const r = R({ mode: 'chuyen_tiep', vals: { age: 28, sN: 3, sHz: 40, oT: 24, oR: 75, mT: 24, mR: 70 } }, { vfd: true }); return /40 Hz/.test((rows(r.html)['Quạt'] || {}).dang || ''); });
+t('8 ô Hz có id fHz và ẩn theo hồ sơ biến tần', () => /id="fHz"/.test(HTML) && /\$\('fHz'\)\.style\.display = prof\(\) && prof\(\)\.vfd \? '' : 'none'/.test(HTML));
+
+/* ---- 5: T1 / T2 ghi phút ---- */
+t('5 T1 / T2 = 4 / 2 → hỏi "đang ghi phút?" đổi 240 / 120 giây', () => { const r = R({ mode: 'toi_thieu', vals: { age: 21, sN: 1, sT1: 4, sT2: 2, oT: 16, oR: 80, mT: 23, mR: 70 } }); return /ghi phút/.test(r.msg) && /240/.test(r.msg) && /120/.test(r.msg); });
+t('5 bấm Đồng ý → tính với 240 / 120 giây, dòng quạt không đổi giả', () => {
+  const r = R({ yes: true, mode: 'toi_thieu', vals: { age: 21, sN: 1, sT1: 4, sT2: 2, oT: 16, oR: 80, mT: 23, mR: 70 } }), q = rows(r.html)['Quạt'];
+  return coKQ(r) && q && /bật 240 giây/.test(q.dang) && !q.doi; });
+t('5 hẹn giờ bật 40 s (bản cũ) không bị hỏi phút — vẫn chuyển sang 45 s như D5', () => {
+  const r = R({ mode: 'toi_thieu', vals: { age: 3, sN: 1, sT1: 40, sT2: 560, sSuoi: true, oT: 10, oR: 80, mT: 31, mR: 60 } }); return coKQ(r) && !/ghi phút/.test(r.msg); });
+t('5 chữ gợi ý "4 phút = 240 giây" dưới ô hẹn giờ', () => /4 phút = 240 giây/.test(HTML));
+
+/* ---- 9, 6, 10: nhãn ---- */
+t('9 nhãn hồ sơ: kW đầu ra (kcal/h chia 860), lưu lượng quạt theo cách đo, giàn tổng các mặt, số gà đang nuôi, mức kín quy ước', () =>
+  /Công suất nhiệt sưởi, tổng \(kW đầu ra\)/.test(HTML) && /chia 860/.test(HTML) && /Lưu lượng 1 quạt khi chạy cửa vách/.test(HTML) && /Đo gió mặt quạt/.test(HTML) &&
+  /Diện tích giàn, tổng các mặt/.test(HTML) && /Số gà đang nuôi/.test(HTML) && /Mức kín chuồng \(quy ước\)/.test(HTML));
+t('6 nhãn bơm chạy đồng hồ "bật ngắn ~1 phút"', () => /bơm chạy đồng hồ: nghỉ \(phút\) — bật ngắn ~1 phút/.test(HTML));
+t('10 ẩn Giàn có rèm (không dùng ở đâu); giữ Dài 1 cửa (khung đối chiếu catalog dùng) có gợi ý; béc / quây úm ghi chưa dùng để tính', () => /const AN_HS = new Set\(\['pad_rem'\]\)/.test(HTML) && /inl_len: 'Cùng độ mở tối đa: đối chiếu/.test(HTML) && /if \(AN_HS\.has\(k\)\) continue;/.test(HTML) && /Quây úm \(chưa dùng để tính\)/.test(HTML) && /fog_lpm: 'Lưu hồ sơ, chưa vào phần tính\.'/.test(HTML));
+t('10 ô ẩn vẫn giữ số đã lưu (tính không đổi khi hồ sơ có dài cửa 1,5 m)', () => {
+  const v = { age: 21, mT: 24, mR: 65, oT: 20, oR: 70 }; return bang(R({ mode: '', vals: v }, { inl_len: 1.5 })) === bang(R({ mode: '', vals: v })); });
+
+function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
+module.exports = { runAll };
+if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

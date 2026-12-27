@@ -78,8 +78,10 @@ t('27.4 ô ẩn (Hz khi không biến tần, cửa / hẹn giờ khi tunnel) có
   coKQ(R({ mode: 'cua_vach', vals: { age: 28, sN: 3, sHz: 'abc', oT: 24, oR: 75, mT: 24, mR: 70 } })) && coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, sInl: '1,5', sT1: 'x', oT: 33, oR: 60, mT: 31, mR: 65 } })));
 
 t('27.4 soát v1: Kiểm 6 điểm gõ số quạt quay thật "1 0" → báo không phải số viết đúng (không đọc thành 1)', () => {
-  const r = R({ mode: 'tunnel', vals: { age: 35, sN: 9, oT: 33, oR: 60, mT: 31, mR: 65 }, after: { vals: { k6N: '1 0' }, click: 'k6Tinh' } });
-  return /Số quạt quay thật: "1 0" không phải số viết đúng/.test(r.msg); });
+  /* ca thật có mục Kiểm 6 điểm: 9 quạt + giàn mà chuồng nóng hơn mô hình (soát 27.4 v2) */
+  const v = { age: 30, sN: 9, sGian: true, mT: 31, mR: 80, mTf: 32, mRf: 78, oT: 34, oR: 55 };
+  const r0 = R({ mode: 'tunnel', vals: v }), r = R({ mode: 'tunnel', vals: v, after: { vals: { k6N: '1 0' }, click: 'k6Tinh' } });
+  return /id="k6Tinh"/.test(r0.html) && /Số quạt quay thật: "1 0" không phải số viết đúng/.test(r.msg); });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

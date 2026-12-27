@@ -274,7 +274,7 @@ nav.tabbar{background:#FFFFFF}
   <section id="tab-kiem" class="panel lk active"><div id="ctx">—</div>
  <div class="card"><p class="step">Bước 1 · Chuồng & lượt</p>
   <div class="f"><label>Chuồng đang kiểm</label><select id="selChuong"></select></div>
-  <div class="row2"><div class="f"><label>Ngày tuổi *</label><input id="age" type="number" inputmode="numeric" min="1" max="56" placeholder="1–56"></div>
+  <div class="row2"><div class="f"><label>Ngày tuổi *</label><input id="age" type="text" inputmode="numeric" autocomplete="off" min="1" max="56" placeholder="1–56"></div>
    <div class="f"><label>Kiểu kiểm</label><div class="seg" id="segLuot"><button data-v="A" class="on">Đủ (kỹ thuật)</button><button data-v="N">Nhanh (chủ trại)</button></div></div></div>
   <div class="hint" id="ageHint"></div>
  </div>
@@ -290,16 +290,16 @@ nav.tabbar{background:#FFFFFF}
   <div class="f"><label>Chế độ</label><div class="seg" id="segMode"><button data-v="" class="on">Chưa ghi</button><button data-v="cua_vach">Cửa vách</button><button data-v="tunnel">Tunnel</button></div></div>
   <div class="hint">Cửa vách: gió vào qua cửa sườn — app tự gọi tối thiểu (hẹn giờ / 1 quạt) hay chuyển tiếp (từ 2 quạt chạy liên tục). Tunnel: gió vào qua giàn.</div>
   <div id="stateFields">
-  <div class="row3"><div class="f"><label>Quạt đang bật *</label><input id="sN" type="number" inputmode="numeric" min="0"></div>
-   <div class="f" id="fHz"><label>Hz (biến tần)</label><input id="sHz" type="number" inputmode="numeric" placeholder="50"></div>
-   <div class="f" id="fInl"><label id="lblInl">Cửa vách mở</label><input id="sInl" type="number" inputmode="numeric" min="0" step="1" placeholder="số cái"></div></div>
+  <div class="row3"><div class="f"><label>Quạt đang bật *</label><input id="sN" type="text" inputmode="numeric" autocomplete="off" min="0"></div>
+   <div class="f" id="fHz"><label>Hz (biến tần)</label><input id="sHz" type="text" inputmode="decimal" autocomplete="off" placeholder="50"></div>
+   <div class="f" id="fInl"><label id="lblInl">Cửa vách mở</label><input id="sInl" type="text" inputmode="numeric" autocomplete="off" min="0" step="1" placeholder="số cái"></div></div>
   <div class="hint" id="hintInl" style="margin-bottom:8px">Cửa vách mở: đếm số cửa sườn đang mở (cái), không phải m²; không tính giàn / rèm giàn. Đo gió ở khe cửa (bước 4) để app ước áp.</div>
-  <div class="row2" id="rowTimer"><div class="f"><label>T1 bật (giây)</label><input id="sT1" type="number" inputmode="numeric" placeholder="giây"></div>
-   <div class="f"><label>T2 nghỉ (giây)</label><input id="sT2" type="number" inputmode="numeric" placeholder="giây"></div></div>
+  <div class="row2" id="rowTimer"><div class="f"><label>T1 bật (giây)</label><input id="sT1" type="text" inputmode="numeric" autocomplete="off" placeholder="giây"></div>
+   <div class="f"><label>T2 nghỉ (giây)</label><input id="sT2" type="text" inputmode="numeric" autocomplete="off" placeholder="giây"></div></div>
   <div class="hint" id="hintTimer">Quạt hẹn giờ: ghi giây (4 phút = 240 giây). Quạt chạy liên tục: để trống cả hai.</div>
   <label class="chk"><input type="checkbox" id="sGian">Bơm giàn mát đang chạy</label>
   <div id="rowGianNghi"><label class="chk"><input type="checkbox" id="sGianNhiet">Bơm bật / tắt theo nhiệt (bộ điều khiển, hoặc theo nhiệt kế đầu quạt)</label>
-   <div class="f" id="rowGianPhut"><label>Hoặc bơm chạy đồng hồ: nghỉ (phút) — bật ngắn ~1 phút</label><input id="sGianNghi" type="number" inputmode="numeric" placeholder="trống = giàn chạy liên tục"></div></div>
+   <div class="f" id="rowGianPhut"><label>Hoặc bơm chạy đồng hồ: nghỉ (phút) — bật ngắn ~1 phút</label><input id="sGianNghi" type="text" inputmode="numeric" autocomplete="off" placeholder="trống = giàn chạy liên tục"></div></div>
   <label class="chk"><input type="checkbox" id="sPhun">Phun sương ngoài đang chạy</label>
   <label class="chk"><input type="checkbox" id="sSuoi">Máy sưởi đang chạy</label>
   </div>
@@ -323,7 +323,7 @@ nav.tabbar{background:#FFFFFF}
   </div>
   <div id="minFields"><div class="f"><label>Gió ở khe cửa vách m/s (đo sát khe, nếu có)</label><input id="mKhe" type="text" inputmode="decimal" autocomplete="off" step="0.1"></div></div>
   <div class="row2"><div class="f"><label>NH₃ ppm (nếu có)</label><input id="mNH3" type="text" inputmode="decimal" autocomplete="off"></div>
-   <div class="f"><label>CO₂ ppm (nếu có)</label><input id="mCO2" type="number" inputmode="numeric"></div></div>
+   <div class="f"><label>CO₂ ppm (nếu có)</label><input id="mCO2" type="text" inputmode="numeric" autocomplete="off"></div></div>
   <button class="btn" id="calcBtn">Tính khuyến cáo</button>
  </div>
  <div id="result"></div>
@@ -1870,7 +1870,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-27.3';
+const APP_VERSION = '2026-12-27.4';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1960,6 +1960,13 @@ const DAI_HS = { W: [5, 40], L: [10, 300], H: [1.5, 6], N: [100, 200000], fans_n
 const NGUYEN_HS = ['N', 'fans_n', 'inl_n', 'fog_cap'];
 /* số viết đúng kiểu: 28 · 28,5 · 28.5 · ,5 · -3 (không chữ, không cách, không hai dấu) */
 const SO_DUNG = /^-?(\d+([.,]\d*)?|[.,]\d+)$/;
+/* ô số ở bước 1 / 3 (anh thử 27/12: ô số kiểu cũ vứt dấu phẩy "13,5" → 135): kiểm chuỗi đã gõ, số nguyên khi cần — trả câu báo hoặc null */
+function loiOSo(ds) {
+  for (const [id, l, nguyen] of ds) { const e = $(id), raw = e ? String(e.value ?? '').trim() : ''; if (raw === '') continue;
+    if (!SO_DUNG.test(raw)) return `${l}: "${raw}" không phải số viết đúng.`;
+    const x = parseFloat(raw.replace(',', '.')); if (nguyen && x !== Math.round(x)) return `${l}: "${raw}" phải là số nguyên.`; }
+  return null;
+}
 /* kiểm 1 ô hồ sơ: trả câu báo hoặc null */
 function loiHS(k, l, v) {
   const r = DAI_HS[k], x = parseFloat(String(v).replace(',', '.'));
@@ -2057,6 +2064,10 @@ function getState(p) {
   /* 7B (14.112): người dùng chỉ chọn Cửa vách / Tunnel; app tự gọi tối thiểu / chuyển tiếp theo số quạt + hẹn giờ (cuối hàm).
      Mục 8: hồ sơ không biến tần → ô Hz ẩn, tính 50 Hz. Tunnel: bỏ qua ô cửa vách, ô hẹn giờ (đang ẩn). */
   const tun = mode === 'tunnel', vfd = !!(p && p.vfd);
+  { const loi = loiOSo([['sN', 'Bước 3: quạt đang bật', true]].concat(vfd ? [['sHz', 'Bước 3: Hz biến tần', false]] : [],
+      tun ? [] : [['sInl', 'Bước 3: cửa vách mở (số cửa, cái)', true], ['sT1', 'Bước 3: T1 bật (giây)', false], ['sT2', 'Bước 3: T2 nghỉ (giây)', false]],
+      tun && $('sGian').checked && !$('sGianNhiet').checked ? [['sGianNghi', 'Bước 3: phút nghỉ của bơm', false]] : []));
+    if (loi) return { err: loi }; }
   const s = { mode, so_quat: num('sN'), hz: vfd ? (num('sHz') ?? 50) : 50, cua: tun ? null : num('sInl'), T1: tun ? null : num('sT1'), T2: tun ? null : num('sT2'), gian: !!$('sGian').checked, phun: !!$('sPhun').checked, suoi: !!$('sSuoi').checked };
   /* giàn hẹn giờ (14.102 soát v1 N3): bật 1 phút / nghỉ X phút; trống = liên tục */
   /* D1 (soát 14.109 v2–v3): bơm bật / tắt theo nhiệt (bộ điều khiển hoặc tay theo nhiệt kế) — không phải hẹn giờ; φ thực chưa biết → φ bộ điều nhiệt đặt đúng (phiGian) */
@@ -2686,6 +2697,7 @@ async function calc() {
   /* chụp chuồng lúc bấm: sau await không đọc lại chuồng đang mở (CLAUDE.md) */
   const id0 = actId, p = prof(), h = C.house(toCore(p));
   { const loi = loiHoSo(p); if (loi) { await say(loi); return; } }
+  { const loi = loiOSo([['age', 'Bước 1: ngày tuổi', true]]); if (loi) { await say(loi); return; } }
   const age = num('age');
   if (age == null || age < 1 || age > 56) { await say('Nhập ngày tuổi 1–56 (bước 1).'); return; }
   const d = Math.round(age); refreshCtx();
@@ -3255,7 +3267,7 @@ function kiem6Html(R) {
   R.k6 = R.k6 || {};
   return `<div class="du" id="k6Box"><b>Kiểm 6 điểm trước khi kết luận</b> (${R.phanRa.tt != null ? `chuồng nóng hơn tính ~${vn(R.phanRa.tt)}°C` : 'gà nóng hơn số tính — nghi gió tới gà yếu'}):` +
     K6.map((t, i) => `<div class="k6"><span>${i + 1}. ${esc(t)}</span><div class="seg" id="k6_${i}"><button data-v="on" class="${R.k6[i] === 'on' ? 'on' : ''}">Ổn</button><button data-v="co" class="${R.k6[i] === 'co' ? 'on' : ''}">Có vấn đề</button></div></div>`).join('') +
-    `<div class="k6"><span>Số quạt quay thật (nếu khác số đã ghi)</span><span><input id="k6N" type="number" inputmode="numeric" style="width:64px"> <button class="btn alt" id="k6Tinh" style="width:auto;padding:6px 10px">Tính lại</button></span></div>` +
+    `<div class="k6"><span>Số quạt quay thật (nếu khác số đã ghi)</span><span><input id="k6N" type="text" inputmode="numeric" autocomplete="off" style="width:64px"> <button class="btn alt" id="k6Tinh" style="width:auto;padding:6px 10px">Tính lại</button></span></div>` +
     `<div class="hint" id="k6Ket">${esc(k6Ket(R))}</div></div>`;
 }
 function k6Ket(R) {

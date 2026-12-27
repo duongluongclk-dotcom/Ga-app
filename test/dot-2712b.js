@@ -66,6 +66,17 @@ t('6 nhãn bơm chạy đồng hồ "bật ngắn ~1 phút"', () => /bơm chạy
 t('10 ẩn Giàn có rèm (không dùng ở đâu); giữ Dài 1 cửa (khung đối chiếu catalog dùng) có gợi ý; béc / quây úm ghi chưa dùng để tính', () => /const AN_HS = new Set\(\['pad_rem'\]\)/.test(HTML) && /inl_len: 'Cùng độ mở tối đa: đối chiếu/.test(HTML) && /if \(AN_HS\.has\(k\)\) continue;/.test(HTML) && /Quây úm \(chưa dùng để tính\)/.test(HTML) && /fog_lpm: 'Lưu hồ sơ, chưa vào phần tính\.'/.test(HTML));
 t('10 lưu hồ sơ bỏ qua ô đang ẩn (không có phần tử) → giữ số đã lưu', () => /const e = \$\('pf_' \+ k\); if \(!e\) continue;/.test(HTML) && /Object\.assign\(q, moi\)/.test(HTML));
 
+/* ---- 27.4: anh thử 27/12 — ô số nguyên kiểu cũ vứt dấu phẩy ("13,5" → 135) ---- */
+t('27.4 mọi ô số ở tab Kiểm tra (tuổi, quạt, Hz, cửa, T1, T2, phút nghỉ bơm, CO₂, số quạt quay thật) không dùng type="number"', () =>
+  ['age', 'sN', 'sHz', 'sInl', 'sT1', 'sT2', 'sGianNghi', 'mCO2', 'k6N'].every(id => { const m = HTML.match(new RegExp('<input id="' + id + '"[^>]*>')); return m && /type="text"/.test(m[0]) && /inputmode="(numeric|decimal)"/.test(m[0]); }));
+t('27.4 cửa vách gõ "13,5" → báo phải là số nguyên, không tính (không thành 135)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 1, sInl: '13,5', oT: 16, oR: 80, mT: 23, mR: 70 } }, { inl_n: null }); return /cửa vách mở.*"13,5" phải là số nguyên/.test(r.msg) && !coKQ(r); });
+t('27.4 ngày tuổi "21,5" → báo số nguyên; số quạt "2 3" → báo không phải số', () => {
+  const a = R({ mode: '', vals: { age: '21,5', oT: 16, oR: 80, mT: 23, mR: 70 } }), b = R({ mode: 'cua_vach', vals: { age: 21, sN: '2 3', oT: 16, oR: 80, mT: 23, mR: 70 } });
+  return /ngày tuổi: "21,5" phải là số nguyên/.test(a.msg) && !coKQ(a) && /quạt đang bật: "2 3" không phải số/.test(b.msg) && !coKQ(b); });
+t('27.4 ô ẩn (Hz khi không biến tần, cửa / hẹn giờ khi tunnel) có chữ sai không chặn', () =>
+  coKQ(R({ mode: 'cua_vach', vals: { age: 28, sN: 3, sHz: 'abc', oT: 24, oR: 75, mT: 24, mR: 70 } })) && coKQ(R({ mode: 'tunnel', vals: { age: 35, sN: 9, sInl: '1,5', sT1: 'x', oT: 33, oR: 60, mT: 31, mR: 65 } })));
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

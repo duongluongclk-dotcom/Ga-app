@@ -15,7 +15,8 @@ const rows = h => { const o = {}; for (const m of h.matchAll(/<tr class="(chg)?"
 const lanh = { age: 10, sN: 1, sT1: 120, sT2: 180, sSuoi: true, oT: 14, oR: 80, mT: 28, mR: 70 };
 
 t('Ống: hệ số chảy 0,75 có ghi nguồn (ASHRAE fitting 1-1 + 2-1) và là quy ước', () => /CD_ONG = 0\.75/.test(HTML) && /ASHRAE fitting 1-1/.test(HTML) && /quy ước, cần hiệu chuẩn/.test(HTML));
-t('Ống: 1 ống Ø110 ở 29 Pa ≈ 160 m³/h (lòng 104 mm, hệ số 0,75)', () => { const a = Math.PI * 0.052 * 0.052, q = 0.75 * a * Math.sqrt(2 * 29 / 1.2) * 3600; return Math.abs(q - 160) < 3; });
+t('Ống: 1 ống Ø110 ≈ 160 m³/h ở 29 Pa → 1 quạt cửa vách S2 cần ~140 ống (app tính, hồ sơ chuồng trung bình)', () => {
+  const r = R({ mode: '', vals: { age: 21, oT: 16, oR: 80, mT: 23, mR: 70 } }); return /Mở 70 ống mỗi bên \(tổng 140\/240\)/.test(r.html); });
 t('Ống: bảng ghi dòng "Ống gió vách", khuyên số ống mỗi bên, tổng chẵn, ≤ tổng ống, áp ~ áp ném gió', () => {
   const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }), c = rows(r.html)['Ống gió vách'];
   const m = c && c.nen.match(/Mở (\d+) ống mỗi bên \(tổng (\d+)\/240\) · bịt (\d+) ống mỗi bên · ~(\d+) Pa/);
@@ -23,8 +24,8 @@ t('Ống: bảng ghi dòng "Ống gió vách", khuyên số ống mỗi bên, t�
 t('Ống: số ống mở lệch ≤ 10% so khuyến cáo → không tô đổi', () => {
   const r0 = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }), n = +(rows(r0.html)['Ống gió vách'].nen.match(/tổng (\d+)/) || [])[1];
   const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: n + 6 }, lanh) }); return n > 0 && !rows(r.html)['Ống gió vách'].doi; });
-t('Ống: tổng ống ít (60) → "Mở hết 60 ống · còn thiếu", gợi ý hé giàn (bơm tắt) hoặc lắp thêm ống', () => {
-  const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }); return /Mở hết 60 ống · ⚠ còn thiếu: cần ~\d+ ống/.test(r.html) && /hé giàn lấy gió \(bơm tắt\) hoặc lắp thêm ống/.test(r.html); });
+t('Ống: tổng ống ít (60) → "Mở hết 60 ống (ống thiếu …)", phần còn lại qua giàn hé (bơm tắt) hoặc lắp thêm ống', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }); return /Mở hết 60 ống \(ống thiếu: cả lượng gió cần ~\d+ ống\) · phần gió còn lại qua giàn hé \(bơm tắt\) hoặc lắp thêm ống/.test(r.html); });
 t('Ống: chưa có tổng số ống → vẫn tính, ghi "chưa có tổng số ống" + mục thiếu thông số "tổng số ống"', () => {
   const r = R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }, { ong_n: null }); return coKQ(r) && /chưa có tổng số ống/.test(r.html) && /tổng số ống/.test(txt(r)) && !/số cửa vách thực/.test(txt(r)); });
 t('Ống: ghi 300 ống mở khi hồ sơ 240 → báo, không tính; "2,5" ống → báo số nguyên', () => {
@@ -45,6 +46,30 @@ t('Hé giàn: cửa vách hết sức chứa (mô hình gió qua giàn) → dòn
   return g && g.doi && /Hé giàn lấy gió \(bơm tắt\)/.test(g.nen); });
 t('Hồ sơ: chọn kiểu ống ẩn ô cửa lật (số cửa, dài, độ mở, loại) và hiện ô ống; ô chọn lưu chữ (không thành NaN)', () =>
   /for \(const k of \['ong_d', 'ong_n'\]\)/.test(HTML) && /for \(const k of \['inl_n', 'inl_len', 'inl_max', 'inl_type'\]\)/.test(HTML) && /moi\[k\] = isNaN\(\+e\.value\) \? e\.value : \+e\.value/.test(HTML));
+
+/* ---- soát 27.5 v1 ---- */
+t('Soát v1 (a): biến tần 130 ống, 2 quạt dưới f_min, đang hé giàn → dòng Giàn không ghi "Đóng giàn"; dòng Ống không ra áp vượt (~51 Pa)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sHz: 35, sInl: 130, sGianHe: true, oT: 18, oR: 75, mT: 23, mR: 70 } }, { vfd: true, ong_n: 130 }), x = rows(r.html);
+  const ap = +((x['Ống gió vách'] || {}).nen || '').replace(/.*~(\d+) Pa.*/, '$1');
+  return coKQ(r) && !/Đóng giàn/.test(x['Giàn / phun'].nen) && ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow; });
+t('Soát v1 (b): 130 ống, 1 quạt, trong mục tiêu → không "⚠" chỉ vì lệch vài Pa', () => { const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 1, sInl: 130, oT: 18, oR: 75, mT: 23, mR: 70 } }, { ong_n: 130 }); return coKQ(r) && !/⚠/.test((rows(r.html)['Ống gió vách'] || {}).nen || '?'); });
+t('Soát v1: có gió qua giàn (240 ống, 21 ngày, 24°C, 2 → 3 quạt) → áp ống ≤ 1,1 × áp ném gió, không ra số ống không thể (~654)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sInl: 240, oT: 24, oR: 75, mT: 26, mR: 70 } }), c = (rows(r.html)['Ống gió vách'] || {}).nen || '';
+  const ap = +c.replace(/.*~(\d+) Pa.*/, '$1'); return ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && !/654/.test(c) && /Hé giàn lấy gió/.test(rows(r.html)['Giàn / phun'].nen); });
+t('Soát v1: đường kính ống trống → thiếu thông số "đường kính ống"', () => /đường kính ống/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }, { ong_d: null }))));
+t('Ống thiếu (60 ống, gà 10 ngày) → lưu ý lắp thêm ống là cách bền, hé giàn chỉ tạm', () => /lắp thêm ống là cách bền; hé giàn \(bơm tắt\) chỉ tạm/.test(txt(R({ mode: 'cua_vach', vals: Object.assign({ sInl: 60 }, lanh) }, { ong_n: 60 }))));
+t('Ống + hẹn giờ: số ống tính theo lưu lượng lúc quạt bật (120/180 s và 60/240 s ra cùng số ống)', () => {
+  const n = v => ((rows(R({ mode: 'cua_vach', vals: Object.assign({}, lanh, v, { sInl: 100 }) }).html)['Ống gió vách'] || {}).nen || '').replace(/.*tổng (\d+).*/, '$1');
+  const a = n({ sT1: 120, sT2: 180 }), b = n({ sT1: 60, sT2: 240 }); return a && a === b; });
+
+t('Bất biến: không dòng nào tô "đổi" khi cột đang chạy và nên chạy giống hệt (cửa lật + ống, nhiều ca) — soát 27.5: "[ĐỔI] Giàn: Tắt → Tắt"', () => {
+  const ca = [[{ inl_kieu: 'cua', inl_n: 20 }, { mode: 'cua_vach', vals: { age: 3, sN: 1, sT1: 240, sT2: 120, sSuoi: true, oT: 10, oR: 80, mT: 27, mR: 70 } }],
+    [{ inl_kieu: 'cua', inl_n: 20 }, { mode: 'cua_vach', vals: { age: 28, sN: 3, oT: 24, oR: 75, mT: 24, mR: 70 } }],
+    [{ inl_kieu: 'cua', inl_n: 20 }, { mode: 'tunnel', vals: { age: 35, sN: 9, sGian: true, oT: 34, oR: 55, mT: 31, mR: 80, mTf: 32, mRf: 78 } }],
+    [{}, { mode: 'cua_vach', vals: Object.assign({ sInl: 100 }, lanh) }], [{}, { mode: 'cua_vach', vals: { age: 28, sN: 3, sInl: 240, oT: 24, oR: 75, mT: 24, mR: 70 } }],
+    [{}, { mode: 'tunnel', vals: { age: 35, sN: 9, oT: 33, oR: 60, mT: 31, mR: 65 } }]];
+  for (const [p, sc] of ca) { const r = R(sc, p); if (!coKQ(r)) return false; for (const [k, v] of Object.entries(rows(r.html))) if (v.doi && v.dang === v.nen) return false; }
+  return true; });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

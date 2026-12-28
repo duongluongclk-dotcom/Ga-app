@@ -83,6 +83,22 @@ t('Mục 2: gà 30 ngày tunnel 50 Hz không sưởi → không hỏi', () => {
 t('Mục 4 (gộp mục 2): tunnel chưa đo gió, phần trừ gió > 0,5°C → dòng "Cảm nhận đã trừ …°C"', () => {
   const r = R({ mode: 'tunnel', yes: true, vals: ca }); return coKQ(r) && /Cảm nhận đã trừ \d+,\d°C do gió dọc chuồng/.test(txt(r)); });
 
+/* ---- soát 28.1 v1 ---- */
+/* Chặn: tunnel + sưởi, gà không nóng, cách cuối là cửa vách mà ở lưu lượng đó không sưởi thì lạnh → không được "Sưởi: Tắt" với gió > 2 × sàn */
+const khongTatSuoiGiuGio = r => { const x = rows(r.html); return !!(x['Sưởi'] && r.dbg) && !(x['Sưởi'].nen === 'Tắt' && r.dbg.qN > 2 * r.dbg.san * 1.05); };
+t('Soát v1 Chặn: S2 gà 14 ngày, ngoài 12°C, tunnel 1 quạt + sưởi, 26,3°C, Đồng ý → không tắt sưởi mà giữ gió > 2 × sàn', () =>
+  khongTatSuoiGiuGio(R({ mode: 'tunnel', yes: true, vals: { age: 14, oT: 12, oR: 75, sN: 1, sSuoi: true, mT: 26.3, mR: 60 } }, {}, S2)));
+t('Soát v1 Chặn: S2 gà 21 ngày, ngoài 10°C, tunnel 1 quạt + sưởi, 24,3°C, Đồng ý', () =>
+  khongTatSuoiGiuGio(R({ mode: 'tunnel', yes: true, vals: { age: 21, oT: 10, oR: 80, sN: 1, sSuoi: true, mT: 24.3, mR: 60 } }, {}, S2)));
+t('Soát v1 Chặn: biến tần, gà 8 ngày, ngoài 20°C, tunnel 1 quạt 30 Hz + sưởi, 28,9°C, Đồng ý', () =>
+  khongTatSuoiGiuGio(R({ mode: 'tunnel', yes: true, vals: { age: 8, oT: 20, oR: 75, sN: 1, sHz: 30, sSuoi: true, mT: 28.9, mR: 60 } })));
+t('Soát v1 Chặn: biến tần, gà 3 ngày, ngoài 26°C, tunnel 1 quạt 30 Hz + sưởi, 30,5°C, Đồng ý', () =>
+  khongTatSuoiGiuGio(R({ mode: 'tunnel', yes: true, vals: { age: 3, oT: 26, oR: 80, sN: 1, sHz: 30, sSuoi: true, mT: 30.5, mR: 60 } })));
+/* Nên sửa: trả lời "Không" → ô hẹn giờ / cửa còn sót (ẩn khi tunnel) phải xoá, tính lại không dùng số cũ */
+t('Soát v1 Nên sửa: "Không" rồi bấm Tính lại → không đọc T1/T2/cửa cũ đang ẩn', () => {
+  const r = R({ mode: 'tunnel', no: true, vals: Object.assign({}, ca, { sT1: 60, sT2: 240, sInl: 3 }), after: { vals: {}, click: 'calcBtn' } });
+  return coKQ(r) && r.dbg && r.dbg.S && r.dbg.S.T1 == null && r.dbg.S.cuaMo == null; });
+
 /* ---- nhãn / câu chữ ---- */
 t('Nhãn bước 3: "Gió vào chuồng qua" · "Đầu giàn (tunnel)" + gợi ý không theo tên quạt trên tủ điện', () =>
   /<label>Gió vào chuồng qua<\/label>/.test(HTML) && /data-v="tunnel">Đầu giàn \(tunnel\)</.test(HTML) && /không theo tên quạt trên tủ điện/.test(HTML));

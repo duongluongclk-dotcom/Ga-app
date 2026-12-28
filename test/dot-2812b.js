@@ -28,9 +28,9 @@ t('B: S2 cửa vách 3 quạt + hé giàn + sưởi, trong mục tiêu → khôn
 t('A: ngoài 24°C, gà 30 ngày nóng, 3 quạt + hé giàn → đầu giàn đạt: giữ / thêm gió qua giàn, hai dòng khớp', () => {
   const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 24, oR: 70, sN: 3, sGianHe: true, sInl: 20, mT: 24, mR: 65 } }), x = rows(r.html);
   return coKQ(r) && /Hé giàn/.test(x['Giàn / phun'].nen) && /mở thêm gió qua giàn/.test(x['Cửa vách'].nen) && khop(r); });
-t('A: chuồng ống 240, cùng ca lạnh → không bớt về 1 quạt (1 quạt không sưởi ~26°C, gà nóng); 2 quạt + giàn hé + cảnh báo đầu giàn lạnh', () => {
+t('A: chuồng ống 240, cùng ca lạnh → không bớt về 1 quạt (1 quạt không sưởi ~26°C, gà nóng); 2 quạt, giàn theo R-M7, có cảnh báo đầu giàn', () => {
   const r = R({ mode: 'cua_vach', vals: Object.assign({}, lanh, { sGianHe: true, sInl: 240 }) }, ONG), x = rows(r.html);
-  return coKQ(r) && /^2 quạt/.test(x['Quạt'].nen) && /Hé giàn/.test(x['Giàn / phun'].nen) && /đầu giàn lạnh/.test(txt(r)) && khop(r); });
+  return coKQ(r) && /^2 quạt/.test(x['Quạt'].nen) && /đầu giàn lạnh|đầu giàn sẽ lạnh/.test(txt(r)) && khop(r); });
 t('A: số quạt sau khi bớt không làm gà nóng (mô phỏng không sưởi ≤ mục tiêu + vùng trên)', () => {
   const r = R({ mode: 'tunnel', vals: lanh }), N = r.dbg.N, s = C.simulate(H, 30, 18, 70, { mode: N.fam, so_quat: N.n, hz: 50, suoi: false });
   return s.t <= C.target(30, s.rh) + C.upperBand(30); });
@@ -58,6 +58,18 @@ t('Soát v1 Nên sửa: kết luận không nói "giữ cách đang chạy" khi 
 t('Soát v1 Nên sửa: ống 340, gà nóng, 2 quạt + hé giàn → kết luận nói "qua giàn hé" thì dòng Giàn là Hé giàn', () => {
   const r = R({ mode: 'cua_vach', seg: { segGa: 'nong' }, vals: { age: 30, oT: 18, oR: 70, sN: 2, sGianHe: true, sInl: 340, mT: 23.5, mR: 62 } }, { inl_kieu: 'ong', ong_d: 110, ong_n: 340, inl_n: null }), x = rows(r.html);
   return coKQ(r) && (!/qua giàn hé/.test(r.dbg.how) || /Hé giàn/.test(x['Giàn / phun'].nen)); });
+
+/* ---- soát 28.2 v2 ---- */
+const padEx = (To, RHo, d, q, cap) => Math.max(0, -2 - (C.feel(To, (q - cap) / (28 * 3600), d) - C.target(d, RHo)));
+t('Soát v2 Chặn: số đo lệch dự báo quá lớn, giàn đang đóng, ngoài 12°C → không bảo mở giàn hé vào đầu giàn lạnh', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 12, oR: 90, sN: 3, sInl: 20, mT: 19, mR: 85 } }); return coKQ(r) && !/Hé giàn/.test(rows(r.html)['Giàn / phun'].nen); });
+t('Soát v2 Chặn: gà rải đều, số tính 👁 nóng (ngoài 10°C/90%, 30 ngày, 3 quạt + sưởi, 21/84) → không mở giàn hé khi đầu giàn lạnh hơn phần nóng', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 10, oR: 90, sN: 3, sSuoi: true, sInl: 20, mT: 21, mR: 84 } }), g = rows(r.html)['Giàn / phun'];
+  const hot = Math.max(0, r.dbg.cn - r.dbg.mt - C.upperBand(30)), pad = padEx(10, 90, 30, r.dbg.qN, 78652);
+  return coKQ(r) && !(/Hé giàn/.test(g.nen) && pad > hot + 0.05); });
+t('Bất biến: ống — kết luận "không hé giàn" thì dòng Giàn không phải hé giàn (240 ống, 3 quạt + hé giàn + sưởi, lạnh)', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({}, lanh, { sGianHe: true, sInl: 240 }) }, ONG), x = rows(r.html);
+  return coKQ(r) && !(/không hé giàn/.test(r.dbg.how) && /Hé giàn/.test(x['Giàn / phun'].nen)) && !(/qua giàn hé/.test(r.dbg.how) && !/Hé giàn/.test(x['Giàn / phun'].nen)); });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

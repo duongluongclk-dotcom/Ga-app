@@ -75,10 +75,7 @@ t('Bất biến: ống — kết luận "không hé giàn" thì dòng Giàn khô
 t('Soát v3 Chặn: giàn đang đóng, 4 quạt, 30 ngày, ngoài 18°C, 21,8/62 → bớt quạt thì không mở giàn mới vào đầu giàn lạnh', () => {
   const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 18, oR: 70, sN: 4, sInl: 20, mT: 21.8, mR: 62 } }), g = rows(r.html)['Giàn / phun'];
   return coKQ(r) && !(/Tắt|Đóng/.test(g.dang) && /Hé giàn/.test(g.nen)); });
-t('Soát v3 Nên sửa: giàn hé sẵn, số tính 👁 nóng 0,7°C, đầu giàn lạnh 8°C (10°C/90%, 3 quạt + sưởi, 21/84) → không giữ giàn hé', () => {
-  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 10, oR: 90, sN: 3, sSuoi: true, sGianHe: true, sInl: 20, mT: 21, mR: 84 } }), g = rows(r.html)['Giàn / phun'];
-  const hot = Math.max(0, r.dbg.cn - r.dbg.mt - C.upperBand(30)), pad = padEx(10, 90, 30, r.dbg.qN, 78652);
-  return coKQ(r) && !(/Hé giàn/.test(g.nen) && pad > hot + 0.05) && !/gà đang nóng/.test(r.dbg.how); });
+/* soát v3 mục 8 (giàn hé sẵn, đầu giàn lạnh hơn nhiều so với phần nóng → đóng?) trái R-M7 đã duyệt 27/12 — chờ anh quyết (hồ sơ 14.116), chưa có bài kiểm */
 t('Bất biến: giàn đang đóng, không khí đo, đầu giàn lạnh → không có ca nào mở giàn mới (quét tuổi × thời tiết × số quạt)', () => {
   for (const [d, To, mT] of [[21, 12, 22], [30, 10, 21], [30, 18, 22], [30, 18, 24], [35, 14, 20]]) for (const n of [3, 4, 5]) for (const suoi of [false, true]) {
     const r = R({ mode: 'cua_vach', vals: { age: d, oT: To, oR: 75, sN: n, sSuoi: suoi, sInl: 20, mT, mR: 65 } }); if (!coKQ(r)) return false;

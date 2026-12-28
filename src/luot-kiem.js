@@ -1321,18 +1321,22 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
               const xn = xNong(Pk); if (!chon || xn < chon.xn - 0.05) chon = { P: Pk, xn }; if (xn <= 0.05) break; }
             if (chon) P = chon.P;
             /* sàn khí cần lượng gió vượt sức chứa cửa vách → ngoại lệ sàn khí (hé giàn + cảnh báo); bớt mà vẫn vượt → còn nóng nếu bớt nữa */
-            kieu = planQ(mk(kSan), h) > cap37 ? 'san' : P.n < N.n && planQ(P, h) <= cap37 ? 'bot' : 'nong';
+            kieu = planQ(mk(kSan), h) > cap37 ? 'san' : !chon ? 'rb' : P.n < N.n && planQ(P, h) <= cap37 ? 'bot' : 'nong';
           }
           /* giàn: ngoại lệ sàn khí, hoặc đã bớt quạt mà vẫn vượt (luật R-M7: đóng giàn thì > 37 Pa) → hé + cảnh báo; giữ nguyên số quạt → giàn như đang chạy (số đo đã phản ánh) */
-          const vuot = planQ(P, h) > cap37, heGianCB = vuot && (kieu === 'khi' || kieu === 'san' || (kieu === 'nong' && P.n < goc.n) || ((kieu === 'giu' || kieu === 'nong') && P.n === goc.n && !!S.gianHe));
+          /* soát v3: giàn đang đóng thì không mở (kể cả khi đã bớt quạt — áp đã thấp hơn lúc đang chạy); giàn đang hé sẵn chỉ giữ khi phần đầu giàn lạnh
+             không lớn hơn phần nóng tránh được (giữ: nóng đo được; bớt quạt: nóng dự báo ở số quạt ít hơn) — quy ước, như "phần vượt lớn nhất nhỏ nhất" 14.96 */
+          const vuot = planQ(P, h) > cap37, padEx = vuot ? Math.max(0, -2 - (C.feel(To, (planQ(P, h) - cap) / (h.A * 3600), d) - C.target(d, RHo))) : 0;
+          const nongTranh = kieu === 'giu' ? Math.max(0, lech - up) : kieu === 'nong' ? (P.n > 1 ? xNong(mk(P.n - 1)) : 0) : 0;
+          const heGianCB = vuot && (kieu === 'khi' || kieu === 'san' || ((kieu === 'nong' || kieu === 'giu') && !!S.gianHe && padEx <= nongTranh + 0.05));
           const tatSuoi = !!N.suoi && !canSuoi(P, X);
           N = Object.assign({}, P, { quaGian: heGianCB, gianLanhCB: heGianCB, khongHeGian: vuot && !heGianCB, gianHe: heGianCB, suoi: !!N.suoi && !tatSuoi },
             P.n < goc.n || tatSuoi || heGianCB !== !!S.gianHe || !goc.keep ? { keep: false, fromModel: false } : {});
           if (heGianCB) R.gianLanhCB = true; if (P.n < goc.n) R.botQuatVach = { truoc: qOn, cap }; if (!N.keep) R.doiVach = true;
           const coLap = `lắp thêm ${CTX && CTX.ong ? 'ống' : 'cửa vách'} là cách bền`;
           const phan = P.n < goc.n ? `bớt còn ${P.n} quạt` : 'giữ số quạt';
-          const tiep = heGianCB ? `, phần vượt qua giàn hé (bơm tắt) vì ${kieu === 'khi' ? 'khí đo đang ở mức theo dõi / khí độc cần lượng gió này (sàn khí ưu tiên)' : kieu === 'san' ? 'bớt quạt thì dưới sàn khí (sàn khí ưu tiên)' : kieu === 'nong' && P.n < goc.n ? 'bớt nữa thì gà nóng mà đóng giàn thì quạt chạy > 37 Pa, yếu đi (R-M7)' : 'giàn đang hé và ' + (lechQuaLon ? 'số đo lệch dự báo quá lớn — đo lại trước khi đổi' : kieu === 'nong' ? 'bớt quạt thì gà nóng' : 'gà đang nóng')} — ⚠ đầu giàn lạnh; ${coLap}`
-            : vuot ? `, không hé giàn (đầu giàn sẽ lạnh)${kieu === 'nong' ? (P.n < goc.n ? ' — bớt nữa thì gà nóng' : ' — bớt quạt thì gà nóng') : dir > 0 ? ' — gà đang nóng' : lechQuaLon ? ' — số đo lệch dự báo quá lớn, đo lại trước khi đổi' : ''}: quạt chạy áp cao (> 37 Pa), gió thực ít hơn bảng; ${coLap}` : ', đóng giàn';
+          const tiep = heGianCB ? `, phần vượt qua giàn hé (bơm tắt) vì ${kieu === 'khi' ? 'khí đo đang ở mức theo dõi / khí độc cần lượng gió này (sàn khí ưu tiên)' : kieu === 'san' ? 'bớt quạt thì dưới sàn khí (sàn khí ưu tiên)' : 'giàn đang hé và ' + (kieu === 'nong' ? 'bớt quạt thì gà nóng' : meas.ga === 'nong' || meas.ga === 'ratnong' ? 'gà đang nóng' : 'số tính nóng') + ' hơn phần đầu giàn lạnh' + (lechQuaLon ? ' (số đo lệch dự báo quá lớn — đo lại trước khi đổi)' : '')} — ⚠ đầu giàn lạnh; ${coLap}`
+            : vuot ? `, không hé giàn (đầu giàn sẽ lạnh)${kieu === 'nong' ? (P.n < goc.n ? ' — bớt nữa thì gà nóng' : ' — bớt quạt thì gà nóng') : kieu === 'rb' ? ' — không có cách bớt quạt đạt các ràng buộc' : dir > 0 ? (meas.ga === 'nong' || meas.ga === 'ratnong' ? ' — gà đang nóng' : ' — số tính nóng') : lechQuaLon ? ' — số đo lệch dự báo quá lớn, đo lại trước khi đổi' : ''}: quạt chạy áp cao (> 37 Pa), gió thực ít hơn bảng; ${coLap}` : ', đóng giàn';
           how = (how ? how + ' ' : '') + `Gió ${vn(qOn / 1000, 0)} nghìn m³/h vượt sức chứa cửa vách (~${vn(cap / 1000, 0)} nghìn): phần vượt phải đi qua giàn mà khí ngoài vào đầu giàn sẽ lạnh dưới mục tiêu −2°C — `
             + phan + tiep + (tatSuoi ? ', tắt sưởi (ở lượng gió này không sưởi vẫn đủ ấm)' : '') + (P.n < goc.n ? '; đo CO₂ / NH₃ sau chỉnh' : '') + '.';
         }

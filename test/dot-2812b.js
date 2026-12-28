@@ -42,6 +42,23 @@ t('Bất biến: quét tuổi × thời tiết × số quạt — dòng Cửa v�
     const r = R({ mode: 'cua_vach', vals: { age: d, oT: To, oR: 70, sN: n, sGianHe: he, sInl: 20, mT, mR: 65 } }); if (!coKQ(r) || !khop(r)) return false; }
   return true; });
 
+/* ---- soát 28.2 v1 (bài của người soát, đỏ ở afd6e9c) ---- */
+t('Soát v1 Chặn: bớt quạt không làm giữa chuồng nóng theo dự kiến neo số đo (30 ngày, 18°C, 4 quạt, đo 22,4/62, gà đạt)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 18, oR: 70, sN: 4, sInl: 20, mT: 22.4, mR: 62 } }), dk = r.duKien;
+  return coKQ(r) && !(r.dbg.N.n < 4 && dk && dk.lv && dk.lv.phia === 'nong' && dk.lv.lech > C.upperBand(30)); });
+t('Soát v1 Chặn: CO₂ 2.900 ppm (👁) → không bớt gió tới mức cân bằng khối lượng đưa CO₂ ≥ 3.000 (ca gốc + hé giàn)', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({}, lanh, { sGianHe: true, sInl: 20, mCO2: 2900 }) });
+  return coKQ(r) && 420 + (2900 - 420) * r.dbg.qS / r.dbg.qN < 3000; });
+t('Soát v1 Nên sửa: hé giàn + sưởi, gà đạt, vượt sức chứa (21 ngày, 23°C, 4 quạt, 24,5/62) → không "giữ", tắt sưởi (không sưởi đã ấm hơn MT)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, oT: 23, oR: 70, sN: 4, sGianHe: true, sSuoi: true, sInl: 20, mT: 24.5, mR: 62 } }), x = rows(r.html);
+  return coKQ(r) && !r.dbg.N.keep && x['Sưởi'].nen === 'Tắt'; });
+t('Soát v1 Nên sửa: kết luận không nói "giữ cách đang chạy" khi bảng tô đổi (21 ngày, 23°C, 3 quạt, giàn đóng, 23,4/62)', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 21, oT: 23, oR: 70, sN: 3, sInl: 20, mT: 23.4, mR: 62 } }), x = rows(r.html);
+  return coKQ(r) && !(/giữ cách đang chạy/.test(r.dbg.how) && Object.values(x).some(v => v.doi)); });
+t('Soát v1 Nên sửa: ống 340, gà nóng, 2 quạt + hé giàn → kết luận nói "qua giàn hé" thì dòng Giàn là Hé giàn', () => {
+  const r = R({ mode: 'cua_vach', seg: { segGa: 'nong' }, vals: { age: 30, oT: 18, oR: 70, sN: 2, sGianHe: true, sInl: 340, mT: 23.5, mR: 62 } }, { inl_kieu: 'ong', ong_d: 110, ong_n: 340, inl_n: null }), x = rows(r.html);
+  return coKQ(r) && (!/qua giàn hé/.test(r.dbg.how) || /Hé giàn/.test(x['Giàn / phun'].nen)); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

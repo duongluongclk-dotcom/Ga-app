@@ -1,4 +1,4 @@
-# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.3, 28/12/2026)
+# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.4, 28/12/2026)
 
 Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.3) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.4) đang dùng, có đối chiếu với nguồn gốc. v1 (25/12) là bảng hiện trạng; v1.1 (25/12 tối) ghi các quyết định D1–D12 anh duyệt sau khi chạy số thật (hồ sơ 14.108, làm ở 14.109).
 
@@ -187,6 +187,8 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | R-N4 | Đang sưởi, cần sưởi ở lưu lượng đang khuyên (`canSuoi`; cắt từ 2 × sàn, tăng 15 % / nấc tới khi ở lưu lượng mới vẫn cần sưởi — soát v2), gà không nóng, khí chuồng không ấm hơn mục tiêu quá 1°C, khí đo dưới ngưỡng theo dõi (CO₂ < 2.500, NH₃ < 10) → gió ≤ 2 × sàn; khí chuồng ấm hơn > 1°C → giữ gió, nhắc hạ nhiệt độ đặt sưởi | ngay trước dòng cửa vách | R-C4 / R-G2 (trần thải ẩm 2 × sàn) | QU | Câu khuyên đo CO₂ / NH₃ sau chỉnh |
 | R-N5 | Hỏi "gió có thật sự vào qua đầu giàn?" khi chọn Đầu giàn (tunnel), không giàn / phun, gà chưa nóng (giữa chuồng ≤ MT + vùng trên, nút gà không phải nóng) và có ít nhất một dấu hiệu: sưởi bật / biến tần < 30 Hz / gà < 10 ngày. Không = tính như cửa vách, đổi nút bước 3. Đồng ý không hỏi lại cùng trạng thái | `calc` | — | QU | Kestrel không đọc gió < 0,6 m/s nên app không tự biết |
 | R-N6 | Tunnel chưa đo gió, phần trừ gió > 0,5°C → ghi "cảm nhận đã trừ …°C", nêu cảm nhận nếu gió vào qua cửa vách | ghi chú | — | QU | |
+| R-N8 | Quạt chạy liên tục mà gió vượt sức chứa cửa vách > 5% (cửa lật: lõi; ống: từ số ống): đầu giàn (khí ngoài + gió phần vượt qua mặt cắt) ≥ MT − 2°C → hé giàn (bơm tắt), dòng Giàn khớp dòng Cửa vách. Đầu giàn lạnh, gà không nóng, không khí độc → bớt quạt về sức chứa cửa vách, đóng giàn; không bớt tới mức mô phỏng không sưởi vượt MT + vùng trên (gà nóng) — khi đó giữ số quạt nhỏ nhất không nóng, phần vượt qua giàn hé kèm cảnh báo đầu giàn lạnh; bớt quạt mà dưới sàn khí, khí độc, hoặc gà nóng → giữ giàn hé + cảnh báo (như R-M7) | lượt kiểm (`sucChuaVach`, `quaGianOk`) | luật đầu giàn 14.53–14.81; R-M6, R-M7 | QU (5%) | Hồ sơ 14.116, anh duyệt 28/12 |
+| R-N9 | Đang hé giàn + sưởi, gà không nóng, vượt sức chứa cửa vách → không "giữ"; sưởi sau khi bớt quạt chỉ giữ nếu `canSuoi` | lượt kiểm | R-N1 | QU | 14.116 |
 | R-N7 | Bước 3 hỏi "Gió vào chuồng qua: Cửa vách / Đầu giàn (tunnel)"; kết luận ghi lý do cần sửa cụ thể | giao diện | — | — | Giá trị lưu không đổi (cua_vach / tunnel) |
 
 ## L. Cảm biến (`danhGiaCamBien`, quy ước 24/12)

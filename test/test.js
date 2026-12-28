@@ -30,7 +30,7 @@ for (const f of ['sw.js', 'climate-core.js']) {
   ok(r.status === 0, `Cú pháp ${f}`, r.stderr);
 }
 const { check } = require(R('tools/kiem-chu-thich.js'));
-const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js', 'test/dot-2512c.js', 'test/dot-2712.js', 'test/dot-2712b.js', 'test/dot-2712c.js', 'test/dot-2812.js'].flatMap(f => check(R(f)));
+const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js', 'test/dot-2512c.js', 'test/dot-2712.js', 'test/dot-2712b.js', 'test/dot-2712c.js', 'test/dot-2812.js', 'test/dot-2812b.js'].flatMap(f => check(R(f)));
 ok(cmt.length === 0, 'Chú thích // không nuốt mã', cmt.slice(0, 5).join(' | '));
 const kb = Buffer.byteLength(html) / 1024;
 ok(kb <= 900, `Kích thước index.html ${kb.toFixed(0)} KB ≤ 900 KB`);
@@ -167,6 +167,8 @@ console.log('13f. Đợt 27/12 tối (14.113): cửa gió vách bằng ống tr�
 require('./dot-2712c.js').runAll(ok);
 console.log('13g. Đợt 28/12 (14.115): quyết định sưởi / gió theo nhu cầu gà, không theo nút chế độ; ≤ 2 × sàn khi sưởi; hỏi gió vào qua đâu');
 require('./dot-2812.js').runAll(ok);
+console.log('13h. Đợt 28/12 trưa (14.116): gió vượt sức chứa cửa vách — luật đầu giàn cho chuồng cửa lật, bớt quạt, đóng giàn');
+require('./dot-2812b.js').runAll(ok);
 console.log('12. Lõi cảm biến (b1, hợp đồng HOP-DONG-LOI.md): danhGiaCamBien + tongHopNgay + ca vàng chuỗi giờ');
 require('./cam-bien.js').runAll(ok);
 

@@ -677,11 +677,12 @@ function veCuaVach(base, h) {
 }
 /* 27.7 soát v1 Chặn: "thời tiết cần sưởi" xét ở ĐÚNG lưu lượng của cách chạy P (không phải lưu lượng mô hình — nguyên tắc "sưởi tính trên cùng lưu lượng"):
    mô phỏng P không sưởi, khí chuồng dưới mục tiêu thì cần sưởi (quy ước: không chừa biên — sưởi có bộ điều nhiệt, để bật thì tự nghỉ khi đủ ấm;
-   tắt nhầm lúc trời lạnh thì gà con lạnh nhanh). Cửa vách / tối thiểu: không có gió dọc chuồng → cảm nhận = khí. */
+   tắt nhầm lúc trời lạnh thì gà con lạnh nhanh). Cửa vách / tối thiểu: không có gió dọc chuồng → cảm nhận = khí.
+   Không tính được → coi như cần sưởi (an toàn cho gà con); chuồng ghi máy sưởi 0 kW → không. */
 function canSuoi(P, X) {
-  if (P.fam === 'tunnel') return false;
+  if (P.fam === 'tunnel' || X.h.heater.kw === 0) return false;
   try { const s = C.simulate(X.h, X.d, X.To, X.RHo, { mode: P.fam, so_quat: P.n, hz: P.hz || 50, T1: P.T1, T2: P.T2, suoi: false });
-    return s && s.t != null && s.t < C.target(X.d, s.rh); } catch (e) { return false; }
+    return !(s && s.t != null) || s.t < C.target(X.d, s.rh); } catch (e) { return true; }
 }
 /* Hẹn giờ đúng luật 8 sửa: bật ≥ C.ON_MIN (45 s từ D5 25/12), chu kỳ 5–10 phút (cho lệch làm tròn 2 s) */
 const timerOk = P => P.T1 >= C.ON_MIN && P.T1 + P.T2 >= 298 && P.T1 + P.T2 <= 602;
@@ -1285,10 +1286,14 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     /* chỉ khi thời tiết cần sưởi ở lưu lượng đang khuyên (canSuoi) và khí chuồng (không tính gió) chưa ấm hơn mục tiêu quá 1°C (quy ước):
        chuồng đã ấm thì việc là hạ nhiệt độ đặt sưởi, không cắt gió (cắt gió + sưởi → gà nóng) */
     if (!khiCao && gas.lv === 0 && (R.dirGa ?? side) <= 0 && N.suoi && N.fam !== 'tunnel' && !N.gian && !N.phun && !N.quaGian && meas.t - mt <= 1 && planQ(N, h) > 2 * X.floorQ * 1.02 && canSuoi(N, X)) {
-      const t = timerFor(2 * X.floorQ, h, true), Nb = Object.assign({}, N, t, { fam: t.T1 != null || t.n <= 1 ? 'toi_thieu' : 'chuyen_tiep', keep: false, fromModel: false });
-      if (okPlan(Nb, X) && planQ(Nb, h) < planQ(N, h) * 0.999) {
+      /* soát v2 Chặn: không cắt sâu tới mức mà không sưởi chuồng đã ấm hơn mục tiêu (cắt gió + giữ sưởi → gà nóng): bắt đầu ở 2 × sàn,
+         tăng dần 15% / nấc (quy ước) tới khi ở lưu lượng đó vẫn cần sưởi (canSuoi); không có nấc nào thấp hơn đang khuyên thì giữ */
+      const mk = q => { const t = timerFor(q, h, true); return Object.assign({}, N, t, { fam: t.T1 != null || t.n <= 1 ? 'toi_thieu' : 'chuyen_tiep', keep: false, fromModel: false }); };
+      let q = 2 * X.floorQ, Nb = mk(q);
+      while (!canSuoi(Nb, X) && q < planQ(N, h)) { q *= 1.15; Nb = mk(Math.min(q, planQ(N, h))); }
+      if (canSuoi(Nb, X) && okPlan(Nb, X) && planQ(Nb, h) < planQ(N, h) * 0.999) {
         R.giam2San = { truoc: planQ(N, h), sau: planQ(Nb, h), san: X.floorQ }; N = Nb;
-        how = (how ? how + ' ' : '') + `Đang sưởi mà gió ~${vn(R.giam2San.truoc / 1000, 1)} nghìn m³/h, quá 2 lần sàn khí (${vn(X.floorQ / 1000, 1)} nghìn) — giảm về ~${vn(R.giam2San.sau / 1000, 1)} nghìn m³/h (R-C4: tối đa 2 × sàn) để đỡ tốn sưởi; đo CO₂ / NH₃ sau chỉnh, CO₂ ≥ 2.500 thì tăng lại.`;
+        how = (how ? how + ' ' : '') + `Đang sưởi mà gió ~${vn(R.giam2San.truoc / 1000, 1)} nghìn m³/h, quá 2 lần sàn khí (${vn(X.floorQ / 1000, 1)} nghìn) — giảm về ~${vn(R.giam2San.sau / 1000, 1)} nghìn m³/h (R-C4: tối đa 2 × sàn${R.giam2San.sau > 2.1 * X.floorQ ? '; dừng ở mức sưởi vẫn cần chạy để chuồng không ấm quá' : ''}) để đỡ tốn sưởi; đo CO₂ / NH₃ sau chỉnh, CO₂ ≥ 2.500 thì tăng lại.`;
       }
     }
     /* 27.7: giữ sưởi mà khí chuồng (không tính gió) đã ấm hơn mục tiêu > 1°C → nhắc hạ nhiệt độ đặt sưởi (không tắt hẳn, không tăng gió để làm mát khi đang sưởi) */

@@ -99,6 +99,20 @@ t('Soát v1 Nên sửa: "Không" rồi bấm Tính lại → không đọc T1/T2
   const r = R({ mode: 'tunnel', no: true, vals: Object.assign({}, ca, { sT1: 60, sT2: 240, sInl: 3 }), after: { vals: {}, click: 'calcBtn' } });
   return coKQ(r) && r.dbg && r.dbg.S && r.dbg.S.T1 == null && r.dbg.S.cuaMo == null; });
 
+/* ---- soát 28.1 v2 ---- */
+/* Chặn: giảm gió về 2 × sàn khi sưởi không được cắt tới mức mà không sưởi chuồng đã ấm hơn mục tiêu (cắt gió + giữ sưởi → gà nóng) */
+const GDK = Object.assign({}, GD, { Qmin: 36000, kw: 30 });
+const HS = { S2: C.house({ W: 14, L: 90, H: 2, N: 12000, fans: { n: 9, Qmin: 40700, Qtun: 38000 }, pad: { area: 60 }, inlets: { n: 20, type: 3000 }, heater: { kw: 40 } }),
+  GD: C.house({ W: 15, L: 66, H: 2.2, N: 13000, fans: { n: 9, Qtun: 36000, vfd: true, Qmin: 36000 }, pad: { area: 54 }, inlets: { type: 1350 }, heater: { kw: 30 } }) };
+const sauCatVanCanSuoi = (k, prof, sc, d, To, RHo) => { const r = run(F, Object.assign({ prof, seg: { segGa: 'dat' } }, sc)), N = r.dbg && r.dbg.N; if (!N) return false;
+  const s = C.simulate(HS[k], d, To, RHo, { mode: N.fam, so_quat: N.n, hz: N.hz || 50, T1: N.T1, T2: N.T2, suoi: false }); return !(N.suoi && s.t >= C.target(d, s.rh)); };
+t('Soát v2 Chặn: S2 gà 30 ngày, ngoài 18°C, cửa vách 3 quạt + sưởi, 22,3°C → khuyên sưởi thì ở lưu lượng khuyên không sưởi phải còn lạnh', () =>
+  sauCatVanCanSuoi('S2', S2, { mode: 'cua_vach', vals: { age: 30, oT: 18, oR: 70, sN: 3, sSuoi: true, mT: 22.3, mR: 60 } }, 30, 18, 70));
+t('Soát v2 Chặn: S2 gà 14 ngày, ngoài 24°C, cửa vách 3 quạt + sưởi, 26,3°C', () =>
+  sauCatVanCanSuoi('S2', S2, { mode: 'cua_vach', vals: { age: 14, oT: 24, oR: 70, sN: 3, sSuoi: true, mT: 26.3, mR: 60 } }, 14, 24, 70));
+t('Soát v2 Chặn: biến tần, gà 3 ngày, ngoài 26°C, cửa vách 2 quạt 40 Hz + sưởi, 30,5°C', () =>
+  sauCatVanCanSuoi('GD', GDK, { mode: 'cua_vach', vals: { age: 3, oT: 26, oR: 80, sN: 2, sHz: 40, sSuoi: true, mT: 30.5, mR: 60 } }, 3, 26, 80));
+
 /* ---- nhãn / câu chữ ---- */
 t('Nhãn bước 3: "Gió vào chuồng qua" · "Đầu giàn (tunnel)" + gợi ý không theo tên quạt trên tủ điện', () =>
   /<label>Gió vào chuồng qua<\/label>/.test(HTML) && /data-v="tunnel">Đầu giàn \(tunnel\)</.test(HTML) && /không theo tên quạt trên tủ điện/.test(HTML));

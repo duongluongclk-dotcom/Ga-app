@@ -1,4 +1,4 @@
-# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.2, 27/12/2026)
+# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.3, 28/12/2026)
 
 Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.3) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.4) đang dùng, có đối chiếu với nguồn gốc. v1 (25/12) là bảng hiện trạng; v1.1 (25/12 tối) ghi các quyết định D1–D12 anh duyệt sau khi chạy số thật (hồ sơ 14.108, làm ở 14.109).
 
@@ -176,6 +176,18 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | R-M7 | Đầu giàn sẽ lạnh nhưng quạt chạy liên tục mà đóng giàn thì áp > 37 Pa → giữ giàn hé, cảnh báo đầu giàn lạnh, khuyên lắp thêm ống (sàn khí ưu tiên trước nhiệt). Quạt hẹn giờ → đóng giàn, bù bằng thời gian bật | `cuaKQ` | thứ tự ưu tiên đã chốt; anh duyệt 27/12 | CN | |
 | R-M8 | Gió trong miệng ống → áp = ½ρ(v / 0,75)² | ghi chú `khe` | P-M1 | QU | Đọc ở tâm ống cao hơn trung bình → áp ước có thể hơi cao |
 | R-M9 | Ngoài < 20°C, chuồng ống ở cửa vách → nhắc đo gió tầm lưng gà cách vách 1–3 m | ghi chú | chưa có nguồn tầm ném tia ống ngang | QU | |
+
+## N. Lượt kiểm — quyết định theo nhu cầu gà, không theo nút chế độ (hồ sơ 14.115, anh duyệt 28/12, app 2026-12-28.1)
+
+| Mã | Luật / tham số | Tên trong mã | Nguồn | Loại | Ghi chú |
+|---|---|---|---|---|---|
+| R-N1 | "Sưởi khi làm mát" (R-G3) xét theo nhu cầu gà: gà không nóng, đang tunnel không giàn / phun + sưởi, ngoài lạnh hơn mục tiêu → bỏ tunnel (về cửa vách cùng lưu lượng), **giữ sưởi**. Gà nóng hoặc có giàn / phun → tắt sưởi như cũ | `repair`, `veCuaVach` | R-G3; Cobb / Aviagen: gà con trời mát chạy thông gió tối thiểu, tunnel khi nóng | QU | Trước 28/12: tắt sưởi theo nhãn Tunnel |
+| R-N2 | Tunnel + sưởi: mô hình tunnel không tính sưởi → không so nhiệt đo với dự báo, chỉ so ẩm tại nhiệt đo | chẩn đoán | — | QU | Như trạng thái sưởi ở cửa vách |
+| R-N3 | Cửa vách dưới Hz tối thiểu, gà không nóng → lên Hz tối thiểu nhưng lưu lượng ≤ đang chạy (hẹn giờ / bớt quạt); gà nóng giữ cách cũ (cùng số quạt × Hz tối thiểu) | `S` (compute) | P-D (Hz tối thiểu), R-H3 | QU | Lưu lượng dưới Hz tối thiểu là ước tính |
+| R-N4 | Đang sưởi, thời tiết cần sưởi (mô hình), gà không nóng, khí chuồng không ấm hơn mục tiêu quá 1°C, khí đo dưới ngưỡng theo dõi (CO₂ < 2.500, NH₃ < 10) → gió ≤ 2 × sàn; khí chuồng ấm hơn > 1°C → giữ gió, nhắc hạ nhiệt độ đặt sưởi | ngay trước dòng cửa vách | R-C4 / R-G2 (trần thải ẩm 2 × sàn) | QU | Câu khuyên đo CO₂ / NH₃ sau chỉnh |
+| R-N5 | Hỏi "gió có thật sự vào qua đầu giàn?" khi chọn Đầu giàn (tunnel), không giàn / phun, gà chưa nóng (giữa chuồng ≤ MT + vùng trên, nút gà không phải nóng) và có ít nhất một dấu hiệu: sưởi bật / biến tần < 30 Hz / gà < 10 ngày. Không = tính như cửa vách, đổi nút bước 3. Đồng ý không hỏi lại cùng trạng thái | `calc` | — | QU | Kestrel không đọc gió < 0,6 m/s nên app không tự biết |
+| R-N6 | Tunnel chưa đo gió, phần trừ gió > 0,5°C → ghi "cảm nhận đã trừ …°C", nêu cảm nhận nếu gió vào qua cửa vách | ghi chú | — | QU | |
+| R-N7 | Bước 3 hỏi "Gió vào chuồng qua: Cửa vách / Đầu giàn (tunnel)"; kết luận ghi lý do cần sửa cụ thể | giao diện | — | — | Giá trị lưu không đổi (cua_vach / tunnel) |
 
 ## L. Cảm biến (`danhGiaCamBien`, quy ước 24/12)
 

@@ -45,6 +45,8 @@ set(sc.vals);
   await new Promise(r => setTimeout(r, 300));
   /* hộp hỏi: sc.yes → bấm Đồng ý (ví dụ hỏi đổi phút → giây) */
   if (sc.yes) { const y = get('lkYes'); if (y.onclick) { y.onclick(); await new Promise(r => setTimeout(r, 300)); } }
+  /* sc.no → bấm Không (27.7: câu hỏi gió vào qua đâu) */
+  if (sc.no) { const n = get('lkNo'); if (n.onclick) { n.onclick(); await new Promise(r => setTimeout(r, 300)); } }
   /* sau khi tính: điền ô rồi bấm nút trong kết quả (ví dụ Kiểm 6 điểm → Tính lại) */
   if (sc.after) { set(sc.after.vals); const b = get(sc.after.click); if (b.onclick) { b.onclick(); await new Promise(r => setTimeout(r, 300)); } }
   if (sc.redo) {

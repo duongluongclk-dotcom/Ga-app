@@ -48,8 +48,9 @@ t('Hồ sơ: chọn kiểu ống ẩn ô cửa lật (số cửa, dài, độ m�
   /for \(const k of \['ong_d', 'ong_n'\]\)/.test(HTML) && /for \(const k of \['inl_n', 'inl_len', 'inl_max', 'inl_type'\]\)/.test(HTML) && /moi\[k\] = isNaN\(\+e\.value\) \? e\.value : \+e\.value/.test(HTML));
 
 /* ---- soát 27.5 v1 ---- */
+/* 28/12 (14.115 mục 1c): 35 Hz < Hz tối thiểu nay được giữ lượng gió (bớt còn 1 quạt) → ca dùng 39 Hz (= Hz tối thiểu) để giữ đúng tình huống 2 quạt liên tục */
 t('Soát v1 (a) + v3: biến tần 130 ống, 2 quạt chạy liên tục, đang hé giàn, đóng thì áp > 37 Pa → giữ giàn hé (sàn khí trước), cảnh báo đầu giàn lạnh; ống ở áp ném gió', () => {
-  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sHz: 35, sInl: 130, sGianHe: true, oT: 18, oR: 75, mT: 23, mR: 70 } }, { vfd: true, ong_n: 130 }), x = rows(r.html);
+  const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 2, sHz: 39, sInl: 130, sGianHe: true, oT: 18, oR: 75, mT: 23, mR: 70 } }, { vfd: true, ong_n: 130 }), x = rows(r.html);
   const ap = +((x['Ống gió vách'] || {}).nen || '').replace(/.*~(\d+) Pa.*/, '$1');
   return coKQ(r) && !/Đóng giàn/.test(x['Giàn / phun'].nen) && ap > 0 && ap <= 1.1 * C.house({ W: 14 }).Pthrow && /đầu giàn lạnh dưới mục tiêu −2°C — giữ giàn hé/.test(x['Ống gió vách'].nen); });
 t('Soát v1 (b): 130 ống, 1 quạt, trong mục tiêu → không "⚠" chỉ vì lệch vài Pa', () => { const r = R({ mode: 'cua_vach', vals: { age: 21, sN: 1, sInl: 130, oT: 18, oR: 75, mT: 23, mR: 70 } }, { ong_n: 130 }); return coKQ(r) && !/⚠/.test((rows(r.html)['Ống gió vách'] || {}).nen || '?'); });

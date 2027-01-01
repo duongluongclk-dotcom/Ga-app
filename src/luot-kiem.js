@@ -1122,7 +1122,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   /* 28.3 (anh duyệt 1/1, mục 1): đang sưởi, hồ sơ có kW — nhiệt cần để giữ nhiệt độ đo ở lưu lượng đã khai vượt xa công suất máy: nhiệt đo cao hơn
      mức máy sưởi chạy hết công suất nâng được > 4°C (cùng ngưỡng "kiểm lại trạng thái" của lõi diagnose; quy ước)
      → trạng thái không khớp (gió thực ít hơn khai / quạt yếu / nhiệt kế gần sưởi): kiểm 6 điểm trước, không khuyên đổi giàn / số quạt */
-  if (st && st.suoi && h.heater.kw > 0 && sim && sim.Q) {
+  /* gà < 14 ngày thường úm trong quây (một phần chuồng) — cân bằng cả chuồng không đúng → không kiểm (quy ước) */
+  if (st && st.suoi && d >= 14 && h.heater.kw > 0 && sim && sim.Q) {
     try { const s0 = C.simulate(h, d, To, RHo, Object.assign({}, st, { suoi: false, gian_phi: phiGian(planFromState(st)) }));
       if (s0 && s0.t != null) { const need = 0.335 * sim.Q * (meas.t - s0.t) / 1000, tMax = s0.t + h.heater.kw * 1000 / (0.335 * sim.Q); if (meas.t - tMax > 4) R.khongKhopSuoi = { need, kw: h.heater.kw, q: sim.Q, t0: s0.t, tMax }; } } catch (e) { }
   }
@@ -1153,11 +1154,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     const qS = planQ(S, h), qM = planQ(M, h);
     const lechQuaLon = !!(dg && dg.goi_y.includes('kiem_lai_trang_thai_hoac_so_do'));
     const consFam = side > 0 ? (M.fam === 'tunnel' && S.fam !== 'tunnel' && !M.suoi) : side < 0 ? (M.fam !== 'tunnel' && S.fam === 'tunnel' && !(M.gian || M.phun)) : false;
-    if (R.khongKhopSuoi) {
-      X.skipDauGian = true; R.skipDauGian = true;
-      const r = okPlan(S, X) ? { P: Object.assign({}, S, { keep: true }), why: [] } : repair(S, X, M); N = r.P;
-      how = `Trạng thái không khớp: giữ ${vn(meas.t)}°C ở ~${vn(R.khongKhopSuoi.q / 1000, 0)} nghìn m³/h cần ~${vn(R.khongKhopSuoi.need, 0)} kW sưởi, máy ${vn(R.khongKhopSuoi.kw, 0)} kW chạy hết cũng chỉ tới ~${vn(R.khongKhopSuoi.tMax)}°C — gió thực ít hơn đã khai (quạt yếu / không quay / cửa kẹt) hoặc nhiệt kế gần sưởi. Kiểm 6 điểm rồi đo lại trước khi đổi giàn / số quạt.` + (r.why.length ? ' Trước mắt: ' + r.why.join(', ') + '.' : '');
-    } else if (lechQuaLon && consFam && okPlan(M, X)) { N = M; how = 'Đổi chế độ theo luật 8 (cùng phía với số đo). Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3), chỉnh xong đo lại.'; }
+    if (lechQuaLon && consFam && okPlan(M, X)) { N = M; how = 'Đổi chế độ theo luật 8 (cùng phía với số đo). Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3), chỉnh xong đo lại.'; }
     else if (lechQuaLon) {
       /* mô hình lệch số đo quá xa (nghi nhập trạng thái / đo sai): không theo mô hình; 🟠/🔴 vẫn chỉnh 1 nấc theo số đo, 👁 thì giữ */
       X.skipDauGian = true; R.skipDauGian = true;
@@ -1208,7 +1205,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     if (meas.ga) {
       const gs = { lanh: -1, dat: 0, nong: 1, ratnong: 1 }[meas.ga];
       R.ga = { muc: meas.ga, side: gs, khop: gs === side };
-      if (gs !== side && !R.khongKhopSuoi) {
+      if (gs !== side) {
         /* phía các ràng buộc sau đó (luật giàn khi lạnh, sửa ràng buộc, vòng CO₂) theo hướng đang chỉnh — soát 14.99 v1 C1, C2 */
         const dir = gs !== 0 ? gs : side; X.side = dir; R.dirGa = dir;
         /* giàn / phun đang chạy trái luật giàn → bỏ khỏi gốc trước khi thử nấc (soát 14.99 v3 C1) */
@@ -1389,6 +1386,9 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         how = (how ? how + ' ' : '') + `Đang sưởi mà gió ~${vn(R.giam2San.truoc / 1000, 1)} nghìn m³/h, quá 2 lần sàn khí (${vn(X.floorQ / 1000, 1)} nghìn) — giảm về ~${vn(R.giam2San.sau / 1000, 1)} nghìn m³/h (R-C4: tối đa 2 × sàn${R.giam2San.sau > 2.1 * X.floorQ ? '; dừng ở mức sưởi vẫn cần chạy để chuồng không ấm quá' : ''}) để đỡ tốn sưởi; đo CO₂ / NH₃ sau chỉnh, CO₂ ≥ 2.500 thì tăng lại.`;
       }
     }
+    /* 28.3 mục 1 (soát lưới): trạng thái không khớp — không dùng lưu lượng đã khai để đổi số quạt / giàn theo sức chứa cửa vách hay cắt gió khi sưởi
+       (hai khối trên đã bỏ qua); các bước chỉnh theo số đo (1 nấc) vẫn giữ. Báo và kiểm 6 điểm. */
+    if (R.khongKhopSuoi) how = `Trạng thái không khớp: giữ ${vn(meas.t)}°C ở ~${vn(R.khongKhopSuoi.q / 1000, 0)} nghìn m³/h cần ~${vn(R.khongKhopSuoi.need, 0)} kW sưởi, máy ${vn(R.khongKhopSuoi.kw, 0)} kW chạy hết cũng chỉ tới ~${vn(R.khongKhopSuoi.tMax)}°C — gió thực ít hơn đã khai (quạt yếu / không quay / cửa kẹt) hoặc nhiệt kế gần sưởi. Kiểm 6 điểm rồi đo lại trước khi đổi giàn / số quạt theo lưu lượng.` + (how ? ' ' + how : '');
     /* 28.2: bước sau (bớt quạt theo sức chứa cửa vách / giảm gió khi sưởi) đã đổi cách "giữ" → bỏ câu "giữ cách đang chạy" cho khỏi ngược bảng */
     if (!N.keep && (R.botQuatVach || R.giam2San || R.doiVach)) how = how.replace('Số đo trong vùng tối ưu — giữ cách đang chạy (vùng đệm).', 'Số đo trong vùng tối ưu.');
     /* 27.7: giữ sưởi mà khí chuồng (không tính gió) đã ấm hơn mục tiêu > 1°C → nhắc hạ nhiệt độ đặt sưởi (không tắt hẳn, không tăng gió để làm mát khi đang sưởi) */

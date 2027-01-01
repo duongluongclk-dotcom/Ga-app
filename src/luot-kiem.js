@@ -1116,8 +1116,9 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   R.lv = Object.assign({}, lvT, { muc: LV_BY[lvIdx], gasLead: gas.lv > LV[lvT.muc][2] });
   R.gasNotes = gas.notes;
   /* 28.3 (anh duyệt 1/1, điểm 3): trời lạnh, gà rải đều, số tính nóng CHỈ do ẩm > 70% (F10 hạ mục tiêu; ở ẩm 70% thì vẫn trong vùng) → không coi là nóng
-     để chỉnh: áp luật lạnh + ẩm cao (gió ≤ 2 × sàn, sưởi giữ mục tiêu theo nhiệt) — không tắt sưởi, không chặn bớt quạt. Mức hiển thị vẫn theo số. */
-  R.nongDoAm = !!(st && meas.ga === 'dat' && lvT.phia === 'nong' && RHl > 70 && To < mt && cn - C.target(d, 70) <= up && gasLevel(meas.co2, meas.nh3).lv === 0);
+     để chỉnh: áp luật lạnh + ẩm cao (gió ≤ 2 × sàn, sưởi giữ mục tiêu theo nhiệt) — không tắt sưởi, không chặn bớt quạt. Mức hiển thị vẫn theo số.
+     Khí ở mức theo dõi / NH₃ 10–19 không bỏ ngoại lệ này (tắt sưởi không giúp khí); chỉ khí độc (CO₂ ≥ 3.000 / NH₃ ≥ 20) thì luật khí lo (soát 1/1 v2). */
+  R.nongDoAm = !!(st && meas.ga === 'dat' && lvT.phia === 'nong' && RHl > 70 && To < mt && cn - C.target(d, 70) <= up && !((meas.co2 != null && meas.co2 >= 3000) || (meas.nh3 != null && meas.nh3 >= 20)));
   const side = R.nongDoAm ? 0 : lvT.phia === 'nong' ? 1 : lvT.phia === 'lanh' ? -1 : 0;
   /* 28.3 (anh duyệt 1/1, mục 1): đang sưởi, hồ sơ có kW — nhiệt cần để giữ nhiệt độ đo ở lưu lượng đã khai vượt xa công suất máy: nhiệt đo cao hơn
      mức máy sưởi chạy hết công suất nâng được > 4°C (cùng ngưỡng "kiểm lại trạng thái" của lõi diagnose; quy ước)
@@ -1328,10 +1329,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
              (quạt thêm gần như không thêm gió). Bằng nhau → ít quạt, rồi giàn đóng. Gà nóng theo số / lệch dự báo quá lớn → không bớt quạt. */
           if ((lechQuaLon || R.khongKhopSuoi) && N.n === S.n && N.fam === S.fam) {
             /* số đo lệch dự báo quá lớn / trạng thái không khớp (soát 1/1 C1, N1): không đổi số quạt / giàn theo lưu lượng đang bị nghi — giàn như đang chạy;
-               khí đo ≥ mức theo dõi thì giữ / mở giàn hé (sàn khí ưu tiên, ý 2) */
-            const he = !!S.gianHe || khiCao || gas.lv > 0;
+               giàn đang hé thì giữ; chỉ mở mới khi khí độc (CO₂ ≥ 3.000 / NH₃ ≥ 20) — soát 1/1 v2 */
+            const he = !!S.gianHe || khiCao;
             N = Object.assign({}, N, { quaGian: he, gianLanhCB: he, khongHeGian: !he, gianHe: he }, he !== !!S.gianHe ? { keep: false, fromModel: false } : {}); R.doiVach = !N.keep;
-            how = (how ? how + ' ' : '') + `Gió vượt sức chứa cửa vách (~${vn(cap / 1000, 0)} nghìn m³/h)${he ? ', phần vượt qua giàn hé — ⚠ đầu giàn lạnh' + (khiCao || gas.lv > 0 ? ' (giữ vì khí đo cần gió)' : '') : ', quạt chạy áp cao (> 37 Pa), không hé giàn (đầu giàn sẽ lạnh)'}; ${R.khongKhopSuoi ? 'trạng thái không khớp' : 'số đo lệch dự báo quá lớn'} nên chưa đổi số quạt / giàn — kiểm / đo lại trước.`;
+            how = (how ? how + ' ' : '') + `Gió vượt sức chứa cửa vách (~${vn(cap / 1000, 0)} nghìn m³/h)${he ? ', phần vượt qua giàn hé — ⚠ đầu giàn lạnh' + (khiCao ? ' (giữ vì khí độc cần gió)' : '') : ', quạt chạy áp cao (> 37 Pa), không hé giàn (đầu giàn sẽ lạnh)'}; ${R.khongKhopSuoi ? 'trạng thái không khớp' : 'số đo lệch dự báo quá lớn'} nên chưa đổi số quạt / giàn — kiểm / đo lại trước.`;
           } else {
           const nn = neo(R), dir = R.dirGa ?? side, khiCan = khiCao || gas.lv > 0, moDuoc = khiCan || cap37 < X.floorQ * 0.98;
           const hzTheo = (k, q) => { let a = 10, b = 50; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (k * C.fanVach(h, m) > q) b = m; else a = m; } return b; };

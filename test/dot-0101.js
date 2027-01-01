@@ -60,6 +60,11 @@ t('Soát v1 F3b không khớp, tunnel 3 quạt + sưởi, 10°C → về cửa v
 t('Soát v1 F4 không khớp → không khuyên hạ nhiệt độ đặt sưởi theo số đo đang bị nghi', ()=>{ const r=R({mode:'cua_vach',vals:vd}); return /k6Box/.test(r.html) && !/hạ nhiệt độ đặt/.test(txt(r)); });
 t('Soát v1 F5 (có từ 8c6115a) gà dồn cục, 14 ngày, 22°C, 8 cửa, 3 quạt + sưởi, đo 24/75 → không tắt sưởi', ()=>{ const r=R({mode:'cua_vach',seg:{segGa:'lanh'},vals:{age:14,oT:22,oR:80,sN:3,sGianHe:false,sSuoi:true,sInl:8,mT:24,mR:75}},{inl_n:8}), x=rows(r.html); return /^Bật/.test(x['Sưởi'].nen); });
 
+/* ---- soát 1/1 v2 ---- */
+t('Soát v2 V2-1 không khớp (3 quạt + sưởi, giàn đóng, 10°C, đo 21/84) + CO₂ 2.700 → không mở giàn mới, không tắt sưởi', ()=>{ const r=R({mode:'cua_vach',vals:{age:30,oT:10,oR:90,sN:3,sSuoi:true,sGianHe:false,sInl:20,mT:21,mR:84,mCO2:2700}}), x=rows(r.html); return /^Tắt/.test(x['Giàn / phun'].nen) && /^Bật/.test(x['Sưởi'].nen); });
+t('Soát v2 V2-2 khớp (1 quạt + sưởi, 10°C/90%, đo 21/84, gà rải đều) + CO₂ 2.700 → không tắt sưởi vì "nóng" chỉ do ẩm', ()=>{ const r=R({mode:'cua_vach',vals:{age:30,oT:10,oR:90,sN:1,sSuoi:true,sInl:20,mT:21,mR:84,mCO2:2700}}), x=rows(r.html); return /^Bật/.test(x['Sưởi'].nen); });
+t('Soát v2 V2-2b như trên, NH₃ 12 → không tắt sưởi', ()=>{ const r=R({mode:'cua_vach',vals:{age:30,oT:10,oR:90,sN:1,sSuoi:true,sInl:20,mT:21,mR:84,mNH3:12}}), x=rows(r.html); return /^Bật/.test(x['Sưởi'].nen); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

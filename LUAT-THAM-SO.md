@@ -1,4 +1,4 @@
-# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.5, 01/01/2027)
+# Bảng chuẩn luật và tham số — App Tiểu khí hậu (v1.6, 01/01/2027)
 
 Một nguồn duy nhất cho mọi luật và con số mà lõi (`climate-core.js`, bản 2026-12-25.3) và lượt kiểm (`src/luot-kiem.js`, app 2026-12-25.4) đang dùng, có đối chiếu với nguồn gốc. v1 (25/12) là bảng hiện trạng; v1.1 (25/12 tối) ghi các quyết định D1–D12 anh duyệt sau khi chạy số thật (hồ sơ 14.108, làm ở 14.109).
 
@@ -58,7 +58,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | P-C1 | Sàn Ross, m³/h/con theo cân (0,05 kg → 0,09 … 5,00 kg → 2,89) | `ROSS_MV` | Ross Handbook 2025, Bảng 6.2 (tr. 77) | CN | ✅ 6 hàng mẫu khớp | 14.53 |
 | P-C2 | Sàn CO₂ = lưu lượng giữ CO₂ ≤ 3.000 ppm, ngoài trời 420 ppm | `co2kg` | Cobb ≤ 3.000; Ross "< 3.000" | CN | ✅ | 14.85 A2 |
 | R-C3 | Sàn chất lượng khí = max(CO₂, Ross 6.2), không bao giờ xuống dưới | `recommend`, `hardCheck('san')` | luật 3 | CN | ✅ | 14.39 |
-| R-C4 | Trần thông gió thải ẩm = 2 × sàn | `recommend` | — | QU | — | 14.39 |
+| R-C4 | Trần thông gió thải ẩm = 2 × sàn (lõi `recommend`, theo thời tiết — giữ nguyên). **Lượt kiểm (theo số đo) và NH₃ ≥ 20: trần = max(2 × sàn, 2 m³/h/kg)** (14.119, anh duyệt 1/1/2027) | `recommend`; lượt kiểm `tranAm` | Aviagen poster thông gió tối thiểu: ẩm > 60% → tăng thông gió, không ghi trần; 2 m³/h/kg: tài liệu Tất Thắng (De Heus) | QU | — | 14.39, 14.118, 14.119 |
 | P-C5 | Thang CO₂: 👁 2.500 · 🟠 3.000 · 🔴 3.500 ppm | mức, cảm biến | Cobb 3.000; Ross > 3.500 gây báng nước | CN | ✅ | 14.53 |
 | P-C6 | Thang NH₃: 🟠 10 · 🔴 20 ppm | mức, cảm biến | Cobb < 10; Ross > 20 tăng bệnh hô hấp, > 25 giảm tăng trọng | CN | ✅ | 14.53 |
 | P-C7 | CO < 10 ppm | ghi chú | Cobb, Ross < 10 | CN | ✅ | 14.53 |
@@ -116,7 +116,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | Mã | Nội dung | Nơi dùng | Nguồn | Loại | Đối chiếu | Duyệt |
 |---|---|---|---|---|---|---|
 | R-G1 | Sưởi vừa đủ giữ lệch −0,5°C | `solveHeat` | — | QU | — | 14.82 |
-| R-G2 | Lạnh + ẩm cao: tăng gió tới 2 × sàn, sưởi giữ mục tiêu; chưa có kW thì giữ sàn | `recommend` | — | QU | — | 14.39 |
+| R-G2 | Lạnh + ẩm cao: tăng gió tới 2 × sàn, sưởi giữ mục tiêu; chưa có kW thì giữ sàn (lõi, theo thời tiết). Lượt kiểm: xem R-N12 | `recommend` | MSU P2744 / Auburn: ẩm chuồng 50–70%; UGA: thải ẩm cần quạt + sưởi + cửa gió | QU | — | 14.39, 14.119 |
 | R-G3 | Khi làm mát không sưởi; gà lạnh không tắt sưởi đang chạy | `hardCheck`, lượt kiểm | — | QU | — | 14.104 B4 |
 | P-G4 | Sưởi khi tăng gió đẩy khí: tính neo số đo (0,335·ΔQ·ΔT) | `suoiKhi` | — | QU | — | hồi tố |
 
@@ -191,6 +191,7 @@ Feed Academy, De Heus Combi và bảng khả năng làm mát (anh gửi 16/11) l
 | R-N9 | Đang hé giàn + sưởi, gà không nóng, vượt sức chứa cửa vách → không "giữ"; sưởi sau khi bớt quạt chỉ giữ nếu `canSuoi` | lượt kiểm | R-N1 | QU | 14.116 |
 | R-N10 | Gà ≥ 14 ngày (dưới đó thường úm trong quây, cân bằng cả chuồng không đúng — quy ước), đang sưởi, hồ sơ có kW: nhiệt đo cao hơn mức máy sưởi chạy hết công suất nâng được (mô phỏng không sưởi ở lưu lượng đã khai + kW / (0,335 × Q)) quá 4°C → "trạng thái không khớp" (gió thực ít hơn khai / quạt yếu / cửa kẹt / nhiệt kế gần sưởi): báo + kiểm 6 điểm; **không đổi số quạt / giàn theo sức chứa cửa vách và không cắt gió khi sưởi** (hai khối dựa vào lưu lượng đã khai); các bước chỉnh 1 nấc theo số đo (tắt sưởi khi nóng, làm ấm khi lạnh) vẫn giữ; bước 1 nấc đổi số quạt / chế độ thì R-N8 chạy đủ theo trạng thái mới | lượt kiểm (`R.khongKhopSuoi`) | ngưỡng 4°C như "kiểm lại trạng thái" của lõi diagnose; MSU P2854 (cảm biến gần sưởi) | QU — mô hình không tính nắng: trưa nắng mùa đông có thể báo sai | 14.117, anh duyệt 1/1/2027; soát lưới: không đóng băng cả lượt; soát v1: khí đo cao vẫn giữ giàn hé, không nhắc hạ nhiệt độ đặt khi không khớp |
 | R-N11 | Trời lạnh (ngoài < MT), gà rải đều, số tính nóng chỉ do ẩm > 70% (ở ẩm 70% vẫn trong vùng), không có khí độc (CO₂ ≥ 3.000 / NH₃ ≥ 20; mức theo dõi không bỏ ngoại lệ — soát v2) → không coi là nóng để chỉnh: giữ sưởi theo nhiệt (hạ nhiệt độ đặt), gió ≤ 2 × sàn (R-G2), không mở giàn / thêm quạt | lượt kiểm (`R.nongDoAm`) | R-G2 (lạnh + ẩm cao); F10 | QU | 14.117 |
+| R-N12 | **R-G2 trong lượt kiểm** (14.119): ngoài lạnh hơn mục tiêu (ở ẩm min(ẩm mục tiêu, 70%)), ẩm đo > ẩm mục tiêu theo tuổi + 5% hoặc NH₃ 10–19, gà không nóng, không nồm (ẩm tuyệt đối ngoài < ở mục tiêu), trạng thái khớp (R-N10), số đo không lệch dự báo quá lớn, không làm mát, không khí độc → tăng gió 1 nấc (×1,3, tối thiểu +10% 1 quạt; không biến tần: nấc quạt nguyên không vượt trần), sưởi giữ mục tiêu, đo lại sau 15–20 phút. Trần = thấp hơn giữa mức máy sưởi giữ được mục tiêu (chưa có kW → chỉ tăng khi không cần sưởi), sức chứa cửa vách và max(2 × sàn, 2 m³/h/kg). Hơi nước thật neo số đo ((AH đo − AH ngoài) × lưu lượng đang chạy); nhiệt gà neo số đo khi không sưởi. Chạm trần → nói rõ giới hạn (máy sưởi: kW cần / cửa vách / trần → kiểm nền, núm uống). R-N4 khi ẩm cao cắt về max(2 × sàn, gió đủ thải ẩm) | lượt kiểm (`rg2`, `R.rg2`) | Aviagen (ẩm > 60% → tăng thông gió tối thiểu); MSU P2744, Auburn (ẩm 50–70%); UGA / UMD (quạt + sưởi + cửa gió); ngưỡng +5% và 1 nấc: quy ước | QU | 14.118, 14.119, anh duyệt 1/1/2027 |
 | R-N7 | Bước 3 hỏi "Gió vào chuồng qua: Cửa vách / Đầu giàn (tunnel)"; kết luận ghi lý do cần sửa cụ thể | giao diện | — | — | Giá trị lưu không đổi (cua_vach / tunnel) |
 
 ## L. Cảm biến (`danhGiaCamBien`, quy ước 24/12)

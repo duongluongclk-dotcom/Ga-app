@@ -30,7 +30,7 @@ for (const f of ['sw.js', 'climate-core.js']) {
   ok(r.status === 0, `Cú pháp ${f}`, r.stderr);
 }
 const { check } = require(R('tools/kiem-chu-thich.js'));
-const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js', 'test/dot-2512c.js', 'test/dot-2712.js', 'test/dot-2712b.js', 'test/dot-2712c.js', 'test/dot-2812.js', 'test/dot-2812b.js', 'test/dot-0101.js'].flatMap(f => check(R(f)));
+const cmt = ['index.html', 'sw.js', 'climate-core.js', 'src/luot-kiem.js', 'tools/build.js', 'tools/kiem-chu-thich.js', 'tools/mo-phong-gio.js', 'test/test.js', 'test/khoa-dot1.js', 'test/cam-bien.js', 'tools/kiem-loi-chung.js', 'test/dot-2512.js', 'test/dot-2512b.js', 'test/dot-2512c.js', 'test/dot-2712.js', 'test/dot-2712b.js', 'test/dot-2712c.js', 'test/dot-2812.js', 'test/dot-2812b.js', 'test/dot-0101.js', 'test/dot-0101b.js'].flatMap(f => check(R(f)));
 ok(cmt.length === 0, 'Chú thích // không nuốt mã', cmt.slice(0, 5).join(' | '));
 const kb = Buffer.byteLength(html) / 1024;
 ok(kb <= 900, `Kích thước index.html ${kb.toFixed(0)} KB ≤ 900 KB`);
@@ -171,6 +171,8 @@ console.log('13h. Đợt 28/12 trưa (14.116): gió vượt sức chứa cửa v
 require('./dot-2812b.js').runAll(ok);
 console.log('13i. Đợt 1/1/2027 (14.117): kiểm năng lượng sưởi (trạng thái không khớp), R-M7 thu hẹp, phần vượt lớn nhất nhỏ nhất, số tính nóng chỉ do ẩm');
 require('./dot-0101.js').runAll(ok);
+console.log('13j. Đợt 1/1/2027 lần 2 (14.119): R-G2 trong lượt kiểm — lạnh + ẩm đo cao / NH₃ 10–19 tăng gió 1 nấc, trần max(2 × sàn, 2 m³/h/kg) không vượt sức máy sưởi');
+require('./dot-0101b.js').runAll(ok);
 console.log('12. Lõi cảm biến (b1, hợp đồng HOP-DONG-LOI.md): danhGiaCamBien + tongHopNgay + ca vàng chuỗi giờ');
 require('./cam-bien.js').runAll(ok);
 

@@ -3262,7 +3262,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       if (dir !== 0 || meas.ga === 'lanh') { if (dir < 0 || meas.ga === 'lanh') R.rg2Cho = { rh: RHl, RHm, nh3 }; return null; }
       const UA = h.U * h.Aenv, q0 = planQ(S, h); if (!(q0 > 0)) return null;
       let Gb = (0.335 * q0 + UA) * (meas.t - To);
-      if (S.suoi) { try { const s0 = C.simulate(h, d, To, RHo, Object.assign({}, st, { suoi: false, gian_phi: 0 })); Gb = s0 && s0.t != null ? (0.335 * q0 + UA) * (s0.t - To) : 0; } catch (e) { Gb = 0; } }
+      /* đang sưởi: nhiệt gà theo mô phỏng không sưởi nhưng không cao hơn tổng nhiệt số đo cho phép (gồm cả sưởi) — soát v3 Chặn: mô hình tính dư nhiệt gà thì máy sưởi bị coi là còn dư */
+      if (S.suoi) { try { const s0 = C.simulate(h, d, To, RHo, Object.assign({}, st, { suoi: false, gian_phi: 0 })); Gb = s0 && s0.t != null ? Math.min(Gb, (0.335 * q0 + UA) * (s0.t - To)) : 0; } catch (e) { Gb = 0; } }
       const W = Math.max(0, (C.AH(meas.t, RHl) - ahO) * q0), kwW = h.heater.kw == null ? 0 : h.heater.kw * 1000;
       const tranKg = tranAm(X), capV = sucChuaVach(h);
       /* soát v2 Chặn B: sức chứa cửa vách < 1 quạt — chỉ cho tăng trong hẹn giờ (chạy liên tục thì R-N8 đã chạy trước, không xét lại) */
@@ -3278,7 +3279,8 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       };
       /* ẩm sẽ đạt = max(ẩm mục tiêu, ẩm ở mức gió đích) → mục tiêu nhiệt ở ẩm đó; tính lại một lần */
       let a1 = tinh(Ts0), rhDat = RHm;
-      for (let i = 0; i < 3; i++) { rhDat = Math.max(RHm, a1.rhAt(Math.max(a1.qGoal, q0))); a1 = tinh(C.target(d, rhDat) - 0.5); }
+      /* soát v3 gợi ý: lặp có giảm chấn (trung bình hai vòng) để hội tụ, không dao động giữa hai giá trị */
+      for (let i = 0; i < 8; i++) { const r2 = Math.max(RHm, a1.rhAt(Math.max(a1.qGoal, q0))); rhDat = i ? (rhDat + r2) / 2 : r2; a1 = tinh(C.target(d, rhDat) - 0.5); }
       return Object.assign({ dir, RHm, nh3, q0, W, kw: h.heater.kw, tranKg, capT, rhNow: RHl, rhDat }, a1);
     })();
     if (rg2) R.rg2 = rg2;
@@ -3305,7 +3307,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
         const qT = Math.min(rg2.qGoal, nacQ(Math.max(qN, rg2.q0)));
         /* không biến tần: số quạt nguyên — lấy nấc thiết bị lớn nhất không vượt trần (sưởi / 2 m³/h/kg / cửa vách); không có thì không tăng */
         const mkB = t => Object.assign({}, N, t, { fam: t.T1 != null || t.n <= 1 ? 'toi_thieu' : 'chuyen_tiep', keep: false, fromModel: false, quaGian: false, gianHe: false });
-        const Nb0 = [mkB(timerFor(qT, h)), mkB(timerFor(qT, h, true))].find(P => planQ(P, h) <= rg2.tran * 1.02 && planQ(P, h) > qN * 1.01);
+        const kwG = h.heater.kw == null ? 0 : h.heater.kw * 1000, Nb0 = [mkB(timerFor(qT, h)), mkB(timerFor(qT, h, true))].find(P => planQ(P, h) <= rg2.tran * 1.02 && planQ(P, h) > qN * 1.01 && rg2.need(planQ(P, h)) <= Math.max(kwG, rg2.need(rg2.q0)));
         const heat = !!Nb0 && rg2.need(planQ(Nb0, h)) > 500 && h.heater.kw !== 0, Nb = Nb0 && Object.assign({}, Nb0, { suoi: !!N.suoi || heat });
         if (Nb && okPlan(Object.assign({}, Nb, { quaGian: false, gianHe: false }), X)) {
           R.rg2.tang = { truoc: qN, sau: planQ(Nb, h), batSuoi: heat && !N.suoi, kwCan: rg2.need(planQ(Nb, h)) / 1000 }; N = Nb;
@@ -3319,10 +3321,10 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
       if (R.rg2.chamTran && qNow < rg2.tran * 0.9) R.rg2.loai = 'buoc';
       const g = R.rg2, kgQ = q => vn(q / (h.N * C.bird(d).m), 2), lyDo = `${g.rhNow > g.RHm + 5 ? `chuồng ẩm ${vn(g.rhNow, 0)}% (ẩm mục tiêu tuổi này ${vn(g.RHm, 0)}%)` : ''}${g.rhNow > g.RHm + 5 && g.nh3 ? ', ' : ''}${g.nh3 ? `NH₃ ${vn(meas.nh3, 0)} ppm` : ''}`;
       if (g.tang) how = (how ? how + ' ' : '') + `Trời lạnh mà ${lyDo} → tăng gió 1 nấc lên ~${vn(g.tang.sau / 1000, 1)} nghìn m³/h (${kgQ(g.tang.sau)} m³/h/kg)${g.tang.batSuoi ? ', bật sưởi' : ''}, sưởi giữ ~${vn(g.Ts + 0.5)}°C (mục tiêu khi ẩm về ~${vn(g.rhDat, 0)}%)${g.tang.kwCan >= 1 ? ` (ước cần ~${vn(g.tang.kwCan, 0)} kW)` : ''}; đo lại sau 15–20 phút.`
-        + (g.qGoal > g.tang.sau * 1.01 && !g.chamTran ? ` Đủ gió thải ẩm ở ~${vn(g.qGoal / 1000, 1)} nghìn m³/h (ẩm về ~${vn(g.RHm, 0)}%).` : '');
+        + (g.qGoal > g.tang.sau * 1.01 && !g.chamTran && g.rhDat <= g.RHm + 0.5 ? ` Đủ gió thải ẩm ở ~${vn(g.qGoal / 1000, 1)} nghìn m³/h (ẩm về ~${vn(g.RHm, 0)}%).` : '');
       if (g.chamTran) how = (how ? how + ' ' : '') + `${g.tang ? 'Sau nấc này' : `Ẩm ${vn(g.rhNow, 0)}%:`} gió thải ẩm đã ở mức cao nhất cho phép (${g.qNow >= g.tran * 0.9 ? `đang ~${vn(g.qNow / 1000, 1)} nghìn m³/h, trần ~${vn(g.tran / 1000, 1)} nghìn` : `trần ~${vn(g.tran / 1000, 1)} nghìn m³/h; không biến tần, nấc quạt kế tiếp ~${vn(g.nextUp / 1000, 1)} nghìn vượt trần`}), ẩm dự kiến ở mức này còn ~${vn(g.rhAt(g.qNow), 0)}% (mục tiêu ẩm ${vn(g.RHm, 0)}%) — `
         + (g.loai === 'buoc' ? `ở ~${vn(g.tran / 1000, 1)} nghìn m³/h ẩm về được ~${vn(g.rhAt(g.tran), 0)}% — giới hạn ở bước quạt (không biến tần): lắp biến tần cho 1–2 quạt để chạy được mức giữa.`
-          : g.loai === 'suoi' ? (g.kw == null ? 'chưa có thông số máy sưởi (kW) nên chỉ tăng gió tới mức không cần sưởi — ghi kW sưởi ở Hồ sơ.' : `giới hạn ở máy sưởi ${vn(g.kw, 0)} kW — thải ẩm tới ~${vn(Math.min(g.tranKg, g.capT) / 1000, 1)} nghìn m³/h cần ~${vn(g.need(Math.min(g.tranKg, g.capT)) / 1000, 0)} kW.`)
+          : g.loai === 'suoi' ? (g.kw == null ? (S.suoi ? 'đang sưởi mà chưa có thông số máy sưởi (kW) nên giữ gió — ghi kW sưởi ở Hồ sơ.' : 'chưa có thông số máy sưởi (kW) nên chỉ tăng gió tới mức không cần sưởi — ghi kW sưởi ở Hồ sơ.') : `giới hạn ở máy sưởi ${vn(g.kw, 0)} kW — thải ẩm tới ~${vn(Math.min(g.tranKg, g.capT) / 1000, 1)} nghìn m³/h cần ~${vn(g.need(Math.min(g.tranKg, g.capT)) / 1000, 0)} kW.`)
           : g.loai === 'cua' ? `giới hạn ở sức chứa cửa vách (~${vn(g.capT / 1000, 0)} nghìn m³/h) — lắp thêm cửa / ống.`
           : 'đã tới trần thải ẩm (2 m³/h/kg hoặc 2 × sàn) — ẩm do nền / núm uống / mật độ: kiểm núm uống rò, đảo / thay nền ướt.')
         + (g.loai !== 'kg' && g.rhAt(Math.min(g.tranKg, g.capT)) > g.RHm + 0.5 ? ` Ở cả mức ${vn(Math.min(g.tranKg, g.capT) / 1000, 1)} nghìn m³/h ẩm vẫn ~${vn(g.rhAt(Math.min(g.tranKg, g.capT)), 0)}% — ẩm do nền / núm uống / mật độ: kiểm núm uống rò, đảo / thay nền ướt.` : '');

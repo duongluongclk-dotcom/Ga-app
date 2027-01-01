@@ -118,6 +118,20 @@ t('Soát v2 Chặn A (bước 2, theo lời khuyên mới) — 21 ngày, 12°C/8
   const r = R({ vals: { age: 21, oT: 12, oR: 88, sN: 1, sT1: 139, sT2: 161, sSuoi: true, sInl: 20, mT: 22.4, mR: 75 } }), x = rows(r.html);
   return coKQ(r) && r.dbg.phia !== 'lanh' && T1(x['Quạt'].nen) >= 139; });
 
+/* ---- soát 1/1 lần 2, v3 ---- */
+const num = s => parseFloat(s.replace(',', '.'));
+/* cận dưới nhiệt máy sưởi phải cấp thêm, neo số đo (không dùng mô hình): giữ Ts ở q mới so với đang giữ T đo ở q cũ, cùng nhiệt gà; bỏ phần vỏ chuồng (UA·(Ts − T) ≥ 0) */
+const canDuoi = (v, r, Ts) => (0.335 * r.dbg.qN * (Ts - v.oT) - 0.335 * r.dbg.qS * (v.mT - v.oT)) / 1000;
+const ca = (ten, v, kw) => t(ten, () => {
+  const r = R({ vals: v }, { kw }); if (!r.dbg) return false; const m = how(r).match(/sưởi giữ ~?([\d,]+)°C/);
+  if (!/tăng gió 1 nấc/.test(how(r)) || !m) return true; return canDuoi(v, r, num(m[1]) - 0.5) <= kw * 1.05; });
+ca('Soát v3 Chặn — 21 ngày, 15°C/90%, 150/150 + sưởi, máy 10 kW, đo 20,1/90: tăng gió + "sưởi giữ ~22,4°C" cần ≥ ~26 kW (neo số đo) > 10 kW',
+  { age: 21, oT: 15, oR: 90, sN: 1, sT1: 150, sT2: 150, sSuoi: true, sInl: 20, mT: 20.1, mR: 90 }, 10);
+ca('Soát v3 Chặn — 28 ngày, 10°C/90%, 150/150 + sưởi, máy 10 kW, đo 18,1/90: cần ≥ ~28 kW > 10 kW',
+  { age: 28, oT: 10, oR: 90, sN: 1, sT1: 150, sT2: 150, sSuoi: true, sInl: 20, mT: 18.1, mR: 90 }, 10);
+ca('Soát v3 Chặn — 28 ngày, 15°C/90%, 150/150 + sưởi, máy 20 kW, đo 18,1/90 (máy cỡ thường)',
+  { age: 28, oT: 15, oR: 90, sN: 1, sT1: 150, sT2: 150, sSuoi: true, sInl: 20, mT: 18.1, mR: 90 }, 20);
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

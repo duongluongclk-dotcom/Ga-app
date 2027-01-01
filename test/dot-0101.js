@@ -51,6 +51,15 @@ t('Bất biến: không có ca nào mở giàn mới vào đầu giàn lạnh kh
     if (!ok && /Hé giàn/.test(g.nen) && !/Trạng thái không khớp|lệch dự báo quá lớn/.test(r.dbg.how)) return false; }
   return true; });
 
+/* ---- soát 1/1 v1 (bài của người soát, đỏ ở 42f3fa3) ---- */
+t('Soát v1 F1a không khớp + CO₂ 3.500, giàn đang hé → giữ hé', ()=>{ const r=R({mode:'cua_vach',vals:Object.assign({},vd,{mCO2:3500})}), x=rows(r.html); return /Hé giàn/.test(x['Giàn / phun'].nen); });
+t('Soát v1 F1b không khớp + NH₃ 25, giàn đang hé → giữ hé', ()=>{ const r=R({mode:'cua_vach',vals:Object.assign({},vd,{mNH3:25})}), x=rows(r.html); return /Hé giàn/.test(x['Giàn / phun'].nen); });
+t('Soát v1 F2 không khớp + gà xòe cánh (21 ngày, 12°C, 3 quạt + sưởi, đo 27/70) → tắt sưởi', ()=>{ const r=R({mode:'cua_vach',seg:{segGa:'ratnong'},vals:{ age: 21, oT: 12, oR: 85, sN: 3, sSuoi: true, sGianHe: false, sInl: 20, mT: 27, mR: 70 }}), x=rows(r.html); return /^Tắt/.test(x['Sưởi'].nen); });
+t('Soát v1 F3a không khớp, 3 quạt cửa vách không hé giàn, 10°C → dòng Cửa vách không khuyên mở gió qua giàn', ()=>{ const r=R({mode:'cua_vach',vals:Object.assign({},vd,{sGianHe:false,mT:19})}), x=rows(r.html); return !/mở thêm gió qua giàn/.test(x['Cửa vách'].nen); });
+t('Soát v1 F3b không khớp, tunnel 3 quạt + sưởi, 10°C → về cửa vách mà dòng Cửa vách không khuyên mở giàn', ()=>{ const r=R({mode:'tunnel',vals:{ age: 30, oT: 10, oR: 90, sN: 3, sSuoi: true, mT: 21, mR: 84 }}), x=rows(r.html); return !/mở thêm gió qua giàn/.test(x['Cửa vách'].nen); });
+t('Soát v1 F4 không khớp → không khuyên hạ nhiệt độ đặt sưởi theo số đo đang bị nghi', ()=>{ const r=R({mode:'cua_vach',vals:vd}); return /k6Box/.test(r.html) && !/hạ nhiệt độ đặt/.test(txt(r)); });
+t('Soát v1 F5 (có từ 8c6115a) gà dồn cục, 14 ngày, 22°C, 8 cửa, 3 quạt + sưởi, đo 24/75 → không tắt sưởi', ()=>{ const r=R({mode:'cua_vach',seg:{segGa:'lanh'},vals:{age:14,oT:22,oR:80,sN:3,sGianHe:false,sSuoi:true,sInl:8,mT:24,mR:75}},{inl_n:8}), x=rows(r.html); return /^Bật/.test(x['Sưởi'].nen); });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -29,9 +29,15 @@ t('Gà há mỏ (nóng theo gà) → không áp R-G2', () => {
   const r = R({ seg: { segGa: 'nong' }, vals: { age: 21, oT: 12, oR: 88, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 23, mR: 85 } }); return coKQ(r) && !RG2.test(how(r)); });
 t('Ẩm đo 78% ở 30 ngày (ẩm mục tiêu 75% + 5 = 80%) → không áp', () => {
   const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: false, sInl: 20, mT: 21.5, mR: 78 } }); return coKQ(r) && !RG2.test(how(r)); });
-t('Chưa có kW sưởi, trời lạnh cần sưởi → không tăng gió, báo "chưa có thông số máy sưởi"', () => {
+t('Chưa có kW sưởi, đang sưởi → không tăng gió, báo "chưa có thông số máy sưởi"', () => {
   const r = R({ vals: { age: 21, oT: 8, oR: 85, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 22.5, mR: 86 } }, { kw: '' }), x = rows(r.html);
   return coKQ(r) && !RG2.test(how(r)) && /chưa có thông số máy sưởi/.test(how(r)) && T1(x['Quạt'].nen) <= 90; });
+t('Chưa có kW sưởi, không sưởi, chuồng dư nhiệt → tăng gió tới mức không cần sưởi, không bật sưởi', () => {
+  const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: false, sInl: 20, mT: 22, mR: 85 } }, { kw: '' }), x = rows(r.html);
+  return coKQ(r) && RG2.test(how(r)) && T1(x['Quạt'].nen) > 199 && /^Tắt/.test(x['Sưởi'].nen) && /chưa có thông số máy sưởi/.test(how(r)); });
+t('Chưa có kW sưởi, khí đo đúng mục tiêu (không dư nhiệt) → không tăng gió', () => {
+  const r = R({ vals: { age: 21, oT: 8, oR: 85, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 21.2, mR: 86 } }, { kw: '' }), x = rows(r.html);
+  return coKQ(r) && !RG2.test(how(r)) && T1(x['Quạt'].nen) <= 90; });
 t('NH₃ 15, 14 ngày, ẩm 70% (không cao) → vẫn tăng 1 nấc, câu nêu NH₃', () => {
   const r = R({ vals: { age: 14, oT: 10, oR: 85, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 20, mT: 24, mR: 70, mNH3: 15 } }), x = rows(r.html);
   return coKQ(r) && RG2.test(how(r)) && /NH₃ 15/.test(how(r)) && T1(x['Quạt'].nen) > 60; });
@@ -86,6 +92,26 @@ t('Soát v1 Nên sửa 5b — 9 ngày, 8°C/85%, 45/255 + sưởi, đo 28/80: "s
   const r = R({ vals: { age: 9, oT: 8, oR: 85, sN: 1, sT1: 45, sT2: 255, sSuoi: true, sInl: 20, mT: 28, mR: 80 } });
   const g = how(r).match(/sưởi giữ mục tiêu ([\d,]+)°C/), hs = text(r.html).match(/ấm hơn mục tiêu ([\d,]+)°C quá 1°C[^.]*hạ nhiệt độ đặt/);
   return r.dbg && !(g && hs && Math.abs(parseFloat(g[1].replace(',', '.')) - parseFloat(hs[1].replace(',', '.'))) > 1); });
+
+
+/* ---- soát 1/1 lần 2, v2 ---- */
+
+t('Soát v2 Chặn A — 21 ngày, 12°C/88%, 90/210 + sưởi, đo 21/88: nhiệt độ đặt R-G2 phải không làm gà lạnh khi ẩm đã về mức app hứa (≥ mục tiêu ở ẩm đó − 1°C)', () => {
+  const r = R({ vals: { age: 21, oT: 12, oR: 88, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 21, mR: 88 } });
+  const g = how(r).match(/sưởi giữ mục tiêu ([\d,]+)°C/), v = how(r).match(/ẩm về ~(\d+)%/); if (!r.dbg) return false; if (!g) return true;
+  const rhHua = v ? +v[1] : C.bird(21).RHm; return num(g[1]) >= C.target(21, rhHua) - 1; });
+t('Soát v2 Chặn B — chuồng 40 ống (sức chứa < 1 quạt), 30 ngày, 10°C/90%, 199/101 + sưởi, đo 21/86: R-G2 không được đẩy lên 1 quạt chạy liên tục rồi hé giàn khí 10°C (R-N8)', () => {
+  const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: true, mT: 21, mR: 86 } }, { inl_kieu: 'ong', ong_d: 110, ong_n: 40 });
+  const x = rows(r.html); return r.dbg && !/Hé giàn/.test((x['Giàn / phun'] || {}).nen || ''); });
+t('Soát v2 Chặn B2 — 4 cửa vách, cùng ca: không đẩy từ hẹn giờ lên chạy liên tục ở > 37 Pa', () => {
+  const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: true, sInl: 4, mT: 21, mR: 86 } }, { inl_n: 4 });
+  const x = rows(r.html), q = x['Quạt'] || {}, c = (x['Cửa vách'] || {}).nen || '';
+  return r.dbg && !(/chạy hết/.test(q.nen || '') && /T1/.test(q.dang || '') && /&gt; 37|> 37/.test(c)); });
+t('Soát v2 Nên sửa C — gà 1 ngày, 5°C/75%, 60/240 + sưởi, đo 28,2/76 (R-N4 cắt 8,2 → 3,1 nghìn): "ẩm dự kiến còn" phải tính ở lưu lượng mới', () => {
+  const v = { age: 1, oT: 5, oR: 75, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 20, mT: 28.2, mR: 76 };
+  const r = R({ vals: v }); if (!r.dbg) return false; const m = how(r).match(/dự kiến còn ~(\d+)%/); if (!m) return true;
+  const ahO = C.AH(v.oT, v.oR), W = (C.AH(v.mT, v.mR) - ahO) * r.dbg.qS, Tr = Math.max(v.mT, r.dbg.mt - 0.5);
+  const rhMoi = Math.min(100, C.RHof(Tr, ahO + W / r.dbg.qN)); return Math.abs(+m[1] - rhMoi) <= 10; });
 
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }

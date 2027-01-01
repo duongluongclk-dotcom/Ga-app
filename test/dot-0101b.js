@@ -114,6 +114,10 @@ t('Soát v2 Nên sửa C — gà 1 ngày, 5°C/75%, 60/240 + sưởi, đo 28,2/7
   const rhMoi = Math.min(100, C.RHof(Tr, ahO + W / r.dbg.qN)); return Math.abs(+m[1] - rhMoi) <= 10; });
 
 
+t('Soát v2 Chặn A (bước 2, theo lời khuyên mới) — 21 ngày, 12°C/88%, làm theo bước 1 (139/161 + sưởi giữ ~22,4°C, ẩm về 75%) → trong mục tiêu, không giảm gió', () => {
+  const r = R({ vals: { age: 21, oT: 12, oR: 88, sN: 1, sT1: 139, sT2: 161, sSuoi: true, sInl: 20, mT: 22.4, mR: 75 } }), x = rows(r.html);
+  return coKQ(r) && r.dbg.phia !== 'lanh' && T1(x['Quạt'].nen) >= 139; });
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

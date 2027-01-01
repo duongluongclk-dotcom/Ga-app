@@ -46,6 +46,48 @@ t('Sưởi máy nhỏ 10 kW, 30 ngày, hẹn giờ 199/101 + sưởi, đo 21/86 
   const r = R({ vals: { age: 30, oT: 8, oR: 85, sN: 1, sT1: 199, sT2: 101, sSuoi: true, sInl: 20, mT: 21, mR: 86 } }, { kw: 10 }), x = rows(r.html);
   return coKQ(r) && !/^1 quạt chạy hết/.test(x['Quạt'].nen) && /máy sưởi 10 kW/.test(how(r)); });
 
+const text = h => h.replace(/<[^>]+>/g, ' ');
+const C = require(path.join(__dirname, '../climate-core.js'));
+/* ---- soát 1/1 lần 2, v1 (bài của người soát) ---- */
+t('Soát v1 Chặn 1a — gà dồn cục (lạnh), 21 ngày, 12°C/88%, hẹn giờ 90/210 + sưởi, đo 23/85 → không được tăng gió quá mức đang chạy', () => {
+  const r = R({ seg: { segGa: 'lanh' }, vals: { age: 21, oT: 12, oR: 88, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 23, mR: 85 } });
+  return r.dbg && r.dbg.qN <= r.dbg.qS * 1.001; });
+t('Soát v1 Chặn 1b — gà dồn cục (lạnh), 30 ngày, 10°C/90%, hẹn giờ 199/101 + sưởi, đo 19/88 → không được tăng gió quá mức đang chạy', () => {
+  const r = R({ seg: { segGa: 'lanh' }, vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: true, sInl: 20, mT: 19, mR: 88 } });
+  return r.dbg && r.dbg.qN <= r.dbg.qS * 1.001; });
+t('Soát v1 Chặn 1c — số đo lạnh khi đang sưởi (30 ngày, 10°C/90%, 199/101 + sưởi, đo 17/88, chưa chọn hành vi gà): giữ bước làm ấm, không có câu "tăng gió 1 nấc"', () => {
+  const r = R({ seg: { segGa: '' }, vals: { age: 30, oT: 10, oR: 90, sN: 1, sT1: 199, sT2: 101, sSuoi: true, sInl: 20, mT: 17, mR: 88 } });
+  return r.dbg && r.dbg.qN < r.dbg.qS * 0.999 && !/tăng gió 1 nấc/.test(how(r)); });
+t('Soát v1 Chặn 1d — gà 4 ngày dồn cục, 17°C/90%, 60/240 + sưởi, đo 27,4/76: câu "tăng gió 1 nấc" thì dòng Quạt phải tăng so với đang chạy', () => {
+  const r = R({ seg: { segGa: 'lanh' }, vals: { age: 4, oT: 17, oR: 90, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 20, mT: 27.4, mR: 76 } });
+  return r.dbg && !(/tăng gió 1 nấc/.test(how(r)) && r.dbg.qN <= r.dbg.qS * 1.001); });
+t('Soát v1 Nên sửa 2 — R-N4 + R-G2, gà 1 ngày, 5°C/75%, 60/240 + sưởi, đo 28,2/76: không được nói "quá mức cần để thải ẩm" khi ở lưu lượng mới chính mô hình dự ẩm > mục tiêu', () => {
+  const v = { age: 1, oT: 5, oR: 75, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 20, mT: 28.2, mR: 76 };
+  const r = R({ vals: v }); if (!r.dbg) return false;
+  const RHm = C.bird(v.age).RHm, Ts = C.target(v.age, Math.min(RHm, 70)) - 0.5, ahO = C.AH(v.oT, v.oR), W = (C.AH(v.mT, v.mR) - ahO) * r.dbg.qS;
+  const rhMoi = C.RHof(Ts, ahO + W / r.dbg.qN);
+  return !(/quá mức cần để thải ẩm/.test(how(r)) && rhMoi > RHm + 5); });
+t('Soát v1 Nên sửa 3 — 40 ngày, 12°C/90%, 1 quạt + sưởi (không biến tần), đo 21/86: gió mới ~1,2 m³/h/kg, không được nói "đã tới trần thải ẩm (2 m³/h/kg…) — ẩm do nền"', () => {
+  const r = R({ vals: { age: 40, oT: 12, oR: 90, sN: 1, sSuoi: true, sInl: 20, mT: 21, mR: 86 } }); if (!r.dbg) return false;
+  const kg = 2 * S2.N * C.bird(40).m;
+  return !(/đã tới trần thải ẩm/.test(how(r)) && r.dbg.qN < 0.8 * kg); });
+t('Soát v1 Nên sửa 4 — không đo ẩm (ẩm ước tính, kẹp 95%), 21 ngày, 12°C/95%, 60/240 + sưởi, đo 22,5: R-G2 không áp theo ẩm ước tính / không gọi là "chuồng ẩm 95%"', () => {
+  const r = R({ vals: { age: 21, oT: 12, oR: 95, sN: 1, sT1: 60, sT2: 240, sSuoi: true, sInl: 20, mT: 22.5, mR: '' } });
+  return r.dbg && !/Trời lạnh mà chuồng ẩm/.test(how(r)); });
+t('Soát v1 Nên sửa 5 — 7 ngày, 8°C/85%, 45/255 + sưởi, đo 29/78: không được vừa "sưởi giữ mục tiêu 28,5°C" vừa "hạ nhiệt độ đặt … mục tiêu 27,0°C"', () => {
+  const r = R({ vals: { age: 7, oT: 8, oR: 85, sN: 1, sT1: 45, sT2: 255, sSuoi: true, sInl: 20, mT: 29, mR: 78 } });
+  const g = how(r).match(/sưởi giữ mục tiêu ([\d,]+)°C/), hs = text(r.html).match(/ấm hơn mục tiêu ([\d,]+)°C quá 1°C[^.]*hạ nhiệt độ đặt/);
+  return r.dbg && !(g && hs && Math.abs(parseFloat(g[1].replace(',', '.')) - parseFloat(hs[1].replace(',', '.'))) > 1); });
+
+t('Soát v1 Nên sửa 4b — không đo ẩm, 21 ngày, 12°C/95%, 90/210 + sưởi, đo 22,5 (còn đỏ ở 73ff600)', () => {
+  const r = R({ vals: { age: 21, oT: 12, oR: 95, sN: 1, sT1: 90, sT2: 210, sSuoi: true, sInl: 20, mT: 22.5, mR: '' } });
+  return r.dbg && !/Trời lạnh mà chuồng ẩm/.test(how(r)); });
+t('Soát v1 Nên sửa 5b — 9 ngày, 8°C/85%, 45/255 + sưởi, đo 28/80: "sưởi giữ mục tiêu" và "hạ nhiệt độ đặt … mục tiêu" lệch nhau > 1°C (còn đỏ ở 73ff600)', () => {
+  const r = R({ vals: { age: 9, oT: 8, oR: 85, sN: 1, sT1: 45, sT2: 255, sSuoi: true, sInl: 20, mT: 28, mR: 80 } });
+  const g = how(r).match(/sưởi giữ mục tiêu ([\d,]+)°C/), hs = text(r.html).match(/ấm hơn mục tiêu ([\d,]+)°C quá 1°C[^.]*hạ nhiệt độ đặt/);
+  return r.dbg && !(g && hs && Math.abs(parseFloat(g[1].replace(',', '.')) - parseFloat(hs[1].replace(',', '.'))) > 1); });
+
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

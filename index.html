@@ -3254,8 +3254,11 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     const rg2 = (() => {
       if (!st || R.khongKhopSuoi || khiCao || lechQuaLon || meas.rh == null || S.fam === 'tunnel' || S.gian || S.phun) return null;
       const dir = R.dirGa ?? side, RHm = C.bird(d).RHm, Ts = C.target(d, Math.min(RHm, 70)) - 0.5, nh3 = meas.nh3 != null && meas.nh3 >= 10 && meas.nh3 < 20;
-      if (dir > 0 || meas.ga === 'nong' || meas.ga === 'ratnong' || To >= Ts || !(RHl > RHm + 5 || nh3)) return null;
+      if (meas.ga === 'nong' || meas.ga === 'ratnong' || To >= Ts || !(RHl > RHm + 5 || nh3)) return null;
       const ahO = C.AH(To, RHo); if (ahO >= C.AH(Ts, RHm)) return null;
+      /* lưới 864 ca: gà đang lạnh theo số / theo gà (dir < 0) mà thêm gió thì lạnh thêm (máy sưởi đang chạy vẫn chưa đủ) → làm ấm trước, chỉ nhắc;
+         nóng theo số (không phải nóng do ẩm R-N11) → luật nóng lo */
+      if (dir !== 0 || meas.ga === 'lanh') { if (dir < 0 || meas.ga === 'lanh') R.rg2Cho = { rh: RHl, RHm, nh3 }; return null; }
       const UA = h.U * h.Aenv, q0 = planQ(S, h); if (!(q0 > 0)) return null;
       let Gb = (0.335 * q0 + UA) * (meas.t - To);
       if (S.suoi) { try { const s0 = C.simulate(h, d, To, RHo, Object.assign({}, st, { suoi: false, gian_phi: 0 })); Gb = s0 && s0.t != null ? (0.335 * q0 + UA) * (s0.t - To) : 0; } catch (e) { Gb = 0; } }
@@ -3311,6 +3314,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
           : 'đã tới trần thải ẩm (2 m³/h/kg hoặc 2 × sàn) — ẩm do nền / núm uống / mật độ: kiểm núm uống rò, đảo / thay nền ướt.')
         + (g.loai !== 'kg' && g.rhAt(g.tranKg) > g.RHm + 0.5 ? ` Ở cả mức 2 m³/h/kg ẩm vẫn ~${vn(g.rhAt(g.tranKg), 0)}% — ẩm do nền / núm uống / mật độ: kiểm núm uống rò, đảo / thay nền ướt.` : '');
     }
+    if (R.rg2Cho) how = (how ? how + ' ' : '') + `${R.rg2Cho.rh > R.rg2Cho.RHm + 5 ? `Chuồng ẩm ${vn(R.rg2Cho.rh, 0)}% (ẩm mục tiêu ${vn(R.rg2Cho.RHm, 0)}%)` : `NH₃ ${vn(meas.nh3, 0)} ppm`} nhưng gà đang lạnh — làm ấm trước; đủ ấm rồi mới tăng gió thải ẩm (đo lại sau 15–20 phút).`;
     /* 28.3 mục 1 (soát lưới): trạng thái không khớp — không dùng lưu lượng đã khai để đổi số quạt / giàn theo sức chứa cửa vách hay cắt gió khi sưởi
        (hai khối trên đã bỏ qua); các bước chỉnh theo số đo (1 nấc) vẫn giữ. Báo và kiểm 6 điểm. */
     if (R.khongKhopSuoi) how = `Trạng thái không khớp: giữ ${vn(meas.t)}°C ở ~${vn(R.khongKhopSuoi.q / 1000, 0)} nghìn m³/h cần ~${vn(R.khongKhopSuoi.need, 0)} kW sưởi, máy ${vn(R.khongKhopSuoi.kw, 0)} kW chạy hết cũng chỉ tới ~${vn(R.khongKhopSuoi.tMax)}°C — gió thực ít hơn đã khai (quạt yếu / không quay / cửa kẹt) hoặc nhiệt kế gần sưởi. Kiểm 6 điểm rồi đo lại trước khi đổi giàn / số quạt theo lưu lượng.` + (how ? ' ' + how : '');

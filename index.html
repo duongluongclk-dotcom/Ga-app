@@ -1871,7 +1871,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2026-12-28.2';
+const APP_VERSION = '2027-01-01.1';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2983,7 +2983,17 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
   const lvIdx = Math.max(LV[lvT.muc][2], gas.lv);
   R.lv = Object.assign({}, lvT, { muc: LV_BY[lvIdx], gasLead: gas.lv > LV[lvT.muc][2] });
   R.gasNotes = gas.notes;
-  const side = lvT.phia === 'nong' ? 1 : lvT.phia === 'lanh' ? -1 : 0;
+  /* 28.3 (anh duyệt 1/1, điểm 3): trời lạnh, gà rải đều, số tính nóng CHỈ do ẩm > 70% (F10 hạ mục tiêu; ở ẩm 70% thì vẫn trong vùng) → không coi là nóng
+     để chỉnh: áp luật lạnh + ẩm cao (gió ≤ 2 × sàn, sưởi giữ mục tiêu theo nhiệt) — không tắt sưởi, không chặn bớt quạt. Mức hiển thị vẫn theo số. */
+  R.nongDoAm = !!(st && meas.ga === 'dat' && lvT.phia === 'nong' && RHl > 70 && To < mt && cn - C.target(d, 70) <= up && gasLevel(meas.co2, meas.nh3).lv === 0);
+  const side = R.nongDoAm ? 0 : lvT.phia === 'nong' ? 1 : lvT.phia === 'lanh' ? -1 : 0;
+  /* 28.3 (anh duyệt 1/1, mục 1): đang sưởi, hồ sơ có kW — nhiệt cần để giữ nhiệt độ đo ở lưu lượng đã khai vượt xa công suất máy: nhiệt đo cao hơn
+     mức máy sưởi chạy hết công suất nâng được > 4°C (cùng ngưỡng "kiểm lại trạng thái" của lõi diagnose; quy ước)
+     → trạng thái không khớp (gió thực ít hơn khai / quạt yếu / nhiệt kế gần sưởi): kiểm 6 điểm trước, không khuyên đổi giàn / số quạt */
+  if (st && st.suoi && h.heater.kw > 0 && sim && sim.Q) {
+    try { const s0 = C.simulate(h, d, To, RHo, Object.assign({}, st, { suoi: false, gian_phi: phiGian(planFromState(st)) }));
+      if (s0 && s0.t != null) { const need = 0.335 * sim.Q * (meas.t - s0.t) / 1000, tMax = s0.t + h.heater.kw * 1000 / (0.335 * sim.Q); if (meas.t - tMax > 4) R.khongKhopSuoi = { need, kw: h.heater.kw, q: sim.Q, t0: s0.t, tMax }; } } catch (e) { }
+  }
 
   /* --- cách chỉnh --- */
   /* soát 24/12 v3: cửa vách dưới Hz tối thiểu → tính bước chỉnh từ cùng số quạt đưa lên Hz tối thiểu (quạt dưới mức này không ném được gió,
@@ -3011,7 +3021,11 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     const qS = planQ(S, h), qM = planQ(M, h);
     const lechQuaLon = !!(dg && dg.goi_y.includes('kiem_lai_trang_thai_hoac_so_do'));
     const consFam = side > 0 ? (M.fam === 'tunnel' && S.fam !== 'tunnel' && !M.suoi) : side < 0 ? (M.fam !== 'tunnel' && S.fam === 'tunnel' && !(M.gian || M.phun)) : false;
-    if (lechQuaLon && consFam && okPlan(M, X)) { N = M; how = 'Đổi chế độ theo luật 8 (cùng phía với số đo). Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3), chỉnh xong đo lại.'; }
+    if (R.khongKhopSuoi) {
+      X.skipDauGian = true; R.skipDauGian = true;
+      const r = okPlan(S, X) ? { P: Object.assign({}, S, { keep: true }), why: [] } : repair(S, X, M); N = r.P;
+      how = `Trạng thái không khớp: giữ ${vn(meas.t)}°C ở ~${vn(R.khongKhopSuoi.q / 1000, 0)} nghìn m³/h cần ~${vn(R.khongKhopSuoi.need, 0)} kW sưởi, máy ${vn(R.khongKhopSuoi.kw, 0)} kW chạy hết cũng chỉ tới ~${vn(R.khongKhopSuoi.tMax)}°C — gió thực ít hơn đã khai (quạt yếu / không quay / cửa kẹt) hoặc nhiệt kế gần sưởi. Kiểm 6 điểm rồi đo lại trước khi đổi giàn / số quạt.` + (r.why.length ? ' Trước mắt: ' + r.why.join(', ') + '.' : '');
+    } else if (lechQuaLon && consFam && okPlan(M, X)) { N = M; how = 'Đổi chế độ theo luật 8 (cùng phía với số đo). Số đo lệch dự báo quá lớn — kiểm lại trạng thái (bước 3), chỉnh xong đo lại.'; }
     else if (lechQuaLon) {
       /* mô hình lệch số đo quá xa (nghi nhập trạng thái / đo sai): không theo mô hình; 🟠/🔴 vẫn chỉnh 1 nấc theo số đo, 👁 thì giữ */
       X.skipDauGian = true; R.skipDauGian = true;
@@ -3062,7 +3076,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
     if (meas.ga) {
       const gs = { lanh: -1, dat: 0, nong: 1, ratnong: 1 }[meas.ga];
       R.ga = { muc: meas.ga, side: gs, khop: gs === side };
-      if (gs !== side) {
+      if (gs !== side && !R.khongKhopSuoi) {
         /* phía các ràng buộc sau đó (luật giàn khi lạnh, sửa ràng buộc, vòng CO₂) theo hướng đang chỉnh — soát 14.99 v1 C1, C2 */
         const dir = gs !== 0 ? gs : side; X.side = dir; R.dirGa = dir;
         /* giàn / phun đang chạy trái luật giàn → bỏ khỏi gốc trước khi thử nấc (soát 14.99 v3 C1) */
@@ -3166,46 +3180,59 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
        Đầu giàn lạnh → chọn số quạt (1 … số đang khuyên, ≥ sàn khí): trước hết giữa chuồng không nóng (trên MT + vùng trên; dự báo neo số đo khi ghép được,
        đang sưởi thì mô phỏng không sưởi), rồi đầu giàn ít lạnh nhất (dưới MT −2); bằng nhau chọn ít quạt.
        Không bớt quạt khi khí đo ≥ mức theo dõi, gà nóng, số đo lệch dự báo quá lớn, hoặc dưới sàn khí. Sưởi chỉ giữ nếu canSuoi (mục B). */
-    if (N.fam !== 'tunnel' && !N.gian && !N.phun && !(N.T1 && N.T2 != null) && N.n >= 1) {
+    if (!R.khongKhopSuoi && N.fam !== 'tunnel' && !N.gian && !N.phun && !(N.T1 && N.T2 != null) && N.n >= 1) {
       const cap = sucChuaVach(h), cap37 = sucChuaVach(h, 37), qOn = planQ(N, h);
+      /* 28.3 điểm 1: giàn đang hé mà cửa vách đủ chứa ở ≤ 37 Pa, khí ngoài vào đầu giàn lạnh dưới MT −2 (kể cả gió nhẹ), không có khí đo cần gió → đóng giàn */
+      const heNay = N.keep ? !!S.gianHe : !!(N.quaGian || N.gianHe);
+      if (qOn <= cap37 && heNay && !lechQuaLon && !khiCao && gas.lv === 0 && !quaGianOk(X, Math.max(qOn - cap, 0))) {
+        N = Object.assign({}, N, { quaGian: false, gianHe: false, gianLanhCB: false, keep: false, fromModel: false }); R.doiVach = true;
+        how = (how ? how + ' ' : '') + `Đóng giàn: cửa vách đủ chứa ~${vn(qOn / 1000, 0)} nghìn m³/h ở ≤ 37 Pa, mà khí ngoài ${vn(To)}°C vào đầu giàn sẽ lạnh dưới mục tiêu −2°C.`;
+      }
       if (qOn > cap37) {
         const goc = N;
         if (quaGianOk(X, qOn - cap)) { if (!N.quaGian) { N = Object.assign({}, N, { quaGian: true }, N.keep && S.gianHe ? {} : { keep: false, fromModel: false }); R.doiVach = true; } }
         else {
-          /* soát v2 (đúng ý duyệt A): đầu giàn lạnh thì KHÔNG mở giàn mới; chỉ ngoại lệ sàn khí (khí đo ≥ mức theo dõi / khí độc, hoặc bớt quạt thì dưới sàn) mới hé giàn kèm cảnh báo (R-M7).
-             Gà không nóng, số đo tin được → bớt quạt tới số nhỏ nhất mà giữa chuồng không nóng (dự báo neo số đo; đang sưởi thì mô phỏng không sưởi), đóng giàn.
-             Không bớt được (gà sẽ nóng), gà đang nóng, hoặc số đo lệch quá lớn → giữ số quạt, giàn để như đang chạy (không mở mới), báo áp cao. */
-          const nn = neo(R), dir = R.dirGa ?? side, khiCan = khiCao || gas.lv > 0;
-          const xNong = P => { try { if (nn) { const b = duBao(R, Object.assign({}, P, { suoi: false, quaGian: false, gianHe: false }), nn); if (b) return Math.max(0, b.cn - b.mt - up); }
-            const sm = C.simulate(h, d, To, RHo, { mode: P.n > 1 ? 'chuyen_tiep' : P.fam, so_quat: P.n, hz: P.hz || 50, suoi: false }); return sm.t == null ? 0 : Math.max(0, sm.t - C.target(d, sm.rh) - up); } catch (e) { return 0; } };
+          /* 28.3 (anh duyệt 1/1, điểm 1 + 2): đầu giàn lạnh → giàn chỉ hé khi là ngoại lệ sàn khí: khí đo ≥ mức theo dõi / khí độc, hoặc đóng giàn thì gió
+             tụt dưới sàn khí (đóng giàn, gió vào được ít nhất bằng sức chứa cửa vách ở 37 Pa — dưới sàn chỉ khi sức chứa đó < sàn). R-M7 thu hẹp theo đó.
+             Chọn số quạt + giàn theo "phần vượt lớn nhất nhỏ nhất" (như luật 6, 14.96): phía nóng = giữa chuồng trên MT + vùng trên (dự báo neo số đo,
+             đang sưởi thì mô phỏng không sưởi); phía lạnh = đầu giàn dưới MT −2 khi hé giàn. Đóng giàn mà quạt vượt sức chứa thì gió thực ≈ sức chứa ở 37 Pa
+             (quạt thêm gần như không thêm gió). Bằng nhau → ít quạt, rồi giàn đóng. Gà nóng theo số / lệch dự báo quá lớn → không bớt quạt. */
+          if (lechQuaLon) {
+            /* số đo lệch dự báo quá lớn: không đổi số quạt / giàn theo số đo đang bị nghi — giàn như đang chạy */
+            N = Object.assign({}, N, { quaGian: !!S.gianHe, gianLanhCB: !!S.gianHe, khongHeGian: !S.gianHe, gianHe: !!S.gianHe }); R.doiVach = !N.keep;
+            how = (how ? how + ' ' : '') + `Gió vượt sức chứa cửa vách (~${vn(cap / 1000, 0)} nghìn m³/h)${S.gianHe ? ', phần vượt đang qua giàn hé — ⚠ đầu giàn lạnh' : ', quạt chạy áp cao (> 37 Pa)'}; số đo lệch dự báo quá lớn nên chưa đổi số quạt / giàn — đo lại trước.`;
+          } else {
+          const nn = neo(R), dir = R.dirGa ?? side, khiCan = khiCao || gas.lv > 0, moDuoc = khiCan || cap37 < X.floorQ * 0.98;
+          const hzTheo = (k, q) => { let a = 10, b = 50; for (let i = 0; i < 30; i++) { const m = (a + b) / 2; if (k * C.fanVach(h, m) > q) b = m; else a = m; } return b; };
+          const xNongQ = (k, q) => { try { const P0 = Object.assign({}, N, { n: k, fam: k > 1 ? 'chuyen_tiep' : N.fam, hz: hzTheo(k, q), T1: null, T2: null, suoi: false, quaGian: false, gianHe: false });
+            if (nn) { const b = duBao(R, P0, nn); if (b) return Math.max(0, b.cn - b.mt - up); }
+            const sm = C.simulate(h, d, To, RHo, { mode: P0.fam, so_quat: k, hz: P0.hz, suoi: false }); return sm.t == null ? 0 : Math.max(0, sm.t - C.target(d, sm.rh) - up); } catch (e) { return 0; } };
+          const xGian = q => q > cap37 ? Math.max(0, -2 - (C.feel(To, (q - cap) / (h.A * 3600), d) - C.target(d, RHo))) : 0;
           const mk = k => Object.assign({}, N, { n: k, fam: k > 1 ? 'chuyen_tiep' : N.fam });
-          let kSan = N.n; for (let k = 1; k <= N.n; k++) if (planQ(mk(k), h) >= X.floorQ * 0.98) { kSan = k; break; }
-          let P = N, kieu;
-          if (khiCan) kieu = 'khi';
-          else if (dir > 0 || lechQuaLon) kieu = 'giu';
-          else {
-            let chon = null;
-            for (let k = kSan; k <= N.n; k++) { const Pk = mk(k); if (!okPlan(Object.assign({}, Pk, { quaGian: false, gianHe: false }), X)) continue;
-              const xn = xNong(Pk); if (!chon || xn < chon.xn - 0.05) chon = { P: Pk, xn }; if (xn <= 0.05) break; }
-            if (chon) P = chon.P;
-            /* sàn khí cần lượng gió vượt sức chứa cửa vách → ngoại lệ sàn khí (hé giàn + cảnh báo); bớt mà vẫn vượt → còn nóng nếu bớt nữa */
-            kieu = planQ(mk(kSan), h) > cap37 ? 'san' : !chon ? 'rb' : P.n < N.n && planQ(P, h) <= cap37 ? 'bot' : 'nong';
-          }
-          /* giàn: ngoại lệ sàn khí, hoặc đã bớt quạt mà vẫn vượt (luật R-M7: đóng giàn thì > 37 Pa) → hé + cảnh báo; giữ nguyên số quạt → giàn như đang chạy (số đo đã phản ánh) */
-          /* soát v3: giàn đang đóng thì không mở (kể cả khi đã bớt quạt — áp đã thấp hơn lúc đang chạy); giàn đang hé sẵn mà vẫn vượt → giữ hé + cảnh báo
-             (R-M7 đã duyệt 27/12: đóng thì > 37 Pa). Việc cân đầu giàn lạnh với phần nóng (soát v3 mục 8) chờ anh quyết. */
-          const vuot = planQ(P, h) > cap37;
-          const heGianCB = vuot && (kieu === 'khi' || kieu === 'san' || ((kieu === 'nong' || kieu === 'giu') && !!S.gianHe));
+          const kTu = dir > 0 || khiCan ? N.n : 1;
+          let chon = null;
+          for (let k = kTu; k <= N.n; k++) { const Pk = mk(k), q = planQ(Pk, h);
+            if (!okPlan(Object.assign({}, Pk, { quaGian: false, gianHe: false }), X)) continue;
+            /* khí đo ≥ mức theo dõi: sàn khí ưu tiên — không đóng giàn làm giảm gió (chỉ phương án hé) */
+            const phuongAn = q > cap37 && khiCan ? [{ mo: true, qe: q }] : [{ mo: false, qe: Math.min(q, Math.max(cap37, 1)) }]; if (q > cap37 && moDuoc && !khiCan) phuongAn.push({ mo: true, qe: q });
+            for (const pa of phuongAn) { if (pa.qe < X.floorQ * 0.98 && !pa.mo) continue;
+              /* phía nóng ước theo lưu lượng danh định (như ô "Dự kiến sau chỉnh") — thận trọng, không bớt quạt khi chính app dự kiến nóng */
+              const x = Math.max(xNongQ(k, q), pa.mo ? xGian(q) : 0);
+              if (!chon || x < chon.x - 0.05) chon = { P: Pk, mo: pa.mo, x }; } }
+          if (!chon) chon = { P: N, mo: false, x: 0, rong: true };
+          const P = chon.P, vuot = planQ(P, h) > cap37, heGianCB = vuot && chon.mo === true;
+          const kieu = chon.rong ? 'rb' : khiCan ? 'khi' : moDuoc && heGianCB ? 'san' : dir > 0 ? 'giu' : P.n < N.n ? 'bot' : 'giuSo';
           const tatSuoi = !!N.suoi && !canSuoi(P, X);
           N = Object.assign({}, P, { quaGian: heGianCB, gianLanhCB: heGianCB, khongHeGian: vuot && !heGianCB, gianHe: heGianCB, suoi: !!N.suoi && !tatSuoi },
             P.n < goc.n || tatSuoi || heGianCB !== !!S.gianHe || !goc.keep ? { keep: false, fromModel: false } : {});
           if (heGianCB) R.gianLanhCB = true; if (P.n < goc.n) R.botQuatVach = { truoc: qOn, cap }; if (!N.keep) R.doiVach = true;
           const coLap = `lắp thêm ${CTX && CTX.ong ? 'ống' : 'cửa vách'} là cách bền`;
           const phan = P.n < goc.n ? `bớt còn ${P.n} quạt` : 'giữ số quạt';
-          const tiep = heGianCB ? `, phần vượt qua giàn hé (bơm tắt) vì ${kieu === 'khi' ? 'khí đo đang ở mức theo dõi / khí độc cần lượng gió này (sàn khí ưu tiên)' : kieu === 'san' ? 'bớt quạt thì dưới sàn khí (sàn khí ưu tiên)' : 'giàn đang hé và ' + (kieu === 'nong' ? 'bớt quạt thì gà nóng' : meas.ga === 'nong' || meas.ga === 'ratnong' ? 'gà đang nóng' : 'số tính nóng') + ', đóng giàn thì quạt > 37 Pa (R-M7)' + (lechQuaLon ? ' (số đo lệch dự báo quá lớn — đo lại trước khi đổi)' : '')} — ⚠ đầu giàn lạnh; ${coLap}`
-            : vuot ? `, không hé giàn (đầu giàn sẽ lạnh)${kieu === 'nong' ? (P.n < goc.n ? ' — bớt nữa thì gà nóng' : ' — bớt quạt thì gà nóng') : kieu === 'rb' ? ' — không có cách bớt quạt đạt các ràng buộc' : dir > 0 ? (meas.ga === 'nong' || meas.ga === 'ratnong' ? ' — gà đang nóng' : ' — số tính nóng') : lechQuaLon ? ' — số đo lệch dự báo quá lớn, đo lại trước khi đổi' : ''}: quạt chạy áp cao (> 37 Pa), gió thực ít hơn bảng; ${coLap}` : ', đóng giàn';
+          const tiep = heGianCB ? `, phần vượt qua giàn hé (bơm tắt) vì ${kieu === 'khi' ? 'khí đo đang ở mức theo dõi / khí độc cần lượng gió này' : 'đóng giàn thì gió tụt dưới sàn khí'} (sàn khí ưu tiên) — ⚠ đầu giàn lạnh; ${coLap}`
+            : vuot ? `, đóng giàn (đầu giàn sẽ lạnh)${kieu === 'giu' ? (meas.ga === 'nong' || meas.ga === 'ratnong' ? ' — gà đang nóng nên không bớt quạt' : ' — số tính nóng nên không bớt quạt') : kieu === 'giuSo' ? ' — bớt quạt thì giữa chuồng nóng hơn' : kieu === 'rb' ? ' — không có cách bớt quạt đạt các ràng buộc' : ''}: quạt chạy áp cao (> 37 Pa), gió thực ít hơn bảng, ~sức chứa cửa vách; ${coLap}` : ', đóng giàn';
           how = (how ? how + ' ' : '') + `Gió ${vn(qOn / 1000, 0)} nghìn m³/h vượt sức chứa cửa vách (~${vn(cap / 1000, 0)} nghìn): phần vượt phải đi qua giàn mà khí ngoài vào đầu giàn sẽ lạnh dưới mục tiêu −2°C — `
             + phan + tiep + (tatSuoi ? ', tắt sưởi (ở lượng gió này không sưởi vẫn đủ ấm)' : '') + (P.n < goc.n ? '; đo CO₂ / NH₃ sau chỉnh' : '') + '.';
+          }
         }
       }
     }
@@ -3219,7 +3246,7 @@ function compute(p, h, d, To, RHo, src, st, meas, isQuick) {
        Gió hơn mức này lúc trời lạnh chỉ tốn sưởi; khí đo (CO₂ ≥ 2.500 / NH₃ ≥ 10) thì giữ, theo luật khí. */
     /* chỉ khi thời tiết cần sưởi ở lưu lượng đang khuyên (canSuoi) và khí chuồng (không tính gió) chưa ấm hơn mục tiêu quá 1°C (quy ước):
        chuồng đã ấm thì việc là hạ nhiệt độ đặt sưởi, không cắt gió (cắt gió + sưởi → gà nóng) */
-    if (!khiCao && gas.lv === 0 && (R.dirGa ?? side) <= 0 && N.suoi && N.fam !== 'tunnel' && !N.gian && !N.phun && !N.quaGian && meas.t - mt <= 1 && planQ(N, h) > 2 * X.floorQ * 1.02 && canSuoi(N, X)) {
+    if (!R.khongKhopSuoi && !khiCao && gas.lv === 0 && (R.dirGa ?? side) <= 0 && N.suoi && N.fam !== 'tunnel' && !N.gian && !N.phun && !N.quaGian && meas.t - (R.nongDoAm ? C.target(d, 70) : mt) <= 1 && planQ(N, h) > 2 * X.floorQ * 1.02 && canSuoi(N, X)) {
       /* soát v2 Chặn: không cắt sâu tới mức mà không sưởi chuồng đã ấm hơn mục tiêu (cắt gió + giữ sưởi → gà nóng): bắt đầu ở 2 × sàn,
          tăng dần 15% / nấc (quy ước) tới khi ở lưu lượng đó vẫn cần sưởi (canSuoi); không có nấc nào thấp hơn đang khuyên thì giữ */
       const mk = q => { const t = timerFor(q, h, true); return Object.assign({}, N, t, { fam: t.T1 != null || t.n <= 1 ? 'toi_thieu' : 'chuyen_tiep', keep: false, fromModel: false }); };
@@ -3491,14 +3518,14 @@ function gioiHanHtml(R) {
 const K6 = ['Đếm quạt đang quay thật (quạt nào đứng)', 'Dây curoa chùng, cánh quay chậm, tiếng rít', 'Cửa chớp quạt mở hết, sạch; lưới không bám bụi', 'Giàn ướt đều cả mặt, không vệt khô; bơm, máng, rêu, cặn', 'Khí đi tắt: cửa vách / cửa ra vào / chỗ hở còn mở khi chạy tunnel', 'Nhiệt kế ở tầm lưng gà, không nắng chiếu, không sát tường / sưởi'];
 function kiem6Html(R) {
   R.k6 = R.k6 || {};
-  return `<div class="du" id="k6Box"><b>Kiểm 6 điểm trước khi kết luận</b> (${R.phanRa.tt != null ? `chuồng nóng hơn tính ~${vn(R.phanRa.tt)}°C` : 'gà nóng hơn số tính — nghi gió tới gà yếu'}):` +
+  return `<div class="du" id="k6Box"><b>Kiểm 6 điểm trước khi kết luận</b> (${R.khongKhopSuoi ? `nhiệt đo cao hơn mức máy sưởi ${vn(R.khongKhopSuoi.kw, 0)} kW nâng được ~${vn(R.meas.t - R.khongKhopSuoi.tMax)}°C — gió thực ít hơn đã khai hoặc nhiệt kế gần sưởi` : R.phanRa && R.phanRa.tt != null ? `chuồng nóng hơn tính ~${vn(R.phanRa.tt)}°C` : 'gà nóng hơn số tính — nghi gió tới gà yếu'}):` +
     K6.map((t, i) => `<div class="k6"><span>${i + 1}. ${esc(t)}</span><div class="seg" id="k6_${i}"><button data-v="on" class="${R.k6[i] === 'on' ? 'on' : ''}">Ổn</button><button data-v="co" class="${R.k6[i] === 'co' ? 'on' : ''}">Có vấn đề</button></div></div>`).join('') +
     `<div class="k6"><span>Số quạt quay thật (nếu khác số đã ghi)</span><span><input id="k6N" type="text" inputmode="numeric" autocomplete="off" style="width:64px"> <button class="btn alt" id="k6Tinh" style="width:auto;padding:6px 10px">Tính lại</button></span></div>` +
     `<div class="hint" id="k6Ket">${esc(k6Ket(R))}</div></div>`;
 }
 function k6Ket(R) {
   const v = K6.map((_, i) => R.k6[i]), co = v.map((x, i) => x === 'co' ? i : -1).filter(i => i >= 0), on = v.filter(x => x === 'on').length;
-  const tt = R.phanRa.tt != null ? `~${vn(R.phanRa.tt)}°C` : 'phần gà nóng hơn số tính';
+  const tt = R.khongKhopSuoi ? 'phần nhiệt đo không khớp' : R.phanRa && R.phanRa.tt != null ? `~${vn(R.phanRa.tt)}°C` : 'phần gà nóng hơn số tính';
   if (co.length) return `Giới hạn: thiết bị / chuồng đang kém (${co.map(i => i + 1).join(', ')}) — sửa trước, gỡ được tới ${tt}; sửa xong đo lại.`;
   if (on === K6.length) return `Thiết bị kiểm ổn — phần lệch (${tt}) do hạ tầng (mái nóng / cách nhiệt / mật độ) hoặc số đo: cần kỹ thuật đo Kestrel đầu giàn và gió.`;
   return `Chưa kiểm xong (${on}/${K6.length} ổn) — chưa kết luận "hết thiết bị".`;
@@ -3523,7 +3550,7 @@ function render() {
   if (R.how && ((R.ga && !R.ga.khop) || (LV[lv.muc][2] >= 2 && !R.N.fromModel))) h += `<div class="hint">${esc(R.how)}</div>`;
   if (R.phanRa && lv.phia === 'nong') h += gioiHanHtml(R);
   else if (toiDa(R) && lv.phia === 'nong') h += '<div class="du">Giới hạn: thiết bị đã chạy tối đa — còn nóng là do khí hậu / thiết bị / hạ tầng.</div>';
-  if (R.canKiem && lv.phia === 'nong') h += kiem6Html(R);
+  if ((R.canKiem && lv.phia === 'nong') || R.khongKhopSuoi) h += kiem6Html(R);
   if (R.truoc && !R.before) h += `<div class="hint">Lần kiểm trước (${esc(ngayGio(R.truoc.t))}, gà ${esc(String(R.truoc.tuoi))} ngày): ${esc(mucChu(R.truoc))} · cảm nhận ${vn(R.truoc.cn)} / mục tiêu ${vn(R.truoc.mt)}°C.</div>`;
   if (R.before) {
     const b = R.before, samePos = b.pos === R.pos;
@@ -3569,6 +3596,8 @@ function render() {
   /* cách chạy đang ghi: cửa vách dưới tần số tối thiểu → quạt không giữ được áp ném gió (lưu lượng tính ngoại suy đường quạt) */
   const zMin = Math.min(50, Math.ceil(R.h.fmin - 1e-9));
   if (R.duoiFmin) { R.duoiFminNote = `🟠 Quạt cửa vách đang ${vn(R.S.hz, 0)} Hz < ${zMin} Hz tối thiểu: quạt không giữ được áp ném gió, gió vào yếu và rơi xuống gà sát vách — không dự báo được cho cách chạy này. Đưa quạt lên ≥ ${zMin} Hz theo bảng.`; notes.push(R.duoiFminNote); }
+  /* 28.3 điểm 3: số tính nóng chỉ do ẩm cao lúc trời lạnh */
+  if (R.nongDoAm) notes.push(`Số tính "nóng" chỉ vì ẩm ${vn(R.rhMt, 0)}% > 70% làm mục tiêu hạ còn ${vn(R.mt)}°C (ở ẩm 70% là ${vn(C.target(R.d, 70))}°C); trời lạnh, gà rải đều → không coi là nóng: giữ sưởi theo nhiệt (hạ nhiệt độ đặt về ~${vn(C.target(R.d, 70))}°C), thông gió tối đa 2 × sàn để thải ẩm, không mở giàn / thêm quạt để làm mát.`);
   /* 27.7: giữ sưởi mà khí chuồng đã ấm hơn mục tiêu > 1°C → nhắc hạ nhiệt độ đặt sưởi */
   if (R.haSuoi) notes.push(`Khí giữa chuồng ${vn(R.meas.t)}°C ấm hơn mục tiêu ${vn(R.mt)}°C quá 1°C khi không tính gió — hạ nhiệt độ đặt của máy sưởi (hoặc để bộ điều khiển tự giảm), không tắt hẳn sưởi lúc trời lạnh, không tăng gió để làm mát khi đang sưởi.`);
   /* 27.7 (anh duyệt 28/12): trại trả lời "Không" ở câu hỏi gió vào qua đâu → đã tính như cửa vách */

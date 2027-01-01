@@ -1,0 +1,56 @@
+// Đợt 1/1/2027 (hồ sơ 14.117, anh duyệt 1/1 "duyệt"): bản 2027-01-01.1.
+// Mục 1: đang sưởi, có kW — nhiệt đo cao hơn mức máy sưởi chạy hết công suất nâng được > 4°C ở lưu lượng đã khai → "trạng thái không khớp", kiểm 6 điểm, không đổi giàn / số quạt.
+// Điểm 1: R-M7 thu hẹp — giàn chỉ hé khi đóng thì gió dưới sàn khí hoặc khí đo ≥ mức theo dõi. Điểm 2: chọn số quạt theo phần vượt lớn nhất nhỏ nhất.
+// Điểm 3: trời lạnh, gà rải đều, số tính nóng chỉ do ẩm > 70% → không coi là nóng: giữ sưởi, gió ≤ 2 × sàn.
+// Chạy: node test/dot-0101.js [đường dẫn index.html]
+const path = require('path');
+const { run } = require('./luot-kiem.js');
+const F = process.argv[2] ? path.resolve(process.argv[2]) : path.join(__dirname, '../index.html');
+const C = require(path.join(__dirname, '../climate-core.js'));
+const S2 = { trai: 'Trại A', ten: 'A1', W: 14, L: 90, H: 2, N: 12000, fans_n: 9, Qmin: 40700, Qtun: 38000, vfd: false, pad: 60, fog: false, kw: 40, inl_n: 20, inl_type: 3000, tight: 10 };
+const R = (sc, p) => run(F, Object.assign({ prof: Object.assign({}, S2, p || {}), seg: { segGa: 'dat' }, yes: true }, sc));
+const T = [], t = (n, f) => T.push([n, f]);
+const coKQ = r => /id="bangChay"/.test(r.html);
+const txt = r => r.html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/\s+/g, ' ');
+const rows = h => { const o = {}; for (const m of h.matchAll(/<tr class="(chg)?"><td>([^<]+)<\/td>(?:<td>([^<]*)<\/td>)?<td>([^<]*)<\/td><\/tr>/g)) o[m[2]] = { doi: !!m[1], dang: m[3], nen: m[4] }; return o; };
+const vd = { age: 30, oT: 10, oR: 90, sN: 3, sSuoi: true, sGianHe: true, sInl: 20, mT: 21, mR: 84 };
+
+t('Mục 1: ca ví dụ (10°C/90%, 30 ngày, 3 quạt + sưởi 40 kW + hé giàn, đo 21/84) → "Trạng thái không khớp", kiểm 6 điểm, không đổi số quạt / giàn', () => {
+  const r = R({ mode: 'cua_vach', vals: vd }), x = rows(r.html);
+  return coKQ(r) && /Trạng thái không khớp/.test(r.dbg.how) && /id="k6Box"/.test(r.html) && !x['Quạt'].doi && /^3 quạt/.test(x['Quạt'].nen) && /Hé giàn/.test(x['Giàn / phun'].nen); });
+t('Mục 1: cùng thời tiết, 1 quạt liên tục + sưởi 40 kW, đo 21/84 (khớp vật lý) → không báo không khớp', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({}, vd, { sN: 1, sGianHe: false }) }); return coKQ(r) && !/Trạng thái không khớp/.test(r.dbg.how); });
+t('Mục 1: chưa có kW sưởi → không kiểm năng lượng (không báo không khớp)', () => {
+  const r = R({ mode: 'cua_vach', vals: vd }, { kw: '' }); return coKQ(r) && !/Trạng thái không khớp/.test(r.dbg.how); });
+t('Mục 1: ca gốc 14.116 (18°C, 3 quạt tunnel + sưởi 40 kW, 22,3°C) lệch ~1°C → không báo không khớp', () => {
+  const r = R({ mode: 'tunnel', vals: { age: 30, oT: 18, oR: 70, sN: 3, sSuoi: true, mT: 22.3, mR: 60 } }); return coKQ(r) && !/Trạng thái không khớp/.test(r.dbg.how); });
+
+t('Điểm 3: 10°C/90%, 30 ngày, 1 quạt + sưởi, đo 21/84, gà rải đều → không coi là nóng: giữ sưởi, không thêm quạt, có câu "chỉ vì ẩm"', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({}, vd, { sN: 1, sGianHe: false }) }), x = rows(r.html);
+  return coKQ(r) && /^Bật/.test(x['Sưởi'].nen) && /^1 quạt/.test(x['Quạt'].nen) && /chỉ vì ẩm/.test(txt(r)) && !/Hé giàn/.test(x['Giàn / phun'].nen); });
+t('Điểm 3: sưởi 150 kW, 2 quạt + sưởi, đo 21/84 (khớp) → gió về ≤ ~2 × sàn (1 quạt), giữ sưởi', () => {
+  const r = R({ mode: 'cua_vach', vals: Object.assign({}, vd, { sN: 2, sGianHe: false }) }, { kw: 150 }), x = rows(r.html);
+  return coKQ(r) && !/Trạng thái không khớp/.test(r.dbg.how) && /^1 quạt/.test(x['Quạt'].nen) && /^Bật/.test(x['Sưởi'].nen); });
+t('Điểm 3: gà há mỏ (nóng theo gà) → không áp ngoại lệ ẩm', () => {
+  const r = R({ mode: 'cua_vach', seg: { segGa: 'nong' }, vals: Object.assign({}, vd, { sN: 1, sGianHe: false }) }); return coKQ(r) && !/chỉ vì ẩm/.test(txt(r)); });
+
+t('Điểm 1: cửa lật 20 cửa, 30 ngày, 18°C, 3 quạt + hé giàn, gà đạt, đầu giàn lạnh, đóng giàn vẫn trên sàn → đóng giàn', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 18, oR: 70, sN: 3, sGianHe: true, sInl: 20, mT: 22.3, mR: 60 } }), x = rows(r.html);
+  return coKQ(r) && /Đóng giàn/.test(x['Giàn / phun'].nen); });
+t('Điểm 1: cùng ca, CO₂ đo 2.700 → giữ giàn hé (sàn khí ưu tiên), không bớt quạt', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 30, oT: 18, oR: 70, sN: 3, sGianHe: true, sInl: 20, mT: 22.3, mR: 60, mCO2: 2700 } }), x = rows(r.html);
+  return coKQ(r) && /Hé giàn/.test(x['Giàn / phun'].nen) && /^3 quạt/.test(x['Quạt'].nen); });
+t('Điểm 1: chuồng ít cửa (6 cửa) — sức chứa ở 37 Pa dưới sàn khí → đóng giàn thì thiếu khí → giữ giàn hé + cảnh báo', () => {
+  const r = R({ mode: 'cua_vach', vals: { age: 35, oT: 14, oR: 75, sN: 2, sGianHe: true, sInl: 6, mT: 21, mR: 65 } }, { inl_n: 6 }), x = rows(r.html);
+  const h = C.house({ W: 14, L: 90, H: 2, N: 12000, fans: { n: 9, Qmin: 40700 }, inlets: { n: 6, type: 3000 } }), san = C.recommend(h, 35, 14, 75).san.Q;
+  return coKQ(r) && (h.inletCapQ * Math.sqrt(37 / h.Pthrow) >= san || /Hé giàn/.test(x['Giàn / phun'].nen)); });
+t('Bất biến: không có ca nào mở giàn mới vào đầu giàn lạnh khi không có khí đo và đóng giàn vẫn trên sàn (quét)', () => {
+  for (const [d, To, mT] of [[21, 12, 22], [30, 10, 21], [30, 18, 22], [35, 14, 20]]) for (const n of [2, 3, 4]) for (const he of [false, true]) {
+    const r = R({ mode: 'cua_vach', vals: { age: d, oT: To, oR: 75, sN: n, sGianHe: he, sInl: 20, mT, mR: 65 } }); if (!coKQ(r)) return false;
+    const g = rows(r.html)['Giàn / phun'], ok = C.feel(To, Math.max(0, r.dbg.qN - 78652) / (28 * 3600), d) - C.target(d, 75) >= -2;
+    if (!ok && /Hé giàn/.test(g.nen) && !/Trạng thái không khớp|lệch dự báo quá lớn/.test(r.dbg.how)) return false; }
+  return true; });
+
+function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
+module.exports = { runAll };
+if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

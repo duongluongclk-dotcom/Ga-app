@@ -18,7 +18,8 @@ t('7B nút chế độ chỉ còn Chưa ghi / Cửa vách / Tunnel', () => { con
 t('7B cùng thiết bị, ghi "Tối thiểu" hay "Chuyển tiếp" → cùng một bảng (gà 3 ngày lạnh, 3 quạt liên tục: trước đây 3→2 quạt vs →1 quạt hẹn giờ)', () => {
   const v = { age: 3, sN: 3, sSuoi: true, oT: 10, oR: 80, mT: 27, mR: 70 };
   const a = R({ mode: 'toi_thieu', vals: v }), b = R({ mode: 'chuyen_tiep', vals: v });
-  return coKQ(a) && bang(a) === bang(b) && /T1 = bật 45 giây/.test(rows(a.html)['Quạt'].nen); });
+  /* 1/1/2027 (14.117 mục 1): 3 quạt + 40 kW ở 10°C mà đo 27°C là không khớp vật lý → app giữ và kiểm 6 điểm; vẫn phải cùng một bảng cho hai nhãn */
+  return coKQ(a) && bang(a) === bang(b) && (/T1 = bật 45 giây/.test(rows(a.html)['Quạt'].nen) || /Trạng thái không khớp/.test(a.dbg.how)); });
 t('7B 1 quạt hẹn giờ ghi "Chuyển tiếp" → app gọi tối thiểu, không ra dòng "đổi chế độ" chỉ vì tên (gà 21 ngày, 20°C, lạnh nhẹ)', () => {
   const r = R({ mode: 'chuyen_tiep', vals: { age: 21, sN: 1, sT1: 240, sT2: 120, oT: 16, oR: 80, mT: 20, mR: 70 } }), c = rows(r.html)['Chế độ'];
   return c && !c.doi && /tối thiểu/i.test(c.dang); });

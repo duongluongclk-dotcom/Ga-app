@@ -96,6 +96,18 @@ t('Lõi: hệ số > 1, ngoài khô, ẩm cao ở thông gió tối thiểu → 
   const r = C.recommend(C.house(Object.assign({ am_chuong: { k: 1.42, tuoi: 22 } }, base)), 24, 8, 90);
   return r.ghi_chu.includes('am_cao_do_chuong') && !r.ghi_chu.includes('am_cao_do_thoi_tiet'); });
 
+/* ---- soát 2/1 v3 ---- */
+t('Soát v3 NÊN SỬA 1 — lượt kiểm: hồ sơ hệ số ×1,42 còn hạn, gà 24 ngày, ngoài 8°C/90%, ẩm ĐO 68% (dưới ẩm mục tiêu 75%) → không được hiện "Ẩm cao do chuồng — kiểm núm uống rò, thay nền ướt"', () => {
+  const am = { k: 1.42, k_do: 1.53, tuoi: 22, at: Date.now() - 864e5, ngay: 'x', moc: '40700|12000|9|false' };
+  const r = R({ mode: '', vals: { age: 24, oT: 8, oR: 90, mT: 21, mR: 68 } }, { am_chuong: am });
+  return !/Ẩm cao do chuồng/.test(txt2(r));
+});
+t('Soát v3 NÊN SỬA 2 — lõi: hệ số 1,42, gà 31 ngày, ngoài 4°C/80% (ẩm tuyệt đối 5,1 g/m³), nhánh chuyển tiếp ẩm 81% → không được ghi "am_cao_do_thoi_tiet"', () => {
+  const r = C.recommend(hs({ k: 1.42, tuoi: 31 }), 31, 4, 80);
+  return !r.ghi_chu.includes('am_cao_do_thoi_tiet');
+});
+
+
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };
 if (require.main === module) { let red = 0; runAll((c, n) => { if (!c) red++; console.log((c ? '  xanh ' : '  ĐỎ   ') + n); }); console.log(`${red}/${T.length} đỏ`); process.exit(red ? 1 : 0); }

@@ -145,6 +145,8 @@ function recommend(hp,d,To,RHo,opt){
   // gió thực cấp được (lỗi 1, 14.82): hẹn giờ có thời gian bật tối thiểu nên có thể nhiều hơn nhu cầu
   const QE=Q=>{ const t=henGio(h,Q); return t?Math.max(Q,t.Q):Q; };
   let [T0,R0]=mixed(QE(Qmin)), g0=feel(T0,0,d)-target(d,R0);
+  // 14.121: ẩm cao do chuồng (hệ số ẩm > 1, ngoài khô hơn trạng thái đích: mục tiêu ở ẩm mục tiêu − 0,5) — dùng chung mọi nhánh
+  const amDoChuong=()=>heSoAm(h,d)>1 && AH(target(d,b.RHm)-0.5,b.RHm)>ahO;
   if(g0<=UP){                                   // ---- tối thiểu / sưởi (luật 3, 4, 8)
     // luật 4 (sửa lỗi 4, 14.82): ẩm chuồng xét ở trạng thái SAU khi sưởi — nhiệt mục tiêu −0,5 tại ẩm mục tiêu thải ẩm.
     // Tăng gió liên tục vừa đủ đưa ẩm về RHm, tối đa 2 × sàn ("tăng gió tới 2 × sàn"); ngoài ẩm hơn trạng thái đó (nồm) thì không tăng.
@@ -179,7 +181,7 @@ function recommend(hp,d,To,RHo,opt){
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
       lech, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Qt), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/(tg?Qt:Qmin)*1e6 });
     if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
-    if(R0>b.RHm+5 && d>7) out.ghi_chu.push(heSoAm(h,d)>1 && dA>0 ? 'am_cao_do_chuong' : 'am_cao_do_thoi_tiet');          // A3: mốc theo ẩm mục tiêu của tuổi (+5%); 14.121: ngoài khô mà hệ số ẩm > 1 → ẩm do chuồng
+    if(R0>b.RHm+5 && d>7) out.ghi_chu.push(amDoChuong() ? 'am_cao_do_chuong' : 'am_cao_do_thoi_tiet');          // A3: mốc theo ẩm mục tiêu của tuổi (+5%); 14.121: ngoài khô mà hệ số ẩm > 1 → ẩm do chuồng
     out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
   }
   // ---- chuyển tiếp qua cửa vách (≤ 50% quạt; giới hạn sức chứa cửa; thêm gió qua giàn khi hết cửa — 14.75)
@@ -207,7 +209,7 @@ function recommend(hp,d,To,RHo,opt){
           quat: tg ? { kieu:'hen_gio', chu_ky_s:tg.T1+tg.T2, T1_s:tg.T1, T2_s:tg.T2, so_quat:1, hz:tg.hz, nhu_cau:Qv/QF } : fc,
           gio:0, gian:null, suoi_kw:0, khi:{t:T,rh:R}, muc_tieu:target(d,R), cam_nhan:feel(T,0,d), lech:g, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Math.max(1,Qd-Qp)),
           cham_tran:g>UP, muc:level(g,d,g>UP), _notes:notes };
-        if(R>b.RHm+5 && d>7) notes.push('am_cao_do_thoi_tiet');
+        if(R>b.RHm+5 && d>7) notes.push(amDoChuong() ? 'am_cao_do_chuong' : 'am_cao_do_thoi_tiet');
         return r;
       }
     }
@@ -267,7 +269,7 @@ function recommend(hp,d,To,RHo,opt){
   Object.assign(out,{ che_do: best.phi>0?(FOG?'tunnel_phun_suong':'tunnel_gian'):'tunnel', vuot_gio_cobb:v>cobbWind(d)+1e-6, Q, quat:fansCont(h,Q,false), Q_thuc:fansQ(h,fansCont(h,Q,false),false), gio:v, gian, suoi_kw:0,
     khi:{ dau_gian:best.Tp, giua:best.Ti, rh_giua:best.Ri, dau_quat:best.Tf, rh_dau_quat:best.Rf },
     dau_cuoi:{ dau:best.gin, cuoi:best.gfan }, muc_tieu:target(d,best.Ri), cam_nhan:feel(best.Ti,v,d), lech:best.gap, lech_dau_quat:best.gfan, vi_tri:'dau_quat', cua:null, cham_tran:cham });
-  if(best.Ri>b.RHm+5&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':'am_cao_do_thoi_tiet');
+  if(best.Ri>b.RHm+5&&d>7) out.ghi_chu.push(best.phi>0?'am_cao_do_lam_mat':amDoChuong()?'am_cao_do_chuong':'am_cao_do_thoi_tiet');
   if(d<=7) out.ghi_chu.push('ga_con_chay_tunnel_quay_um');
   noteFans(out,Q,out.Q_thuc);
   if(cham && d>=14) out.ghi_chu.push('quan_ly_dan_khi_nong');

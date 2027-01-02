@@ -27,8 +27,10 @@ const document = { getElementById: get, querySelector: () => null, querySelector
 if (sc.store) Object.assign(store, sc.store);
 /* 14.124: sc.wxJson → giả định vị + Open-Meteo trả JSON này (tọa độ 0,0 giả định) */
 const nav = sc.wxJson ? { geolocation: { getCurrentPosition: cb => cb({ coords: { latitude: 0, longitude: 0 } }) } } : {};
+/* soát 14.124 v1: sc.lechPhut → đồng hồ của app chạy trước sc.lechPhut phút sau khi lấy thời tiết (bấm tính muộn so với lúc lấy dự báo) */
+const OFF = { v: 0 }; class D2 extends Date { constructor(...a) { if (a.length) super(...a); else super(Date.now() + OFF.v); } static now() { return Date.now() + OFF.v; } }
 const ctx = { document, localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, navigator: nav, fetch: sc.wxJson ? async () => ({ ok: true, json: async () => sc.wxJson }) : undefined, console: { error() {}, log() {} },
-  alert: m => msgs.push(String(m)), confirm: () => true, prompt: () => {}, setTimeout, clearTimeout, Date, Math, JSON, isFinite, parseFloat, String, Set, Object, Array, Number, Promise, Error, AbortController, location: { reload() {} } };
+  alert: m => msgs.push(String(m)), confirm: () => true, prompt: () => {}, setTimeout, clearTimeout, Date: sc.lechPhut ? D2 : Date, Math, JSON, isFinite, parseFloat, String, Set, Object, Array, Number, Promise, Error, AbortController, location: { reload() {} } };
 ctx.window = ctx; ctx.self = ctx; ctx.scrollTo = () => {};
 vm.createContext(ctx);
 vm.runInContext(core.code, ctx);
@@ -44,6 +46,7 @@ for (const id of sc.click || []) { const b = get(id); if (b.onclick) b.onclick()
 set(sc.vals);
 (async () => {
   if (sc.wxJson) await new Promise(r => setTimeout(r, 50));
+  OFF.v = (sc.lechPhut || 0) * 60000;
   get('calcBtn').onclick();
   await new Promise(r => setTimeout(r, 300));
   /* hộp hỏi: sc.yes → bấm Đồng ý (ví dụ hỏi đổi phút → giây) */

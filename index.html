@@ -3735,12 +3735,19 @@ function gioTuBayGio(R) {
 }
 const gioChu = x => `${x.mai ? 'mai ' : ''}${x.h}h`;
 const gioHet = x => `${x.h === 23 ? (x.mai ? '0h ngày kia' : 'mai 0h') : `${x.mai ? 'mai ' : ''}${x.h + 1}h`}`;
+/* gà lạnh (theo số hoặc dồn cục): R-N12 làm ấm trước, chỉ nhắc (soát v3) */
+const gaLanh = R => !!(R && ((R.lv && R.lv.phia === 'lanh') || (R.meas && R.meas.ga === 'lanh')));
+/* chênh ẩm tuyệt đối bây giờ giữa chuồng ở mục tiêu và ngoài — cùng mốc 1 g/m³ với gioThaiAm (soát v3) */
+const dABayGio = R => { const rhM = C.bird(R.d).RHm; return C.AH(C.target(R.d, rhM), rhM) - C.AH(R.To, R.RHo); };
 function nhacAmChu(R) {
   const n = nhacAm(R); if (!n) return null;
   const sk = suoiKieu(R);
   const suoi = sk === 'co' ? 'dùng sưởi giữ nhiệt mục tiêu khi tăng gió làm chuồng lạnh đi — không tắt sưởi lúc trời lạnh'
     : `${sk === 'khong' ? 'chuồng không có máy sưởi' : `chưa có thông số máy sưởi${R.st && R.st.suoi ? ' (đang sưởi — ghi kW máy sưởi ở Hồ sơ để app tính)' : ''}`}: chỉ tăng khi chuồng không lạnh dưới mục tiêu, gà dồn cục thì trả về`;
-  return `Ẩm chuồng chưa đo — mô hình ước ~${vn(R.rhMt, 0)}%, đã ≥ ẩm mục tiêu ${n.rhM}% (trời ${vn(R.To)}°C, gà ${R.d} ngày). Mô hình chưa biết nền, núm uống thật nên chuồng có thể còn ẩm hơn. Nhìn chuồng: nền vón / dính chân, mùi khai cay mắt, đọng nước trên trần / vách, hoặc ẩm kế > ${n.rhM + 5}%? Có → tăng gió 1 nấc (tối đa 2 × sàn), ${suoi}; đảo / thay nền ướt, kiểm núm uống rò; đo ẩm (máy hoặc nhiệt kế khô–ướt) rồi tính lại.`;
+  const lam = gaLanh(R) ? 'gà đang lạnh — làm ấm trước theo bảng, đủ ấm rồi mới tăng gió 1 nấc thải ẩm (tối đa 2 × sàn)'
+    : dABayGio(R) < 1 ? 'bây giờ khí ngoài ẩm gần bằng trong chuồng (chênh ẩm tuyệt đối < 1 g/m³), thêm gió gần như không làm khô — chưa tăng gió, đợi giờ khô hơn'
+    : `tăng gió 1 nấc (tối đa 2 × sàn), ${suoi}`;
+  return `Ẩm chuồng chưa đo — mô hình ước ~${vn(R.rhMt, 0)}%, đã ≥ ẩm mục tiêu ${n.rhM}% (trời ${vn(R.To)}°C, gà ${R.d} ngày). Mô hình chưa biết nền, núm uống thật nên chuồng có thể còn ẩm hơn. Nhìn chuồng: nền vón / dính chân, mùi khai cay mắt, đọng nước trên trần / vách, hoặc ẩm kế > ${n.rhM + 5}%? Có → ${lam}; đảo / thay nền ướt, kiểm núm uống rò; đo ẩm (máy hoặc nhiệt kế khô–ướt) rồi tính lại.`;
 }
 function gioThaiAmChu(R) {
   if (!R || !R.wxGio || !(nhacAm(R) || amDoCao(R))) return null;
@@ -3750,6 +3757,7 @@ function gioThaiAmChu(R) {
   const khung = `${gioChu(g.tu)}–${gioHet(g.den)} (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước)`;
   /* bảng đã tính gió thải ẩm theo số đo (R-G2) → không bảo tăng thêm / trả về, chỉ nói giữ nấc (soát v1) */
   if (R.rg2) return `Bảng đã tính gió thải ẩm theo số đo — giữ đúng nấc của bảng, không tăng thêm. ${g.tuBayGio ? `Từ bây giờ tới ${gioHet(g.den)}` : `Khung ${khung}`} là lúc thải ẩm rẻ nhất 24 giờ tới: nền còn ướt thì giữ đủ nấc trong khoảng này${nguon}.`;
+  if (gaLanh(R)) return `Gà đang lạnh — làm ấm trước theo bảng. ${g.tuBayGio ? `Từ bây giờ tới ${gioHet(g.den)}` : `Khung ${khung}`} là lúc thải ẩm rẻ nhất 24 giờ tới: đủ ấm mà nền còn ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này${nguon}.`;
   const hanh = suoiKieu(R) === 'co' ? 'tốn sưởi' : 'chuồng mất nhiệt';
   if (g.tuBayGio) return `Từ bây giờ tới ${gioHet(g.den)} là lúc thải ẩm rẻ nhất 24 giờ tới (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước) — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này${nguon}.`;
   if (!g.nayKho) return `Bây giờ thêm gió gần như không làm khô (khí ngoài ẩm gần bằng trong chuồng). Giờ thải ẩm rẻ nhất 24 giờ tới: ${khung} — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này rồi trả về${nguon}.`;

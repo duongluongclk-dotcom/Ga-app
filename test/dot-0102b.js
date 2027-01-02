@@ -20,8 +20,8 @@ function wxJson(opt) {
 }
 
 t('Lõi không đổi: VERSION 2027-01-02.1', () => C.VERSION === '2027-01-02.1');
-t('Nhắc: ẩm chưa đo, ngoài 17°C / 92%, gà 24 ngày, ẩm ước tính ≥ 75% → có câu nhắc theo dấu hiệu nền + R-G2', () => {
-  const s = txt(R({ vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '' }) }));
+t('Nhắc: ẩm chưa đo, ngoài 12°C / 97%, gà 24 ngày, ẩm ước tính ≥ 75% → có câu nhắc theo dấu hiệu nền + R-G2', () => {
+  const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }) }));
   return /Ẩm chuồng chưa đo — mô hình ước ~\d+%, đã ≥ ẩm mục tiêu 75%/.test(s) && /nền vón/.test(s) && /ẩm kế > 80%/.test(s) && /tăng gió 1 nấc \(tối đa 2 × sàn\)/.test(s) && /sưởi giữ nhiệt mục tiêu/.test(s); });
 t('Nhắc: ẩm đo bằng máy → không nhắc (R-G2 / mốc ẩm đo lo)', () => !/Ẩm chuồng chưa đo/.test(txt(R({ vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: 88 }) }))));
 t('Nhắc: ẩm từ nhiệt kế khô–ướt → không nhắc', () => !/Ẩm chuồng chưa đo/.test(txt(R({ vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '', mTw: 20.5 }) }))));
@@ -86,6 +86,15 @@ t('Soát v2 NÊN SỬA B — trạng thái không khớp (2 quạt chạy hết 
   return /Kiểm 6 điểm/.test(s) && !/tăng gió 1 nấc/.test(s) && !/thải ẩm rẻ nhất/.test(s); });
 t('Soát v2 gợi ý — "nóng" chỉ vì ẩm (ngoài 17°C / 92%, trong 22°C, chưa chọn hành vi gà) → vẫn nhắc', () => /Ẩm chuồng chưa đo/.test(txt(R({ seg: {}, vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '' }) }))));
 t('Soát v2 gợi ý — chưa khai kW mà đang sưởi: câu nhắc bảo ghi kW ở Hồ sơ', () => /đang sưởi — ghi kW máy sưởi ở Hồ sơ/.test(txt(R({ vals: V({ age: 35, oT: 12, oR: 97, mT: 22, mR: '', sSuoi: true }) }, { kw: null }))));
+t('Soát v3 NÊN SỬA C1 — gà dồn cục, lạnh (ngoài 12°C / 97%, trong 19°C, ẩm chưa đo): câu nhắc bảo làm ấm trước, không bảo tăng gió ngay', () => {
+  const s = txt(R({ seg: { segGa: 'lanh' }, vals: V({ age: 24, oT: 12, oR: 97, mT: 19, mR: '' }) }));
+  return /Ẩm chuồng chưa đo/.test(s) && /gà đang lạnh — làm ấm trước theo bảng/.test(s) && !/Có → tăng gió 1 nấc/.test(s); });
+t('Soát v3 NÊN SỬA C2 — gà lạnh, ẩm đo 88%, có dự báo: câu giờ bảo làm ấm trước, không "rồi trả về"', () => {
+  const s = txt(R({ seg: { segGa: 'lanh' }, vals: V({ age: 24, oT: 12, oR: 97, mT: 19, mR: 88 }), wxJson: wxJson() }));
+  return /Gà đang lạnh — làm ấm trước theo bảng/.test(s) && /đủ ấm mà nền còn ướt thì tăng gió/.test(s) && !/rồi trả về/.test(s); });
+t('Soát v3 NÊN SỬA D — bây giờ chênh ẩm tuyệt đối < 1 g/m³ (17°C / 92%, gà 24 ngày): câu nhắc không bảo tăng gió ngay, khớp câu giờ', () => {
+  const s = txt(R({ vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '' }), wxJson: wxJson() }));
+  return /chưa tăng gió, đợi giờ khô hơn/.test(s) && !/Có → tăng gió 1 nấc/.test(s) && /Bây giờ thêm gió gần như không làm khô/.test(s); });
 t('Khung giờ qua nửa đêm ghi "mai"', () => {
   const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }), wxJson: wxJson({ now: '2027-01-02T20:00' }) }));
   return /Giờ thải ẩm rẻ nhất 24 giờ tới: mai 11h–mai 17h/.test(s); });

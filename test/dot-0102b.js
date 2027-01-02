@@ -48,7 +48,7 @@ t('gioThaiAm: ẩm đo 88% (> mục tiêu + 5) lúc 12°C → có gợi ý giờ
   return /Khung 11h–17h .* là lúc thải ẩm rẻ nhất 24 giờ tới/.test(s) && !/Ẩm chuồng chưa đo/.test(s); });
 t('Soát v1 NÊN SỬA 3 — R-G2 đã tăng gió (ẩm đo 86%): câu giờ thải ẩm chỉ bảo giữ nấc của bảng, không "tăng 1 nấc … rồi trả về"', () => {
   const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21.5, mR: 86 }), wxJson: wxJson() }));
-  return /giữ đúng nấc của bảng, không tăng thêm/.test(s) && !/trong khoảng này rồi trả về/.test(s); });
+  return /Bảng đã tính gió thải ẩm theo số đo — giữ đúng nấc của bảng, không tăng thêm/.test(s) && !/trong khoảng này rồi trả về/.test(s); });
 t('Dự báo không vào lịch sử / hồ sơ (không lưu thời tiết)', () => {
   const r = R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }), wxJson: wxJson() });
   return !/temperature_2m|"gio"|wxGio/.test(JSON.stringify(r.lichSu || '') + (r.profs || '') + (r.csv || '')); });
@@ -78,6 +78,14 @@ t('Soát v1 gợi ý — giờ đầu là số ngoài đang dùng (Kestrel 12°C
   const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }), wxJson: w }));
   return !/Từ bây giờ tới/.test(s) && /Giờ thải ẩm rẻ nhất 24 giờ tới: 11h–17h/.test(s); });
 t('Soát v1 gợi ý — chuồng mẫu: không nhắc', () => !/Ẩm chuồng chưa đo/.test(txt(R({ vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '' }) }, { mau: true }))));
+t('Soát v2 NÊN SỬA A — lấy GPS 23h, bấm tính 0h30 hôm sau: khung 11h–17h là hôm nay, không ghi "mai"', () => {
+  const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }), wxJson: wxJson({ now: '2027-01-02T23:00' }), lechPhut: 90 }));
+  return /Giờ thải ẩm rẻ nhất 24 giờ tới: 11h–17h/.test(s) && !/mai 11h/.test(s); });
+t('Soát v2 NÊN SỬA B — trạng thái không khớp (2 quạt chạy hết + sưởi 40 kW, trong 21,5°C): không gợi ý tăng gió', () => {
+  const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21.5, mR: 86, sN: 2, sT1: '', sT2: '', sSuoi: true }), wxJson: wxJson() }));
+  return /Kiểm 6 điểm/.test(s) && !/tăng gió 1 nấc/.test(s) && !/thải ẩm rẻ nhất/.test(s); });
+t('Soát v2 gợi ý — "nóng" chỉ vì ẩm (ngoài 17°C / 92%, trong 22°C, chưa chọn hành vi gà) → vẫn nhắc', () => /Ẩm chuồng chưa đo/.test(txt(R({ seg: {}, vals: V({ age: 24, oT: 17, oR: 92, mT: 22, mR: '' }) }))));
+t('Soát v2 gợi ý — chưa khai kW mà đang sưởi: câu nhắc bảo ghi kW ở Hồ sơ', () => /đang sưởi — ghi kW máy sưởi ở Hồ sơ/.test(txt(R({ vals: V({ age: 35, oT: 12, oR: 97, mT: 22, mR: '', sSuoi: true }) }, { kw: null }))));
 t('Khung giờ qua nửa đêm ghi "mai"', () => {
   const s = txt(R({ vals: V({ age: 24, oT: 12, oR: 97, mT: 21, mR: '' }), wxJson: wxJson({ now: '2027-01-02T20:00' }) }));
   return /Giờ thải ẩm rẻ nhất 24 giờ tới: mai 11h–mai 17h/.test(s); });

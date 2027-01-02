@@ -350,7 +350,7 @@ function doc24h(hh, now) {
     for (let i = i0; i < Math.min(hh.time.length, i0 + 24); i++) {
       const t = hh.temperature_2m[i], rh = hh.relative_humidity_2m[i];
       if (!isFinite(t) || !isFinite(rh) || rh < 1 || rh > 100) break;
-      out.push({ h: +hh.time[i].slice(11, 13), mai: hh.time[i].slice(0, 10) !== now.slice(0, 10), t, rh });
+      out.push({ h: +hh.time[i].slice(11, 13), ngay: hh.time[i].slice(0, 10), mai: hh.time[i].slice(0, 10) !== now.slice(0, 10), t, rh });
     }
     return out.length >= 12 ? out : null;
   } catch (e) { return null; }
@@ -1800,7 +1800,11 @@ function vungThaiAm(R) {
   if (!R || !R.meas || !(R.d > 7) || !(R.To < 20) || !isFinite(R.RHo) || (R.p && R.p.mau)) return false;
   const rhM = C.bird(R.d).RHm;
   if (!(C.AH(R.To, R.RHo) < C.AH(C.target(R.d, rhM), rhM))) return false;
-  if (R.lv && R.lv.phia === 'nong' && !R.nongDoAm) return false;
+  /* gà nóng theo số chỉ vì ẩm cao (ở ẩm 70% vẫn trong vùng — phần nhiệt của R-N11, không đòi trạng thái / hành vi gà) thì vẫn nhắc (soát v2) */
+  if (R.lv && R.lv.phia === 'nong' && !R.nongDoAm && !(R.cn != null && R.cn - C.target(R.d, 70) <= C.upperBand(R.d) && R.meas.ga !== 'nong' && R.meas.ga !== 'ratnong')) return false;
+  /* trạng thái không khớp (kiểm 6 điểm), hoặc số đo lệch dự báo quá lớn mà bảng giữ cách đang chạy → không gợi ý chỉnh gió (soát v2) */
+  const lechLon = !!(R.dg && R.dg.goi_y && R.dg.goi_y.includes('kiem_lai_trang_thai_hoac_so_do')), giu = !!(R.rows && !R.rows.some(r => r.doi));
+  if (R.khongKhopSuoi || (lechLon && giu)) return false;
   const lam = x => !!(x && (x.fam === 'tunnel' || x.mode === 'tunnel' || x.gian || x.phun));
   return !(lam(R.N) || lam(R.st));
 }
@@ -1830,12 +1834,15 @@ function gioThaiAm(gio, d) {
   const w = ds.slice(a, z + 1), tb = f => w.reduce((s, x) => s + f(x), 0) / w.length;
   return { tu: ds[a], den: ds[z], t: tb(x => x.t), dA: tb(x => x.dA), nayKho: ds[0].e > 0, tiLe: ds[0].e > 0 ? ds[b].e / ds[0].e : null, tuBayGio: a === 0 };
 }
-/* 24 giờ tính từ giờ bấm tính (bỏ các giờ đã qua kể từ lúc lấy dự báo — soát v1), giờ đầu thay bằng số ngoài đang dùng */
+/* 24 giờ tính từ giờ bấm tính (bỏ các giờ đã qua kể từ lúc lấy dự báo — soát v1); cờ "mai" tính lại theo ngày của giờ bấm tính (soát v2).
+   Số ngoài đo tại chỗ (Kestrel / nhiệt kế) thì giờ đầu thay bằng số đó; số GPS thì giữ số dự báo của giờ hiện tại.
+   Làm tròn giờ theo mốc giờ của đồng hồ máy (ms chia hết 3.600.000) — đúng với múi giờ lệch chẵn giờ như VN (+7). */
 function gioTuBayGio(R) {
   const w = R && R.wxGio; if (!w || !Array.isArray(w.gio)) return null;
   const k = Math.max(0, Math.floor((w.luc - (w.at - w.at % 3600e3)) / 3600e3));
-  const g = w.gio.slice(k); if (g.length < 12) return null;
-  g[0] = Object.assign({}, g[0], { t: R.To, rh: R.RHo });
+  const g = w.gio.slice(k).map(x => Object.assign({}, x)); if (g.length < 12) return null;
+  if (g[0].ngay) g.forEach(x => { x.mai = x.ngay !== g[0].ngay; });
+  if (R.src !== 'open_meteo') Object.assign(g[0], { t: R.To, rh: R.RHo });
   return g;
 }
 const gioChu = x => `${x.mai ? 'mai ' : ''}${x.h}h`;
@@ -1844,7 +1851,7 @@ function nhacAmChu(R) {
   const n = nhacAm(R); if (!n) return null;
   const sk = suoiKieu(R);
   const suoi = sk === 'co' ? 'dùng sưởi giữ nhiệt mục tiêu khi tăng gió làm chuồng lạnh đi — không tắt sưởi lúc trời lạnh'
-    : `${sk === 'khong' ? 'chuồng không có máy sưởi' : 'chưa có thông số máy sưởi'}: chỉ tăng khi chuồng không lạnh dưới mục tiêu, gà dồn cục thì trả về`;
+    : `${sk === 'khong' ? 'chuồng không có máy sưởi' : `chưa có thông số máy sưởi${R.st && R.st.suoi ? ' (đang sưởi — ghi kW máy sưởi ở Hồ sơ để app tính)' : ''}`}: chỉ tăng khi chuồng không lạnh dưới mục tiêu, gà dồn cục thì trả về`;
   return `Ẩm chuồng chưa đo — mô hình ước ~${vn(R.rhMt, 0)}%, đã ≥ ẩm mục tiêu ${n.rhM}% (trời ${vn(R.To)}°C, gà ${R.d} ngày). Mô hình chưa biết nền, núm uống thật nên chuồng có thể còn ẩm hơn. Nhìn chuồng: nền vón / dính chân, mùi khai cay mắt, đọng nước trên trần / vách, hoặc ẩm kế > ${n.rhM + 5}%? Có → tăng gió 1 nấc (tối đa 2 × sàn), ${suoi}; đảo / thay nền ướt, kiểm núm uống rò; đo ẩm (máy hoặc nhiệt kế khô–ướt) rồi tính lại.`;
 }
 function gioThaiAmChu(R) {
@@ -1853,8 +1860,8 @@ function gioThaiAmChu(R) {
   const nguon = ` (UGA: tăng gió thải ẩm lúc khí ngoài khô hơn thì rẻ hơn; dự báo Open-Meteo tại chỗ lấy GPS lúc ${hhmm(R.wxGio.at)})`;
   if (g.khong) return `24 giờ tới khí ngoài ẩm gần bằng trong chuồng (chênh ẩm tuyệt đối < 1 g/m³) — thêm gió gần như không làm khô: ưu tiên đảo / thay nền ướt, sửa núm uống${nguon}.`;
   const khung = `${gioChu(g.tu)}–${gioHet(g.den)} (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước)`;
-  /* bảng đã chỉnh gió thải ẩm theo số đo (R-G2) → không bảo tăng thêm / trả về, chỉ nói giữ nấc (soát v1) */
-  if (R.rg2) return `Bảng đã chỉnh gió thải ẩm theo số đo — giữ đúng nấc của bảng, không tăng thêm. ${g.tuBayGio ? `Từ bây giờ tới ${gioHet(g.den)}` : `Khung ${khung}`} là lúc thải ẩm rẻ nhất 24 giờ tới: nền còn ướt thì giữ đủ nấc trong khoảng này${nguon}.`;
+  /* bảng đã tính gió thải ẩm theo số đo (R-G2) → không bảo tăng thêm / trả về, chỉ nói giữ nấc (soát v1) */
+  if (R.rg2) return `Bảng đã tính gió thải ẩm theo số đo — giữ đúng nấc của bảng, không tăng thêm. ${g.tuBayGio ? `Từ bây giờ tới ${gioHet(g.den)}` : `Khung ${khung}`} là lúc thải ẩm rẻ nhất 24 giờ tới: nền còn ướt thì giữ đủ nấc trong khoảng này${nguon}.`;
   const hanh = suoiKieu(R) === 'co' ? 'tốn sưởi' : 'chuồng mất nhiệt';
   if (g.tuBayGio) return `Từ bây giờ tới ${gioHet(g.den)} là lúc thải ẩm rẻ nhất 24 giờ tới (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước) — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này${nguon}.`;
   if (!g.nayKho) return `Bây giờ thêm gió gần như không làm khô (khí ngoài ẩm gần bằng trong chuồng). Giờ thải ẩm rẻ nhất 24 giờ tới: ${khung} — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này rồi trả về${nguon}.`;

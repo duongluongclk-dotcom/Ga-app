@@ -1891,7 +1891,7 @@ if(typeof module!=='undefined'&&module.exports) module.exports=API; else root.Cl
    Bố cục theo hồ sơ kỹ thuật 14.66–14.71, 14.80; yêu cầu file 22 (hạn mạng, phiên bản, hộp hỏi lớp trên cùng). */
 (function () {
 'use strict';
-const APP_VERSION = '2027-01-02.1';
+const APP_VERSION = '2027-01-02.2';
 const C = (typeof ClimateCore !== 'undefined') ? ClimateCore : window.ClimateCore;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2215,18 +2215,34 @@ function fetchWx() {
     const la = pos.coords.latitude.toFixed(3), lo = pos.coords.longitude.toFixed(3);
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
-    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m&timezone=auto`, ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' })
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m&hourly=temperature_2m,relative_humidity_2m&forecast_days=2&timezone=auto`, ctl ? { signal: ctl.signal, cache: 'no-store' } : { cache: 'no-store' })
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(d => {
         clearTimeout(timer); if (my !== wxTicket) return;
         const c = d.current; if (!c || !isFinite(c.temperature_2m) || !isFinite(c.relative_humidity_2m)) throw new Error('thiếu số');
-        wx = { t: c.temperature_2m, rh: c.relative_humidity_2m, at: Date.now() };
+        /* 14.124: thêm 24 giờ tới (chỉ trong bộ nhớ, không lưu) để gợi ý giờ thải ẩm; thiếu / lỗi thì bỏ qua, không làm hỏng số hiện tại */
+        wx = { t: c.temperature_2m, rh: c.relative_humidity_2m, at: Date.now(), gio: doc24h(d.hourly, c.time) };
         end(`Open-Meteo: ${vn(wx.t)}°C · ${vn(wx.rh, 0)}% — lấy lúc ${hhmm(wx.at)}`);
       })
       .catch(e => { clearTimeout(timer); end(e && e.name === 'AbortError' ? 'Không lấy được thời tiết sau 8 giây (mạng yếu hoặc mất internet) — nhập Kestrel hoặc bấm thử lại.' : 'Không lấy được thời tiết (mất internet?) — nhập nhiệt và ẩm ngoài bằng Kestrel, hoặc bấm thử lại.'); });
   }, () => end('Không có quyền định vị — nhập nhiệt và ẩm ngoài bằng Kestrel.'), { timeout: 10000, maximumAge: 600000 });
 }
 $('wxBtn').onclick = fetchWx;
+/* 24 giờ kể từ giờ hiện tại của Open-Meteo ("YYYY-MM-DDTHH:MM"): [{ h, mai, t, rh }]; < 12 giờ dùng được → null */
+function doc24h(hh, now) {
+  try {
+    if (!hh || !Array.isArray(hh.time) || !Array.isArray(hh.temperature_2m) || !Array.isArray(hh.relative_humidity_2m) || typeof now !== 'string' || now.length < 13) return null;
+    const i0 = hh.time.findIndex(x => typeof x === 'string' && x.slice(0, 13) === now.slice(0, 13));
+    if (i0 < 0) return null;
+    const out = [];
+    for (let i = i0; i < Math.min(hh.time.length, i0 + 24); i++) {
+      const t = hh.temperature_2m[i], rh = hh.relative_humidity_2m[i];
+      if (!isFinite(t) || !isFinite(rh) || rh < 1 || rh > 100) break;
+      out.push({ h: +hh.time[i].slice(11, 13), mai: hh.time[i].slice(0, 10) !== now.slice(0, 10), t, rh });
+    }
+    return out.length >= 12 ? out : null;
+  } catch (e) { return null; }
+}
 
 /* ---------- Câu chữ ---------- */
 const FAM = { toi_thieu: 'Thông gió tối thiểu', chuyen_tiep: 'Chuyển tiếp (cửa vách)', tunnel: 'Tunnel' };
@@ -2878,6 +2894,8 @@ async function calc() {
   if (RHo < 1 || RHo > 100) { await say('Ẩm ngoài phải trong 1–100%.'); return; }
   /* số GPS quá 3 giờ (quy ước) không dùng — luật "luôn lấy thời tiết thực" */
   if ((src === 'open_meteo' || src === 'nhiet_tay') && wx && wx.at && Date.now() - wx.at > 3 * 3600e3) { await say(`Số thời tiết GPS đã cũ (lấy lúc ${hhmm(wx.at)}) — bấm "Lấy thời tiết GPS" lại, hoặc nhập số ngoài trời.`); return; }
+  /* 14.124: 24 giờ tới chụp cùng lúc với số ngoài (sau await không đọc lại); quá 3 giờ không dùng */
+  const wxGio0 = wx && wx.gio && wx.at && Date.now() - wx.at <= 3 * 3600e3 ? { gio: wx.gio, at: wx.at } : null;
   const isQuick = quick();
   let st = null;
   if (!isQuick) { const s = getState(p); if (s && s.err) { await say(s.err); return; } st = s; }
@@ -2927,7 +2945,7 @@ async function calc() {
   try {
     const R = compute(p, h, d, To, RHo, src, st, meas, isQuick);
     R.before = before; before = null; lastRes = R;
-    R.chuongId = id0;
+    R.chuongId = id0; R.wxGio = wxGio0;
     try { const t0 = histOf(id0)[0]; R.truoc = t0 && typeof t0.tuoi === 'number' && t0.tuoi <= d ? t0 : null; addHist(id0, banGhi(R)); } catch (e) { R.truoc = null; }
     if (!isQuick) saveLast({ date: Date.now(), age: d, state: st }, id0); else saveLast(Object.assign({}, lastOf(id0) || {}, { date: Date.now(), age: d }), id0);
     if (R.eta != null && src === 'kestrel') { p.eta_gian = { gia_tri: +R.eta.toFixed(3), ngay: new Date().toLocaleDateString('vi-VN') }; saveProfiles(); }
@@ -3660,6 +3678,53 @@ function k6Ket(R) {
   if (on === K6.length) return `Thiết bị kiểm ổn — phần lệch (${tt}) do hạ tầng (mái nóng / cách nhiệt / mật độ) hoặc số đo: cần kỹ thuật đo Kestrel đầu giàn và gió.`;
   return `Chưa kiểm xong (${on}/${K6.length} ổn) — chưa kết luận "hết thiết bị".`;
 }
+/* ---------- 14.124 (anh duyệt 2/1/2027, phương án A của 14.122–14.123; chỉ hiển thị, không đổi lõi) ----------
+   Mô hình theo thời tiết không biết nền / núm uống thật → chuồng thật thường ẩm hơn. Khi ẩm chưa đo mà ẩm ước tính đã ≥ ẩm mục tiêu
+   thải ẩm (điều kiện "ẩm chuồng cao" của luật 14.38–14.39), trời mát / lạnh (ngoài < 20°C, quy ước), gà > 7 ngày (như mốc ẩm A3)
+   → nhắc chủ trại nhìn dấu hiệu nền và xử lý theo R-G2 (tăng gió 1 nấc ≤ 2 × sàn, sưởi giữ mục tiêu). */
+function nhacAm(R) {
+  if (!R || !R.meas || R.meas.rhNguon !== 'uoc_tinh' || !(R.d > 7) || !(R.To < 20) || R.rhMt == null) return null;
+  const rhM = C.bird(R.d).RHm;
+  return R.rhMt >= rhM ? { rhM } : null;
+}
+/* ẩm đo (máy / khô–ướt) đã cao hơn mục tiêu + 5% lúc trời mát / lạnh → cũng gợi ý giờ thải ẩm */
+function amDoCao(R) { return !!(R && R.meas && R.meas.rh != null && R.meas.rhNguon !== 'uoc_tinh' && R.d > 7 && R.To < 20 && R.meas.rh > C.bird(R.d).RHm + 5); }
+/* Giờ thải ẩm rẻ nhất 24 giờ tới (UGA: tăng gió thải ẩm lúc khí ngoài khô hơn — trước / sau đợt mưa lạnh — thì rẻ hơn).
+   Mỗi m³ khí ra mang dA = AH(trong ở mục tiêu, ẩm mục tiêu) − AH(ngoài) g hơi nước; sưởi cho m³ đó ∝ (nhiệt trong − ngoài), sàn 1°C.
+   Hiệu quả e = dA / max(1, Ttrong − Tngoài); dA < 1 g/m³ coi như không làm khô (quy ước). Giờ tốt nhất phải ≥ 1,3 × trung bình 24 giờ;
+   khung = các giờ liền kề e ≥ 0,8 × lớn nhất, ≤ 6 giờ (quy ước). */
+function gioThaiAm(gio, d) {
+  if (!Array.isArray(gio) || gio.length < 12) return null;
+  const rhM = C.bird(d).RHm, Ti = C.target(d, rhM), Ai = C.AH(Ti, rhM);
+  const ds = gio.map(g => { const dA = Ai - C.AH(g.t, g.rh); return { h: g.h, mai: g.mai, t: g.t, dA, e: dA >= 1 ? dA / Math.max(1, Ti - g.t) : 0 }; });
+  let b = 0; ds.forEach((x, i) => { if (x.e > ds[b].e) b = i; });
+  if (!(ds[b].e > 0)) return { khong: true };
+  /* không có giờ nào rẻ hơn rõ rệt (≥ 1,3 × trung bình 24 giờ, quy ước) → không gợi ý */
+  if (ds[b].e < 1.3 * ds.reduce((s, x) => s + x.e, 0) / ds.length) return null;
+  let a = b, z = b; const lim = 0.8 * ds[b].e;
+  while (z - a < 5 && (a > 0 && ds[a - 1].e >= lim || z < ds.length - 1 && ds[z + 1].e >= lim)) { if (a > 0 && ds[a - 1].e >= lim) a--; else z++; }
+  const w = ds.slice(a, z + 1), tb = f => w.reduce((s, x) => s + f(x), 0) / w.length;
+  return { tu: ds[a], den: ds[z], t: tb(x => x.t), dA: tb(x => x.dA), nayKho: ds[0].e > 0, tiLe: ds[0].e > 0 ? ds[b].e / ds[0].e : null, tuBayGio: a === 0 };
+}
+const gioChu = x => `${x.mai ? 'mai ' : ''}${x.h}h`;
+const gioHet = x => `${x.h === 23 ? (x.mai ? '0h ngày kia' : 'mai 0h') : `${x.mai ? 'mai ' : ''}${x.h + 1}h`}`;
+function nhacAmChu(R) {
+  const n = nhacAm(R); if (!n) return null;
+  return `Ẩm chuồng chưa đo — mô hình ước ~${vn(R.rhMt, 0)}%, đã ≥ ẩm mục tiêu ${n.rhM}% (trời ${vn(R.To)}°C, gà ${R.d} ngày). Mô hình chưa biết nền, núm uống thật nên chuồng có thể còn ẩm hơn. Nhìn chuồng: nền vón / dính chân, mùi khai cay mắt, đọng nước trên trần / vách, hoặc ẩm kế > ${n.rhM + 5}%? Có → tăng gió 1 nấc (tối đa 2 × sàn), dùng sưởi giữ nhiệt mục tiêu khi tăng gió làm chuồng lạnh đi — không tắt sưởi lúc trời lạnh; đảo / thay nền ướt, kiểm núm uống rò; đo ẩm (máy hoặc nhiệt kế khô–ướt) rồi tính lại.`;
+}
+function gioThaiAmChu(R) {
+  if (!R || !R.wxGio || !(nhacAm(R) || amDoCao(R))) return null;
+  const g = gioThaiAm(R.wxGio.gio, R.d); if (!g) return null;
+  const nguon = ` (UGA: tăng gió thải ẩm lúc khí ngoài khô hơn thì rẻ hơn; dự báo Open-Meteo lấy lúc ${hhmm(R.wxGio.at)})`;
+  if (g.khong) return `24 giờ tới khí ngoài ẩm gần bằng trong chuồng (chênh ẩm tuyệt đối < 1 g/m³) — thêm gió gần như không làm khô: ưu tiên đảo / thay nền ướt, sửa núm uống${nguon}.`;
+  const khung = `${gioChu(g.tu)}–${gioHet(g.den)} (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước)`;
+  if (g.tuBayGio) return `Từ bây giờ tới ${gioHet(g.den)} là lúc thải ẩm rẻ nhất 24 giờ tới (ngoài ~${vn(g.t)}°C, mỗi m³ khí ra mang ~${vn(g.dA, 1)} g hơi nước) — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này${nguon}.`;
+  if (!g.nayKho) return `Bây giờ thêm gió gần như không làm khô (khí ngoài ẩm gần bằng trong chuồng). Giờ thải ẩm rẻ nhất 24 giờ tới: ${khung} — nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này rồi trả về${nguon}.`;
+  if (g.tiLe >= 1.3) return `Giờ thải ẩm rẻ nhất 24 giờ tới: ${khung} — cùng lượng hơi nước, tốn sưởi chỉ ~${Math.round(100 / g.tiLe)}% so với bây giờ. Nền ướt thì tăng gió 1 nấc (tối đa 2 × sàn) trong khoảng này rồi trả về${nguon}.`;
+  return null;
+}
+LK.gioThaiAm = gioThaiAm; LK.doc24h = doc24h;
+
 function render() {
   const R = lastRes, rec = R.rec, lv = R.lv, gl = gioiHanLoai(R), [lt, cls] = gl ? [LV_GH[gl], 'gh'] : LV[lv.muc];
   const phia = lv.phia === 'nong' ? ' · nóng' : lv.phia === 'lanh' ? ' · lạnh' : '';
@@ -3759,6 +3824,7 @@ function render() {
   const thietBi = ['quat_toi_thieu_qua_to', 'so_quat_nguyen_thieu_gio', 'so_quat_nguyen_thua_gio'];   // ghi chú về cách chạy của mô hình: chỉ hiện khi bảng "Nên chạy" là cách đó
   const ghiChu = [...new Set(rec.ghi_chu)].filter(k => k !== 'quan_ly_dan_khi_nong' && k !== 'kho_ga_con' && !(thietBi.includes(k) && !(R.N && R.N.fromModel)) && !((k === 'dao_dong_khi_vao' || k === 'dao_dong_gian_ga_con_lap_phun_suong') && !(R.N && R.N.gian && R.N.gianInfo && R.N.gianInfo.kieu !== 'gian_lien_tuc' && !R.N.phun)) && !((k === 'am_cao_do_thoi_tiet' || k === 'am_cao_do_lam_mat' || k === 'am_cao_do_chuong') && !(d > 7 && mR > rhM + 5)) && !(k === 'gian_am_ngoai_75' && !(R.N && R.N.gian && !R.N.phun))).map(k => NOTE[k]).filter(Boolean);
   notes.push(...ghiChu);
+  { const a = nhacAmChu(R), b = gioThaiAmChu(R); if (a) notes.push(a); if (b) notes.push(b); }
   if (R.wxAt && Date.now() - R.wxAt > 3600e3) notes.push(`Số thời tiết lúc ${hhmm(R.wxAt)} (đã ${Math.round((Date.now() - R.wxAt) / 60000)} phút) — bấm lấy lại.`);
   if (R.p.fog && (blank(R.p.fog_cap) || blank(R.p.fog_lpm))) notes.push('Phun sương: chưa có thông số cấp béc / lưu lượng béc.');
   if (notes.length) h += `<details class="sec" open><summary>Lưu ý (${notes.length})</summary><div class="in">${notes.map(n => `<div class="note">${esc(n)}</div>`).join('')}</div></details>`;
@@ -3817,6 +3883,7 @@ function shareText(R) {
   if (R.ga) lines.push(`Theo số: ${lvChu(R.lvSo)} · Theo gà: ${GA_TXT[R.meas.ga]}${R.ga.khop ? '' : R.S ? ' (khác nhau — chỉnh theo gà 1 nấc)' : ' (khác nhau)'}`);
   if (R.meas.rhNguon && R.meas.rhNguon !== 'do') lines.push(`Ẩm trong chuồng: ${vn(R.rhMt, 0)}% (${AM_NGUON[R.meas.rhNguon]})${R.mtKhoang ? ` → mục tiêu ${vn(R.mtKhoang[0])}–${vn(R.mtKhoang[1])}°C` : ''}.`);
   if (R.duoiFminNote) lines.push(R.duoiFminNote);
+  { const a = nhacAmChu(R), b = gioThaiAmChu(R); if (a) lines.push(a); if (b) lines.push(b); }
   if (R.quick) lines.push('Lượt nhanh — chưa chẩn đoán.');
   else if (R.dg) lines.push(`Độ tin: mô hình ${R.dg.khop ? 'khớp' : 'chưa khớp'} số đo (số ngoài ${nguonNgoai(R)})` + (R.dg.goi_y.length ? ' · Gợi ý kiểm: ' + R.dg.goi_y.map(g => DIAG[g]).join(' ') : ''));
   R.gasNotes.forEach(n => lines.push(n));

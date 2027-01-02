@@ -66,14 +66,7 @@ t('Soát v1 CHẶN 1 — biến tần dưới f_min (2 quạt × 30 Hz, f_min ~3
   const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 2, sHz: 30, sSuoi: false, sInl: 20, mT: 22, mR: 84 } }, { vfd: true });
   return !/id="amLuu"/.test(r.html);
 });
-t('Soát v1 CHẶN 2 (đã sửa một phần, 14.121) — lõi: am_chuong {1,42, 22}, ngoài 8°C/90%: ngày 22 không tắt hẳn sưởi (trước 15,4 → 0 kW), sưởi giảm dần, ẩm ≤ 85%', () => {
-  const h = hs({ k: 1.42, tuoi: 22 }), s = d => C.recommend(h, d, 8, 90).suoi_kw || 0, b = C.recommend(h, 22, 8, 90);
-  return s(22) > 0 && s(21) >= s(22) && s(22) >= s(23) && b.khi.rh <= 85 && b.ghi_chu.includes('suoi_giu_muc_tieu_am_cao') && b.ghi_chu.includes('am_cao_do_chuong');
-});
-t('Soát v1 CHẶN 2b — lõi: cùng ca, không sưởi thì không được để "ấm" chỉ nhờ F10 (khí 20,7°C < mục tiêu ở ẩm 70% − 1°C, R-N11)', () => {
-  const h = hs({ k: 1.42, tuoi: 22 }), b = C.recommend(h, 22, 8, 90);
-  return (b.suoi_kw || 0) > 0 || b.khi.t >= C.target(22, 70) - 1;
-});
+/* Soát v1 Chặn 2 / 2b (sưởi tụt theo tuổi khi có hệ số; F10 hai nghiệm) — gốc là quy ước chuyển tiếp của chế độ thải ẩm trong lõi, sửa thì đổi bảng vàng ×1: chờ anh quyết (14.121) */
 t('Soát v1 NÊN SỬA 1 — lõi: mép trên cửa sổ tuổi, am_chuong {2, 30}, ngoài 5°C/80%: gió ngày 39 không tụt quá 5% so với ngày 38 (đang −28%; không hệ số +2%)', () => {
   const h = hs({ k: 2, tuoi: 30 }), q = d => { const r = C.recommend(h, d, 5, 80); return r.Q_thuc || r.Q; };
   return q(39) >= 0.95 * q(38);
@@ -94,6 +87,14 @@ t('Soát v1 NÊN SỬA 4 — sửa lưu lượng quạt trong hồ sơ (40.700 �
   if (p.Qmin !== 30000) throw new Error('kịch bản chưa sửa được Qmin');
   return !/Mô hình đang dùng hệ số ẩm chuồng/.test(txt2(r));
 });
+
+t('Hồ sơ có hệ số, số gà giảm 5% (loại thải) → vẫn dùng; Qmin đổi → hết hiệu lực', () => {
+  const am = { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 864e5, ngay: 'x', moc: '40700|12000|9|false' };
+  const a = R({ vals: CA }, { N: 11400, am_chuong: am }), b = R({ vals: CA }, { Qmin: 38000, am_chuong: am });
+  return /Mô hình đang dùng hệ số ẩm/.test(txt(a)) && !/Mô hình đang dùng hệ số ẩm/.test(txt(b)) && /hết hiệu lực/.test(txt(b)); });
+t('Lõi: hệ số > 1, ngoài khô, ẩm cao ở thông gió tối thiểu → mã am_cao_do_chuong (không "do thời tiết")', () => {
+  const r = C.recommend(C.house(Object.assign({ am_chuong: { k: 1.42, tuoi: 22 } }, base)), 24, 8, 90);
+  return r.ghi_chu.includes('am_cao_do_chuong') && !r.ghi_chu.includes('am_cao_do_thoi_tiet'); });
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

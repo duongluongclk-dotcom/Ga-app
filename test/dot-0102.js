@@ -19,9 +19,9 @@ t('Lõi: không có am_chuong → ×1 mọi tuổi; recommend như cũ (he_so_am
   const h = C.house(base); if ([1, 14, 30, 45].some(d => C.heSoAm(h, d) !== 1)) return false;
   const a = C.recommend(h, 30, 10, 90), b = C.recommend(C.house(Object.assign({ am_chuong: null }, base)), 30, 10, 90);
   return a.he_so_am === 1 && a.Q_thuc === b.Q_thuc && a.khi.rh === b.khi.rh; });
-t('Lõi: cửa sổ tuổi {k 1,4, tuoi 30}: 22 → 1; 23 → 1,13; 25–38 → 1,4; 39 → 1,27; 40 → 1,13; 41 → 1; gà 13 ngày → 1', () => {
+t('Lõi: cửa sổ tuổi {k 1,4, tuoi 30}: 22 → 1; 23 → 1,13; 25–35 → 1,4; mép trên 36 → 1,33 … 40 → 1,07; 41 → 1; gà 13 ngày → 1', () => {
   const h = C.house(Object.assign({ am_chuong: { k: 1.4, tuoi: 30 } }, base)), k = d => C.heSoAm(h, d);
-  return k(22) === 1 && near(k(23), 1.1333) && near(k(25), 1.4) && near(k(38), 1.4) && near(k(39), 1.2667) && near(k(40), 1.1333) && k(41) === 1 && k(13) === 1; });
+  return k(22) === 1 && near(k(23), 1.1333) && near(k(25), 1.4) && near(k(35), 1.4) && near(k(36), 1.3333) && near(k(38), 1.2) && near(k(40), 1.0667) && k(41) === 1 && k(13) === 1; });
 t('Lõi: đo lúc gà 10 ngày → áp cả gà 5 ngày; đo ở 20 ngày → không áp cho gà 13 ngày (14 ngày: mép 2/3 → 1,2)', () => {
   const a = C.house(Object.assign({ am_chuong: { k: 1.3, tuoi: 10 } }, base)), b = C.house(Object.assign({ am_chuong: { k: 1.3, tuoi: 20 } }, base));
   return near(C.heSoAm(a, 5), 1.3) && C.heSoAm(b, 13) === 1 && near(C.heSoAm(b, 14), 1.2); });
@@ -43,7 +43,7 @@ t('Lượt kiểm: đủ điều kiện (Kestrel ngoài, sưởi tắt, cửa v�
 t('Lượt kiểm: bấm lưu + Đồng ý → hồ sơ có am_chuong {k = 1 + 0,8 × (đo − 1), tuoi 30}', () => {
   const r = R({ vals: CA, after: { vals: {}, click: 'amLuu' }, afterYes: true }); if (!r.profs) return false;
   const raw = JSON.parse(r.profs), ps = Array.isArray(raw) ? raw : raw.profs, p = ps && ps.find(x => x.id === 'c1'); if (!p || !p.am_chuong) return false;
-  return p.am_chuong.tuoi === 30 && near(p.am_chuong.k, Math.min(2, 1 + 0.8 * (p.am_chuong.k_do - 1)), 0.011) && p.am_chuong.at > 0; });
+  return p.am_chuong.tuoi === 30 && near(p.am_chuong.k, Math.min(2, 1 + 0.8 * (p.am_chuong.k_do - 1)), 0.011) && p.am_chuong.at > 0 && p.am_chuong.moc === '40700|12000|9|false'; });
 t('Lượt kiểm: ẩm ngoài lấy Open-Meteo / chưa đo ngoài → không có nút lưu, ghi lý do', () => {
   const r = R({ vals: Object.assign({}, CA, { oT: 10, oR: '' }) }); return !/id="amLuu"/.test(r.html) && (!/Hệ số ẩm chuồng/.test(txt(r)) || /Chưa đủ điều kiện lưu/.test(txt(r))); });
 t('Lượt kiểm: sưởi đang bật → không có nút lưu, lý do "sưởi đang bật"', () => {
@@ -53,11 +53,47 @@ t('Lượt kiểm: ẩm trong chuồng để trống (ước tính) → không t
 t('Lượt kiểm: trời nồm (chênh ẩm tuyệt đối < 3 g/m³) → không cho lưu', () => {
   const r = R({ vals: { age: 30, oT: 20, oR: 95, sN: 1, sT1: 199, sT2: 101, sSuoi: false, sInl: 20, mT: 22, mR: 92 } }); return !/id="amLuu"/.test(r.html) && /&lt; 3/.test(r.html) && /chưa tính được/.test(txt(r)); });
 t('Hồ sơ có hệ số còn hạn → lượt kiểm ghi "Mô hình đang dùng hệ số ẩm chuồng ×1,4"', () => {
-  const r = R({ vals: CA }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 2 * 864e5, ngay: 'x' } }); return /Mô hình đang dùng hệ số ẩm chuồng ×1,4/.test(txt(r)); });
+  const r = R({ vals: CA }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 2 * 864e5, ngay: 'x', moc: '40700|12000|9|false' } }); return /Mô hình đang dùng hệ số ẩm chuồng ×1,4/.test(txt(r)); });
 t('Hồ sơ có hệ số quá 12 ngày → lõi không dùng, ghi "hết hạn"', () => {
-  const r = R({ vals: CA }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 20 * 864e5, ngay: 'x' } }); return !/Mô hình đang dùng hệ số ẩm/.test(txt(r)) && /hết hạn/.test(txt(r)); });
+  const r = R({ vals: CA }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 20 * 864e5, ngay: 'x', moc: '40700|12000|9|false' } }); return !/Mô hình đang dùng hệ số ẩm/.test(txt(r)) && /hết hiệu lực/.test(txt(r)); });
 t('Hồ sơ có hệ số nhưng gà ngoài cửa sổ tuổi (đo ở 30, nay 12 ngày) → không dùng', () => {
-  const r = R({ vals: Object.assign({}, CA, { age: 12 }) }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now(), ngay: 'x' } }); return !/Mô hình đang dùng hệ số ẩm/.test(txt(r)); });
+  const r = R({ vals: Object.assign({}, CA, { age: 12 }) }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now(), ngay: 'x', moc: '40700|12000|9|false' } }); return !/Mô hình đang dùng hệ số ẩm/.test(txt(r)); });
+
+/* ---- soát 2/1 v1 (bài của người soát; Chặn 2 viết lại theo phần đã sửa) ---- */
+const hs = am => C.house(Object.assign({}, base, { inlets: { n: 20 } }, { am_chuong: am }));
+const txt2 = r => (r.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+t('Soát v1 CHẶN 1 — biến tần dưới f_min (2 quạt × 30 Hz, f_min ~38 Hz): lượng gió thật không tính được (sim = null, không kiểm ±1,5°C) → không được có nút Lưu hệ số ẩm', () => {
+  const r = R({ vals: { age: 30, oT: 10, oR: 90, sN: 2, sHz: 30, sSuoi: false, sInl: 20, mT: 22, mR: 84 } }, { vfd: true });
+  return !/id="amLuu"/.test(r.html);
+});
+t('Soát v1 CHẶN 2 (đã sửa một phần, 14.121) — lõi: am_chuong {1,42, 22}, ngoài 8°C/90%: ngày 22 không tắt hẳn sưởi (trước 15,4 → 0 kW), sưởi giảm dần, ẩm ≤ 85%', () => {
+  const h = hs({ k: 1.42, tuoi: 22 }), s = d => C.recommend(h, d, 8, 90).suoi_kw || 0, b = C.recommend(h, 22, 8, 90);
+  return s(22) > 0 && s(21) >= s(22) && s(22) >= s(23) && b.khi.rh <= 85 && b.ghi_chu.includes('suoi_giu_muc_tieu_am_cao') && b.ghi_chu.includes('am_cao_do_chuong');
+});
+t('Soát v1 CHẶN 2b — lõi: cùng ca, không sưởi thì không được để "ấm" chỉ nhờ F10 (khí 20,7°C < mục tiêu ở ẩm 70% − 1°C, R-N11)', () => {
+  const h = hs({ k: 1.42, tuoi: 22 }), b = C.recommend(h, 22, 8, 90);
+  return (b.suoi_kw || 0) > 0 || b.khi.t >= C.target(22, 70) - 1;
+});
+t('Soát v1 NÊN SỬA 1 — lõi: mép trên cửa sổ tuổi, am_chuong {2, 30}, ngoài 5°C/80%: gió ngày 39 không tụt quá 5% so với ngày 38 (đang −28%; không hệ số +2%)', () => {
+  const h = hs({ k: 2, tuoi: 30 }), q = d => { const r = C.recommend(h, d, 5, 80); return r.Q_thuc || r.Q; };
+  return q(39) >= 0.95 * q(38);
+});
+t('Soát v1 NÊN SỬA 2 — hồ sơ có hệ số ×1,5 còn hạn, ẩm trong chuồng để trống (ước tính): màn hình phải nói đang dùng hệ số ẩm (ẩm ước tính 68% → 81%, mục tiêu hạ 1,5°C)', () => {
+  const r = R({ vals: Object.assign({}, CA, { age: 31, mR: '' }) }, { am_chuong: { k: 1.5, k_do: 1.62, tuoi: 30, at: Date.now() - 864e5, ngay: 'x', moc: '40700|12000|9|false' } });
+  return /hệ số ẩm/i.test(txt2(r));
+});
+t('Soát v1 NÊN SỬA 3 — chuồng khô hơn mô hình (đo ×0,68): bấm Lưu ×1,00 thì câu báo không được nói "lõi dùng cho gà …" (hồ sơ lại hiện "hết hạn")', () => {
+  const r = R({ vals: Object.assign({}, CA, { mR: 60 }), after: { vals: {}, click: 'amLuu' }, afterYes: true });
+  return !/lõi dùng cho gà/.test(r.msg);
+});
+t('Soát v1 NÊN SỬA 4 — sửa lưu lượng quạt trong hồ sơ (40.700 → 30.000 m³/h, số đo mặt quạt) sau khi đã lưu hệ số: hệ số tính theo lưu lượng cũ không được tiếp tục áp', () => {
+  const pf = { pf_trai: 'Trại A', pf_ten: 'A1', pf_W: 14, pf_L: 90, pf_H: 2, pf_N: 12000, pf_fans_n: 9, pf_Qmin: 30000, pf_Qtun: 38000, pf_vfd: false, pf_pad: 60, pf_fog: false,
+    pf_fog_cap: '', pf_fog_lpm: '', pf_kw: 40, pf_inl_kieu: 'cua', pf_ong_d: '', pf_ong_n: '', pf_inl_n: 20, pf_inl_len: '', pf_inl_max: '', pf_inl_type: 3000, pf_tight: 10, pf_quay: false, pf_pad_rem: false };
+  const r = R({ vals: CA, after: { vals: pf, click: 'saveProf' }, afterYes: true, redo: CA }, { am_chuong: { k: 1.4, k_do: 1.5, tuoi: 30, at: Date.now() - 864e5, ngay: 'x', moc: '40700|12000|9|false' } });
+  const p = JSON.parse(r.profs).profs.find(x => x.id === 'c1');
+  if (p.Qmin !== 30000) throw new Error('kịch bản chưa sửa được Qmin');
+  return !/Mô hình đang dùng hệ số ẩm chuồng/.test(txt2(r));
+});
 
 function runAll(ok) { for (const [n, f] of T) { let p = false; try { p = f(); } catch (e) { p = false; } ok(p, n); } }
 module.exports = { runAll };

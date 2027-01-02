@@ -116,11 +116,12 @@ function house(p){ p=p||{}; const miss=[];
   return h; }
 
 /* ---------- Hệ số ẩm chuồng (14.121) ---------- */
-// Áp cho tuổi [tuoi − 7, tuoi + 10] (cùng lứa — bên gọi bỏ khi quá hạn ngày), giảm dần 2 ngày ở mỗi mép (1/3, 2/3) để kết quả không nhảy;
+// Áp cho tuổi [tuoi − 7, tuoi + 10] (cùng lứa — bên gọi bỏ khi quá hạn ngày); mép dưới 1/3, 2/3; mép trên giảm dần 5 ngày (tuoi + 6 … tuoi + 10: 5/6 … 1/6)
+// để gió không tụt mạnh khi hệ số hết hạn (soát 14.121 v1);
 // đo lúc gà ≥ 14 ngày thì không áp cho gà < 14 ngày (nền mới / quây úm). Mô hình 14.120: đoán dư làm gà lạnh nên chỉ áp trong cửa sổ này.
 function heSoAm(hp,d){ const h=hp&&hp.A?hp:house(hp), a=h.amChuong; if(!a||!(a.k>1)) return 1;
   const t=a.tuoi, lo=t-7, hi=t+10; if((t>=14&&d<14)||d<lo||d>hi) return 1;
-  const w=Math.min(1,(d-lo+1)/3,(hi-d+1)/3); return 1+(a.k-1)*w; }
+  const w=Math.min(1,(d-lo+1)/3,(hi-d+1)/6); return 1+(a.k-1)*w; }
 // Hệ số đo từ một lần đo: hơi nước thật (ẩm tuyệt đối trong − ngoài) × lưu lượng thực / hơi nước gà theo mô hình (Feed Academy).
 // Trả { k_do, k_luu (= 1 + 0,8 × (k_do − 1), kẹp 1–2), dA (g/m³), sai (± hệ số do máy đo ±1°C / ±3% ẩm, Kestrel 3000) } hoặc null khi số vào sai.
 function heSoAmDo(hp,d,To,RHo,Q,Tm,RHm){ const h=hp&&hp.A?hp:house(hp), b=bird(d);
@@ -152,16 +153,25 @@ function recommend(hp,d,To,RHo,opt){
     // (dùng gió thực "trơn": sàn hẹn giờ 45 s/10 phút nhưng bỏ phần làm tròn giây — làm tròn làm quyết định nhảy qua lại)
     const zT=h.fans.vfd?Math.min(50,Math.ceil(h.fmin-1e-9)):50, QS=Q=>Math.max(Q, fanVach(h,zT)*ON_MIN/CY_MAX);
     let dry=false; const Qsan=Qmin, Ts=target(d,b.RHm)-0.5, dA=AH(Ts,b.RHm)-ahO, Qcap=Math.max(Qsan,2*base*NB*m);
-    const lanh=Ts-mixed(QS(Qsan))[0], RHd=b.RHm+(100-b.RHm)*(1-Math.min(1,Math.max(0,lanh)));
-    const rhAt=Q=>Math.min(100,RHof(Ts,ahO+H*NB/QS(Q)));
+    const lanh=Ts-mixed(QS(Qsan))[0], rhAt=Q=>Math.min(100,RHof(Ts,ahO+H*NB/QS(Q)));
+    // 14.121: chuồng ướt theo hệ số ẩm (ẩm ở Ts, mức sàn, vượt ẩm mục tiêu; ngoài lạnh hơn Ts) — dùng ở giuTs bên dưới
+    const amUot=heSoAm(h,d)>1 && To<Ts && rhAt(Qsan)>b.RHm;
+    const RHd=b.RHm+(100-b.RHm)*(1-Math.min(1,Math.max(0,lanh)));
     if(lanh>0 && dA>0 && rhAt(Qsan)>RHd){
       let lo=Qsan, hi=Qcap;
       if(rhAt(hi)<=RHd) for(let k=0;k<40;k++){ const q=(lo+hi)/2; if(rhAt(q)<=RHd) hi=q; else lo=q; }
       if(hi>Qsan*1.001){ Qmin=hi; dry=true; }
     }
     [T0,R0]=mixed(QE(Qmin)); g0=feel(T0,0,d)-target(d,R0); let heat=0, heatNeed=0, thieuSuoi=false;
-    const solveHeat=Q=>{ let lo=0,hi=400000; for(let k=0;k<50;k++){ const x=(lo+hi)/2; const [Ti,Ri]=mixed(Q,x); if(feel(Ti,0,d)-target(d,Ri)<-0.5) lo=x; else hi=x; } return hi; };
-    if(g0<-0.5){                                                     // một ngưỡng: sưởi vừa đủ giữ lệch −0,5 → sưởi tăng dần từ 0 (soát vòng 2)
+    const solveHeat0=Q=>{ let lo=0,hi=400000; for(let k=0;k<50;k++){ const x=(lo+hi)/2; const [Ti,Ri]=mixed(Q,x); if(feel(Ti,0,d)-target(d,Ri)<-0.5) lo=x; else hi=x; } return hi; };
+    // 14.121 soát v1 Chặn 2: lạnh (ngoài < Ts, ngoài khô hơn trạng thái đích) + chuồng ướt (amUot) ở mức gió thải ẩm mà khí < Ts
+    // → "sưởi giữ mục tiêu" ở ẩm mục tiêu thải ẩm (Ts), không để F10 tra ở ẩm chưa xử lý coi là đạt (cùng ý R-N11 của lượt kiểm). Có hai nghiệm F10
+    // (không sưởi – ẩm cao – mục tiêu hạ / sưởi – khô hơn) thì chọn nghiệm sưởi. Chưa có kW / máy không đủ: lùi gió như luật 3.
+    // Chỉ áp khi có hệ số ẩm chuồng (×1: bảng vàng v4.5 giữ nguyên — áp cho cả ×1 làm đổi ca #3, #8: chờ anh quyết, 14.121).
+    const giuTs=amUot && dA>0 && T0<Ts, heatTs=Q=>{ const Ti=mixed(Q)[0]; return Math.max(0,(CP*Q+h.U*h.Aenv)*(Ts-Ti)); };
+    const solveHeat=Q=>giuTs?Math.max(solveHeat0(Q),heatTs(Q)):solveHeat0(Q);
+    if(giuTs) out.ghi_chu.push('suoi_giu_muc_tieu_am_cao');
+    if(g0<-0.5 || giuTs){                                                     // một ngưỡng: sưởi vừa đủ giữ lệch −0,5 → sưởi tăng dần từ 0 (soát vòng 2)
       let need=solveHeat(QE(Qmin)); const HC=h.heater.kw==null?Infinity:h.heater.kw*1000;
       if(dry && (need>HC || h.heater.kw==null)){                   // sưởi không đủ / chưa có kW → lùi gió về mức máy sưởi giữ được, không dưới sàn (luật 3)
         let lo=Qsan, hi=Qmin; if(h.heater.kw==null||solveHeat(QE(Qsan))>HC) hi=Qsan; else for(let k=0;k<30;k++){ const q=(lo+hi)/2; if(solveHeat(QE(q))<=HC) lo=q; else hi=q; }
@@ -178,7 +188,7 @@ function recommend(hp,d,To,RHo,opt){
       gio:0, gian:null, suoi_kw: heat/1000, suoi_can_kw: heatNeed/1000, khi:{t:T0,rh:R0}, muc_tieu:target(d,R0), cam_nhan:feel(T0,0,d),
       lech, vi_tri:'giua_chuong', cua:inlets(h, tg?fanVach(h,tg.hz):Qt), co2: 420+NB*10.62*Math.pow(m,0.75)/1000*0.185/(tg?Qt:Qmin)*1e6 });
     if(d<=7 && R0<50) out.ghi_chu.push('kho_ga_con');
-    if(R0>b.RHm+5 && d>7) out.ghi_chu.push('am_cao_do_thoi_tiet');          // A3: mốc theo ẩm mục tiêu của tuổi (+5%)
+    if(R0>b.RHm+5 && d>7) out.ghi_chu.push(heSoAm(h,d)>1 && dA>0 ? 'am_cao_do_chuong' : 'am_cao_do_thoi_tiet');          // A3: mốc theo ẩm mục tiêu của tuổi (+5%); 14.121: ngoài khô mà hệ số ẩm > 1 → ẩm do chuồng
     out.muc=level(lech,d,false); if(thieuSuoi) out.muc.thieu_suoi=true; return out;
   }
   // ---- chuyển tiếp qua cửa vách (≤ 50% quạt; giới hạn sức chứa cửa; thêm gió qua giàn khi hết cửa — 14.75)

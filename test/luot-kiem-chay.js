@@ -49,12 +49,14 @@ set(sc.vals);
   if (sc.no) { const n = get('lkNo'); if (n.onclick) { n.onclick(); await new Promise(r => setTimeout(r, 300)); } }
   /* sau khi tính: điền ô rồi bấm nút trong kết quả (ví dụ Kiểm 6 điểm → Tính lại) */
   if (sc.after) { set(sc.after.vals); const b = get(sc.after.click); if (b.onclick) { b.onclick(); await new Promise(r => setTimeout(r, 300)); } }
+  /* 14.121: hộp hỏi sau nút trong kết quả (ví dụ Lưu hệ số ẩm) → Đồng ý */
+  if (sc.afterYes) { const y = get('lkYes'); if (y.onclick) { y.onclick(); await new Promise(r => setTimeout(r, 300)); } }
   if (sc.redo) {
     get('redoBtn').onclick && get('redoBtn').onclick();
     set(sc.redo); for (const [k, v] of Object.entries(sc.redoSeg || {})) setSeg(k, v); get('calcBtn').onclick(); await new Promise(r => setTimeout(r, 300));
   }
   const box = get('lkBox').innerHTML;
   if (box) msgs.push(box.replace(/<[^>]+>/g, ' '));
-  process.stdout.write(JSON.stringify({ html: get('result').innerHTML, msg: msgs.join(' | '), ctx: get('ctx').textContent, share: ctx.LK && ctx.LK.shareText ? ctx.LK.shareText() : null, thu: ctx.LK && ctx.LK.thuQuat ? ctx.LK.thuQuat() : null, lichSu: ctx.LK && ctx.LK.lichSu ? ctx.LK.lichSu() : null, csv: ctx.LK && ctx.LK.xuatCSV ? ctx.LK.xuatCSV() : null, duKien: ctx.LK && ctx.LK.duKien ? ctx.LK.duKien() : null, dbg: ctx.LK && ctx.LK.debug ? ctx.LK.debug() : null }));
+  process.stdout.write(JSON.stringify({ profs: store['khga_v2_chuong'] || null, html: get('result').innerHTML, msg: msgs.join(' | '), ctx: get('ctx').textContent, share: ctx.LK && ctx.LK.shareText ? ctx.LK.shareText() : null, thu: ctx.LK && ctx.LK.thuQuat ? ctx.LK.thuQuat() : null, lichSu: ctx.LK && ctx.LK.lichSu ? ctx.LK.lichSu() : null, csv: ctx.LK && ctx.LK.xuatCSV ? ctx.LK.xuatCSV() : null, duKien: ctx.LK && ctx.LK.duKien ? ctx.LK.duKien() : null, dbg: ctx.LK && ctx.LK.debug ? ctx.LK.debug() : null }));
   process.exit(0);
 })();

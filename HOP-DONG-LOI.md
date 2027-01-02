@@ -1,9 +1,9 @@
 # Hợp đồng lõi `climate-core.js` (dùng chung Ga-app ↔ SmartPoultry)
 
-Bản hợp đồng **1** · lõi **2026-12-25.2** · lập 24/12/2026, sửa 25/12/2026. Kho công khai: không có số liệu trại thật.
+Bản hợp đồng **1** · lõi **2027-01-02.1** · lập 24/12/2026, sửa 2/1/2027. Kho công khai: không có số liệu trại thật.
 
 ## 1. Bề mặt ổn định (SmartPoultry được gọi)
-`VERSION` · `house(p)` · `bird(d)` · `target(d, rh)` · `feel(T, v, d)` · `level(lech, d)` · `recommend(h, d, To, RHo)` · **`danhGiaCamBien(h, d, mau, opt)`** · **`tongHopNgay(ketQua)`** · **`amTuKhoUot(T, Tw, P)`** · **`gioiHan(h, d, To, RHo)`**.
+`VERSION` · `house(p)` (thêm `p.am_chuong` tùy chọn, mục 6e) · **`heSoAm(h, d)`** · **`heSoAmDo(h, d, To, RHo, Q, Tm, RHm)`** · `bird(d)` · `target(d, rh)` · `feel(T, v, d)` · `level(lech, d)` · `recommend(h, d, To, RHo)` · **`danhGiaCamBien(h, d, mau, opt)`** · **`tongHopNgay(ketQua)`** · **`amTuKhoUot(T, Tw, P)`** · **`gioiHan(h, d, To, RHo)`**.
 Mọi hàm khác là **nội bộ**: có thể đổi mà không báo.
 
 Lõi **thuần**: số vào → số ra; không đọc giờ máy, không gọi mạng, không lưu, không chạm màn hình. Giờ luôn do **bên gọi truyền vào** (số ms kiểu `Date.getTime()`, lấy theo giờ của thiết bị / cổng cảm biến, không lấy giờ điện thoại). Lõi trả **mã**, không trả câu; bên gọi tự đổi mã thành câu.
@@ -152,7 +152,17 @@ Anh Dương duyệt 25/12 sau khi chạy số thật ở mục 14.108.
 - **Tách giới hạn** hàm mới `phanLoaiGioiHan(vuot, kh, ch)` → `'khi_hau' | 'chuong' | null`. `vuot` = cảm nhận − mục tiêu − vùng trên ở chỗ tính mức; `kh`, `ch` = phần khí hậu / phần chuồng thêm vào (từ `gioiHan`, `ch` = `null` khi thiếu thông số). Trả `null` khi không vượt hoặc khi `kh + ch` thiếu hơn phần vượt quá 1,5°C. Chỉ dùng khi thiết bị đang chạy tối đa (hoặc đúng cách mô hình đã chạm trần). Lượt kiểm dùng hàm này để không báo 🔴 vận hành; mức gà vẫn giữ nguyên trong `muc`.
 - Hằng mới xuất ra: `COBB_AP`, `ON_MIN` (45).
 
+## 6e. Hệ số ẩm chuồng ngày 2/1/2027 (14.120–14.121)
+Anh Dương duyệt 2/1. Chuồng thật ẩm hơn mô hình (nền ướt, núm uống rò, mật độ): ca đo 37 ngày ra ×1,5 (14.118). Đổi nhỏ: trường tùy chọn, hai hàm mới; để trống thì mọi kết quả như bản 2026-12-25.3.
+- `house(p)`: `p.am_chuong = { k, tuoi }` tùy chọn — `k` hệ số đã lưu (kẹp 1–2; bên gọi lưu 1 + 0,8 × (hệ số đo − 1) vì đoán dư làm gà lạnh), `tuoi` ngày tuổi lúc đo. Thiếu / sai → `h.amChuong = null` = ×1.
+- `heSoAm(h, d)` → hệ số dùng ở tuổi d: cửa sổ [tuoi − 7, tuoi + 10], hai ngày mép mỗi bên 1/3, 2/3; đo lúc ≥ 14 ngày thì gà < 14 ngày = 1. Nhân vào hơi nước gà thải ở `recommend`, `simulate`, `gianTheoPhi`, `rhAtMeasuredT` (ẩm dự báo, gió thải ẩm, mục tiêu F10, chặn giàn 85%).
+- `recommend` thêm trường `he_so_am` (hệ số đã dùng).
+- `heSoAmDo(h, d, To, RHo, Q, Tm, RHm)` → `{ k_do, k_luu, dA, sai }` từ một lần đo: (ẩm tuyệt đối trong − ngoài) × lưu lượng thực / hơi nước gà mô hình; `sai` = ± hệ số do máy đo ±1°C / ±3% ẩm (Kestrel 3000); `null` khi số vào sai.
+- Lõi không đọc ngày: bỏ hệ số khi hết hạn theo ngày (Ga-app: 12 ngày) và điều kiện được lưu (ẩm trong + ngoài đo cùng máy, sưởi tắt, cửa vách, chênh ẩm tuyệt đối ≥ 3 g/m³, khớp mô hình ±1,5°C) là việc của bên gọi. SmartPoultry có nhật ký đo nhiều lần: có thể tính từ nhiều lượt đủ điều kiện (đề xuất lấy trung vị, quy ước).
+- Bảng vàng v4.5 và ca vàng chuỗi giờ không đổi (không dùng `am_chuong`).
+
 ## 7. Nhật ký đổi
+- **2027-01-02.1** (đổi nhỏ: trường tùy chọn, hàm mới): hệ số ẩm chuồng `p.am_chuong`, `heSoAm`, `heSoAmDo`, trường `recommend.he_so_am` (mục 6e). Bảng vàng v4.5 và ca vàng chuỗi giờ giữ nguyên số.
 - **2026-12-25.3** (đổi số theo nguồn, có trường / mã / hàm mới): D4, D5, D6, D12, D1, D3 và `phanLoaiGioiHan` (mục 6d). Bảng vàng **v4.5**: đổi 5/24 ca, đều ở thông gió tối thiểu / chuyển tiếp khi lạnh. #4 (1 ngày 16°C/93%) lưu lượng yêu cầu 1.870 → 1.719 m³/h (bật 45 s đã cấp đủ gió thải ẩm), gió thực 1.871 → 1.965, sưởi 13,0 → 13,7 kW; #7 bật 187 → 195 s ở 39 Hz; #16, #24 lưu lượng +0,1–0,7%; #21 (sưởi kẹt 12 kW) lệch −6,5 → −7,0°C. Không ca nóng nào đổi. Ca vàng chuỗi giờ **v2**: đổi mã kiểm cả 6 ca, mức từng giờ không đổi; đông 3 ngày sưởi 337 → 402 kWh/ngày (+19%, do bật 45 s và quạt ra nhiều gió hơn ở 29 Pa).
 - **2026-12-25.2** (đổi luật, có trường / mã mới): luật 7 sửa (giàn hẹn giờ khi ẩm 85–90%), thêm `gianTheoPhi`, `phiTuNghi`, trường tùy chọn `st.gian_phi` của `simulate`. Bảng vàng **v4.4**: đổi 4/24 ca — các ca nóng ẩm 32°C/80% (#6 10 ngày, #10 20 ngày, #14 30 ngày, #18 42 ngày) từ "tunnel không giàn" sang "tunnel + giàn hẹn giờ", lệch giảm 1,6–2,0°C (#6 từ 🔴 xuống 👁). 20 ca còn lại và ca vàng chuỗi giờ giữ nguyên số. Lứa hè mô phỏng: 118 giờ đổi, không giờ nào nóng hơn.
 - **2026-12-25.1** (đổi nhỏ): thêm `amTuKhoUot`, `gioiHan`. Các hàm cũ không đổi; bảng vàng v4.3 và ca vàng chuỗi giờ giữ nguyên số. Công cụ `tools/kiem-loi-chung.js` sửa cách tính mã kiểm ca chuỗi giờ (bỏ `phien_ban`): cần chép lại bản mới kèm `golden_cam_bien_v1.json` mới.
